@@ -1384,8 +1384,7 @@ begin
   end if;
 
   update public.commercial_settings
-     set value = v_plan::text,
-         updated_at = now()
+     set value = v_plan::text
    where key = 'deal_plan:charlotte';
 
   -- Section H: Update execution_steps with explicit Cost labels & Weeks 2-3 cost reference
