@@ -13,14 +13,15 @@ import { money, sellerLoanText, valueSummary } from '../src/lib/dealmath.js';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (path) => readFileSync(join(root, path), 'utf8');
 
-test('Plans is owner-only, blocked in previews, and lazy-loaded outside public builds', () => {
+test('Plans is merged under Owner Offers and owner plan code is never bundled into public/seller sites', () => {
   for (const kind of ['', 'owner', 'public']) for (const role of ['owner', 'lender', 'realtor', 'reviewer', 'seller', 'viewer']) {
     for (const preview of [true, false]) assert.equal(canAccessDealPlan(kind, role, preview), kind !== 'public' && role === 'owner' && !preview);
   }
   const owner = read('src/views/Owner.jsx');
-  assert.match(owner, /const DealPlan = import\.meta\.env\.VITE_SITE_KIND === 'public' \|\| import\.meta\.env\.VITE_SITE_KIND === 'seller' \? null : lazy\(\(\) => import\('\.\/DealPlan\.jsx'\)\)/);
-  assert.match(owner, /\[\.\.\.BASE_SECTIONS, \['plans', 'Plans'\]\]/);
-  assert.match(owner, /DealPlan && canAccessDealPlan/);
+  assert.doesNotMatch(owner, /\['plans', 'Plans'\]/);
+  assert.match(owner, /tab === 'plans' \|\| tab === 'numbers'/);
+  const offers = read('src/views/Offers.jsx');
+  assert.match(offers, /import\.meta\.env\.VITE_SITE_KIND === 'public' \|\| import\.meta\.env\.VITE_SITE_KIND === 'seller'\s*\?\s*null/);
   const view = read('src/views/DealPlan.jsx');
   assert.match(view, /if \(!canAccessDealPlan\(SITE_KIND, role, preview\)\) return null/);
   assert.match(read('src/lib/dealplan.js'), /from\('commercial_settings'\)\.select\('value'\)\.eq\('key', `deal_plan:\$\{slug\}`\)\.maybeSingle\(\)/);
@@ -35,9 +36,9 @@ test('Plans is owner-only, blocked in previews, and lazy-loaded outside public b
 test('guest views never reference plan code; option links require the owner access guard', () => {
   for (const role of ['Lender', 'Realtor', 'Reviewer', 'Seller']) assert.doesNotMatch(read(`src/views/${role}.jsx`), /dealplan|DealPlan/);
   const offers = read('src/views/Offers.jsx');
-  assert.match(offers, /role === 'owner' && !onlyShared && canAccessDealPlan\(SITE_KIND, role, preview\)/);
-  assert.match(offers, /#\/d\/\$\{deal\.slug\}\/plans\/\$\{x\.structure\}/);
-  assert.match(offers, />Plans</);
+  assert.match(offers, /owner && !onlyShared && canAccessDealPlan\(SITE_KIND, role, preview\)/);
+  assert.match(offers, /data-owner-offer="1a"/);
+  assert.match(offers, /data-owner-offer="1b"/);
 });
 
 test('every src file satisfies the wording rule', () => {

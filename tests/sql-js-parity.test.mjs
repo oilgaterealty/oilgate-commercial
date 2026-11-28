@@ -15,22 +15,20 @@ const near = (a, b, tol = 1) => assert.ok(Math.abs(a - b) <= tol, `${a} not with
 
 const fmtMoney = (v) => (v === null || v === undefined ? '—' : `${v < 0 ? '−' : ''}$${Math.round(Math.abs(v)).toLocaleString('en-US')}`);
 
-// Pure reference simulator matching SQL functions in supabase/migrations/0041_charlotte_financial_consistency.sql.
+// Pure reference simulator matching SQL functions in supabase/migrations/0042_charlotte_layout_cleanup.sql.
 function runSqlFormulaMirror({ base, plan, offer }) {
   const opex = base?.opex && Object.keys(base.opex).length ? base.opex : plan.opex;
+  const laundry = base?.laundry || plan?.laundry;
   const rent = Math.max(0, Number(base.rent) || 0);
   const wifiAdd = Math.max(0, Number(opex?.wifiRentAddPerUnit) || 0);
   const effRent = rent > 0 ? rent + wifiAdd : 0;
-  const calc = computeOpex({ opex, laundry: base?.laundry || plan?.laundry, upside: base?.upside || plan?.upside, units: 10, rentedUnits: 10, grossRentMonthly: 10 * rent, applyVacancy: true, capRate: base.valueCapRate || 9 });
+  const calc = computeOpex({ opex, laundry, units: 10, rentedUnits: 10, grossRentMonthly: 10 * rent, applyVacancy: true, capRate: base.valueCapRate || 9 });
   const closing = Math.max(0, Number(offer.inputs?.closing) || 0);
   const renoFromSeller = Boolean(offer.inputs?.renoFromSeller);
   const totalBudget = plan.units.reduce((s, u) => s + u.rehab, 0) + plan.costs.reduce((s, c) => s + c.cost, 0) + (plan.contingency || 0);
   const rehabSub = Math.max(0, totalBudget - (plan.contingency || 0));
   const renoAmt = renoFromSeller ? rehabSub + closing : 0;
 
-  const taxesMo = (opex.taxesAnnual || 0) / 12;
-  const insMo = (opex.insuranceAnnual || 0) / 12;
-  const waterMo = (opex.waterSewerTrashAnnual || 0) / 12;
   const emptyMo = Math.max(0, Number(base.emptyUnitUtilMo) || 0);
   const rate = Math.max(0, Number(offer.inputs?.rate) || 0);
   const years = Math.max(0, Number(offer.inputs?.amortYears) || 0);
@@ -53,8 +51,9 @@ function runSqlFormulaMirror({ base, plan, offer }) {
   const endMonth = Math.max(1, plan.refiMonth || 12, maxStartMonth);
   for (let m = 1; m <= endMonth; m++) {
     const rented = unitStarts.filter((s) => s <= m).length;
-    let rem = rented * effRent;
-    const bills = taxesMo + insMo + waterMo + (10 - rented) * emptyMo;
+    const rowOpex = computeOpex({ opex, laundry, units: 10, rentedUnits: rented, grossRentMonthly: rented * rent, applyVacancy: false, capRate: base.valueCapRate || 9 });
+    let rem = rented * effRent + (rowOpex.waterBillBackMonthly || 0);
+    const bills = rowOpex.totalExpensesMonthly + (10 - rented) * emptyMo;
     if (offer.inputs?.billsFromRent) {
       const bp = Math.min(rem, bills);
       unpaidBills += Math.max(0, bills - bp);
@@ -175,7 +174,8 @@ test('SQL formula mirror matches JS dealplan/lenderModel within $1 across amorti
 
   for (const scenario of [
     { name: 'amortizing 6.5%/25yr', b: base, offer: { structure: 'wrap', inputs: { note: 275000, rate: 6.5, amortYears: 25, closing: 5500, billsFromRent: true, renoFromSeller: true, renoRate: 8 } } },
-    { name: 'interest-only 8.1%/0yr', b: base, offer: { structure: 'wrap', inputs: { note: 275000, rate: 8.1, amortYears: 0, closing: 5500, billsFromRent: true, renoFromSeller: true, renoRate: 8 } } },
+    { name: 'amortizing 6.5%/25yr + 75% water bill-back', b: { ...base, opex: { ...opex, waterBillBackPct: 75 } }, offer: { structure: 'wrap', inputs: { note: 275000, rate: 6.5, amortYears: 25, closing: 5500, billsFromRent: true, renoFromSeller: true, renoRate: 8 } } },
+    { name: 'interest-only 7.5%/0yr', b: base, offer: { structure: 'wrap', inputs: { note: 275000, rate: 7.5, amortYears: 0, closing: 5500, billsFromRent: true, renoFromSeller: true, renoRate: 8 } } },
     { name: 'adverse DSCR cap (11% / 2.0x / $700 rent)', b: { ...base, rent: 700, refiRate: 11, refiDscr: 2.0 }, offer: { structure: 'wrap', inputs: { note: 275000, rate: 6.5, amortYears: 25, closing: 5500, billsFromRent: true, renoFromSeller: true, renoRate: 8 } } },
   ]) {
     const jsLedger = simulateSellerNoteLedger(scenario.b, plan, scenario.offer);

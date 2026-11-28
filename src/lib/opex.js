@@ -53,15 +53,8 @@ export function resolveCanonicalLaundry(base, plan = null, guide = null) {
   return raw ? normalizeLaundry(raw) : null;
 }
 
-export function resolveCanonicalUpside(base, plan = null, guide = null) {
-  const raw = base?.upside
-    || base?.opex?.upside
-    || plan?.upside
-    || plan?.opex?.upside
-    || guide?.upside
-    || guide?.opex?.upside
-    || null;
-  return raw ? normalizeUpside(raw) : null;
+export function resolveCanonicalUpside() {
+  return null;
 }
 
 function cleanSourcesMap(rawSources) {
@@ -124,7 +117,7 @@ export function computeLaundry(rawLaundry, rentedUnits = 0) {
   const netAnnual = grossAnnual - costsAnnual;
   const src = n.sources || {};
   const overlay = [
-    `${rented} units × ${n.loadsPerUnitPerWeek} loads/wk × 52 wks = ${Math.round(loads).toLocaleString('en-US')} loads/yr at ${moneyCents(n.pricePerLoad)}/load = ${moneyRound(grossAnnual)}/yr${src.gross ? ` (${src.gross})` : ''}`,
+    `${rented} units × ${n.loadsPerUnitPerWeek} loads/wk × 52 wks = ${Math.round(loads).toLocaleString('en-US')} loads/yr at ${moneyCents(n.pricePerLoad)}/load (${moneyCents(n.pricePerLoad / 2)} wash + ${moneyCents(n.pricePerLoad / 2)} dry = ${moneyCents(n.pricePerLoad)}/load) = ${moneyRound(grossAnnual)}/yr${src.gross ? ` (${src.gross})` : ''}`,
     `Laundry utilities (${moneyCents(n.utilityPerLoad)}/load): −${moneyRound(utilityAnnual)}/yr`,
     `Card fees (${n.cardSharePct}% card × ${n.cardFeePct}% fee): −${moneyRound(cardFeeAnnual)}/yr`,
     `Reader fees: −${moneyRound(readerFeesAnnual)}/yr${src.reader ? ` (${src.reader})` : ''}`,
@@ -152,41 +145,19 @@ export function computeLaundry(rawLaundry, rentedUnits = 0) {
   };
 }
 
-export function normalizeUpside(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const itemsRaw = Array.isArray(raw.items) ? raw.items : [];
-  const items = itemsRaw
-    .filter((it) => it && typeof it === 'object' && typeof it.label === 'string' && it.label.trim())
-    .map((it, idx) => ({
-      key: typeof it.key === 'string' && it.key.trim() ? it.key.trim() : `upside-${idx}`,
-      label: it.label.trim(),
-      valueText: typeof it.valueText === 'string' ? it.valueText.trim() : '',
-      annual: it.annual !== undefined && it.annual !== null && Number.isFinite(+it.annual) ? +it.annual : null,
-      overlay: Array.isArray(it.overlay)
-        ? it.overlay.filter((s) => typeof s === 'string' && s.trim())
-        : (typeof it.source === 'string' && it.source.trim() ? [it.source.trim()] : []),
-    }));
-  if (!items.length) return null;
-  const overlay = Array.isArray(raw.overlay)
-    ? raw.overlay.filter((s) => typeof s === 'string' && s.trim())
-    : (typeof raw.note === 'string' && raw.note.trim() ? [raw.note.trim()] : []);
-  return {
-    label: typeof raw.label === 'string' && raw.label.trim() ? raw.label.trim() : 'Upside (not counted)',
-    totalText: typeof raw.totalText === 'string' && raw.totalText.trim() ? raw.totalText.trim() : '',
-    overlay,
-    items,
-  };
+export function normalizeUpside() {
+  return null;
 }
 
 export function normalizeOpex(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const cleanSources = cleanSourcesMap(raw.sources);
   const laundry = raw.laundry && typeof raw.laundry === 'object' ? normalizeLaundry(raw.laundry) : null;
-  const upside = raw.upside && typeof raw.upside === 'object' ? normalizeUpside(raw.upside) : null;
   return {
     taxesAnnual: num(raw.taxesAnnual, 0),
     insuranceAnnual: num(raw.insuranceAnnual, 0),
     waterSewerTrashAnnual: num(raw.waterSewerTrashAnnual, 0),
+    waterBillBackPct: Math.min(100, num(raw.waterBillBackPct, 0)),
     commonAreaUtilitiesAnnual: num(raw.commonAreaUtilitiesAnnual, 0),
     reservesPerUnitAnnual: num(raw.reservesPerUnitAnnual, 0),
     vacancyPct: num(raw.vacancyPct, 0),
@@ -201,7 +172,6 @@ export function normalizeOpex(raw) {
     snowLawnAnnual: num(raw.snowLawnAnnual, 0),
     sources: cleanSources,
     ...(laundry ? { laundry } : {}),
-    ...(upside ? { upside } : {}),
   };
 }
 
@@ -275,7 +245,30 @@ export function groupOpexCalc(calc) {
   ];
 
   const l = calc.laundry;
+  if ((calc.waterBillBackAnnual || 0) > 0 || (calc.waterBillBackPct || 0) > 0) {
+    const wbLabel = `Water bill-back (${moneyRound(calc.waterBillBackPerUnitMonthly)}/unit/mo)`;
+    groups.push({
+      key: 'water-billback',
+      label: wbLabel,
+      subtotalAnnual: calc.waterBillBackAnnual,
+      subtotalText: `+${moneyRound(calc.waterBillBackAnnual)}/yr`,
+      tone: 'good',
+      items: [
+        {
+          key: 'waterBillBack',
+          label: `${calc.waterBillBackPct}% of water/sewer/trash (${calc.rentedUnits} rented)`,
+          valueText: `+${moneyRound(calc.waterBillBackAnnual)}/yr`,
+          overlay: [calc.waterBillBackOverlayLine].filter(Boolean),
+          tone: 'good',
+        },
+      ],
+    });
+  }
+
   if (l?.enabled) {
+    const perHalf = l.config ? moneyCents(l.config.pricePerLoad / 2) : '$2';
+    const perTotal = l.config ? moneyCents(l.config.pricePerLoad) : '$4';
+    const pricingText = `${perHalf} wash + ${perHalf} dry = ${perTotal}/load`;
     groups.push({
       key: 'laundry',
       label: 'Laundry income (net)',
@@ -283,6 +276,13 @@ export function groupOpexCalc(calc) {
       subtotalText: `+${moneyRound(l.netAnnual)}/yr`,
       tone: 'good',
       items: [
+        {
+          key: 'laundryPricing',
+          label: 'Cycle pricing',
+          valueText: pricingText,
+          overlay: l.overlay,
+          tone: 'default',
+        },
         {
           key: 'laundryLoads',
           label: `Loads (${l.rentedUnits} rented)`,
@@ -404,6 +404,10 @@ export function computeOpex({
   const taxesAnnual = n.taxesAnnual;
   const insuranceAnnual = n.insuranceAnnual;
   const waterSewerTrashAnnual = n.waterSewerTrashAnnual;
+  const waterBillBackPct = n.waterBillBackPct;
+  const waterBillBackPerUnitMonthly = unitCount > 0 ? (waterSewerTrashAnnual * (waterBillBackPct / 100)) / unitCount / 12 : 0;
+  const waterBillBackAnnual = unitCount > 0 ? waterSewerTrashAnnual * (waterBillBackPct / 100) * (rented / unitCount) : 0;
+  const waterBillBackMonthly = waterBillBackAnnual / 12;
   const commonAreaUtilitiesAnnual = n.commonAreaUtilitiesAnnual;
   const reservesAnnual = rented * n.reservesPerUnitAnnual;
   const repairsMaintAnnual = grossAnnual * (n.repairsMaintPct / 100);
@@ -431,12 +435,15 @@ export function computeOpex({
   const laundryNetAnnual = laundryCalc.netAnnual;
   const laundryNetMonthly = laundryCalc.netMonthly;
 
-  const noiAnnual = effectiveRentAnnual + laundryNetAnnual - totalExpensesAnnual;
+  const noiAnnual = effectiveRentAnnual + waterBillBackAnnual + laundryNetAnnual - totalExpensesAnnual;
   const noiMonthly = noiAnnual / 12;
   const rate = num(capRate, 9);
   const value = rate > 0 ? Math.max(0, noiAnnual / (rate / 100)) : 0;
 
   const src = n.sources || {};
+  const waterBillBackOverlayLine = waterBillBackAnnual > 0
+    ? `Water bill-back (${moneyRound(waterBillBackPerUnitMonthly)}/unit/mo): +${moneyRound(waterBillBackMonthly)}/mo (+${moneyRound(waterBillBackAnnual)}/yr)${src.waterBillBack ? ` — ${src.waterBillBack}` : ''}`
+    : null;
   const mgmtLabel = isFlatMgmtHelp
     ? `Management help (${moneyRound(mgmtHelpAnnual / 12)}/mo)`
     : `Management help (${n.mgmtHelpPct}%)`;
@@ -475,7 +482,8 @@ export function computeOpex({
   const costsOverlay = [
     ...lines.map((l) => l.text),
     `Total operating costs: ${moneyRound(totalExpensesMonthly)}/mo (${moneyRound(totalExpensesAnnual)}/yr).`,
-    ...(laundryCalc.active ? [`Laundry net income: +${moneyRound(laundryNetMonthly)}/mo (+${moneyRound(laundryNetAnnual)}/yr).`] : []),
+    ...(waterBillBackOverlayLine ? [waterBillBackOverlayLine] : []),
+    ...(laundryCalc.active ? [`Laundry net income (${moneyCents(laundryCalc.config.pricePerLoad / 2)} wash + ${moneyCents(laundryCalc.config.pricePerLoad / 2)} dry = ${moneyCents(laundryCalc.config.pricePerLoad)}/load): +${moneyRound(laundryNetMonthly)}/mo (+${moneyRound(laundryNetAnnual)}/yr).`] : []),
   ];
 
   const vacancyOverlayLine = applyVacancy
@@ -490,8 +498,6 @@ export function computeOpex({
     source: src.vacancy || '',
     text: vacancyOverlayLine || `Vacancy (${vacancyPct}%): $0`,
   };
-
-  const upsideCalc = normalizeUpside(upside ?? n.upside ?? null);
 
   const result = {
     normalized: n,
@@ -511,6 +517,11 @@ export function computeOpex({
     taxesAnnual,
     insuranceAnnual,
     waterSewerTrashAnnual,
+    waterBillBackPct,
+    waterBillBackPerUnitMonthly,
+    waterBillBackAnnual,
+    waterBillBackMonthly,
+    waterBillBackOverlayLine,
     commonAreaUtilitiesAnnual,
     reservesAnnual,
     repairsMaintAnnual,
@@ -535,7 +546,6 @@ export function computeOpex({
     vacancyLine,
     costsOverlay,
     vacancyOverlayLine,
-    ...(upsideCalc ? { upside: upsideCalc } : {}),
   };
   result.groups = groupOpexCalc(result);
   return result;
@@ -551,6 +561,7 @@ export function syncOpexOverride(base, field, value) {
   else if (field === 'taxes') opex.taxesAnnual = v;
   else if (field === 'insurance') opex.insuranceAnnual = v;
   else if (field === 'waterMo') opex.waterSewerTrashAnnual = v * 12;
+  else if (field === 'waterBillBackPct') opex.waterBillBackPct = Math.min(100, v);
   else if (field === 'reservesPerUnit') opex.reservesPerUnitAnnual = v;
   return { ...next, opex };
 }

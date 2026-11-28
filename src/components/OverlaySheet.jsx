@@ -101,7 +101,7 @@ export function InPagePanel({ open, kind, title, onClose, backLabel = 'Overview'
   );
 }
 
-// Compact action buttons on Overview (Documents, Messages, City records, Comps) — never tabs.
+// Compact single-row action buttons on Overview (Docs, Messages, Records, Comps) — never tabs.
 export function OverviewActionButtons({
   onOpenDocuments,
   onOpenMessages,
@@ -116,23 +116,24 @@ export function OverviewActionButtons({
   className = '',
 }) {
   if (!showDocuments && !showMessages && !showCityRecords && !showComps) return null;
+  const btnCls = 'inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-line bg-white px-2 py-1.5 text-xs font-medium text-ink shadow-[0_1px_0_rgba(20,33,61,0.04)] transition hover:border-ink sm:min-h-[40px] sm:gap-1.5 sm:px-3 sm:text-sm';
   return (
-    <div className={`flex flex-wrap items-center gap-2 ${className}`} role="group" aria-label="Overview tools">
+    <div className={`flex flex-nowrap items-center gap-1 overflow-x-auto sm:gap-2 ${className}`} role="group" aria-label="Overview tools">
       {showDocuments && (
         <button
           type="button"
           data-sheet-trigger="documents"
           data-badge-count={docCount}
           onClick={onOpenDocuments}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line bg-white px-3.5 py-2 text-sm font-medium text-ink shadow-[0_1px_0_rgba(20,33,61,0.04)] transition hover:border-ink"
+          className={btnCls}
         >
-          <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-ink-soft" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+          <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0 text-ink-soft sm:h-4 sm:w-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
             <path d="M5 2.5h6.5L15 6v11.5H5z" />
             <path d="M11.5 2.5V6H15" />
           </svg>
-          <span>Documents</span>
+          <span>Docs</span>
           {docCount > 0 && (
-            <span className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-ink px-1.5 py-0.5 text-xs font-semibold tabular-nums text-white">
+            <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-ink px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white">
               {docCount}
             </span>
           )}
@@ -143,15 +144,17 @@ export function OverviewActionButtons({
           type="button"
           data-sheet-trigger="messages"
           data-badge-count={msgCount}
+          aria-label="Messages"
+          title="Messages"
           onClick={onOpenMessages}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line bg-white px-3.5 py-2 text-sm font-medium text-ink shadow-[0_1px_0_rgba(20,33,61,0.04)] transition hover:border-ink"
+          className={btnCls}
         >
-          <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-ink-soft" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+          <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0 text-ink-soft sm:h-4 sm:w-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
             <path d="M3.5 4.5h13a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H8l-4.5 3v-3h0a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1z" />
           </svg>
-          <span>Messages</span>
+          <span className={showCityRecords && showComps ? 'hidden sm:inline' : ''}>Messages</span>
           {msgCount > 0 && (
-            <span className="inline-flex min-w-[20px] items-center justify-center rounded-full bg-warm px-1.5 py-0.5 text-xs font-semibold tabular-nums text-ink">
+            <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-warm px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink">
               {msgCount}
             </span>
           )}
@@ -162,12 +165,12 @@ export function OverviewActionButtons({
           type="button"
           data-sheet-trigger="city-records"
           onClick={onOpenCityRecords}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line bg-white px-3.5 py-2 text-sm font-medium text-ink shadow-[0_1px_0_rgba(20,33,61,0.04)] transition hover:border-ink"
+          className={btnCls}
         >
-          <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-ink-soft" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0 text-ink-soft sm:h-4 sm:w-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
             <path d="M3 16.5h14M4.5 16.5V8.5l5.5-4 5.5 4v8M8 16.5v-4h4v4" />
           </svg>
-          <span>City records</span>
+          <span>Records</span>
         </button>
       )}
       {showComps && (
@@ -175,9 +178,9 @@ export function OverviewActionButtons({
           type="button"
           data-sheet-trigger="comps"
           onClick={onOpenComps}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line bg-white px-3.5 py-2 text-sm font-medium text-ink shadow-[0_1px_0_rgba(20,33,61,0.04)] transition hover:border-ink"
+          className={btnCls}
         >
-          <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-ink-soft" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0 text-ink-soft sm:h-4 sm:w-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
             <path d="M4 15.5V9.5M10 15.5V4.5M16 15.5V11.5" />
           </svg>
           <span>Comps</span>

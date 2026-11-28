@@ -11,11 +11,12 @@ import {
   annotateSignins,
   formatPhoenixDate,
   formatPhoenixDateTime,
+  isTestAccount,
   resolveMemberSigninStatus,
   signinActionLabel,
   signinRoleLabel,
 } from '../lib/signinActivity.js';
-import { SITE_KIND, canAccessCityRecords, canAccessDealPlan, memberPageUrl, openViewerUrl, siteRules } from '../lib/site.js';
+import { SITE_KIND, canAccessCityRecords, memberPageUrl, openViewerUrl } from '../lib/site.js';
 import { LENDER_LENS_LABELS, LENDER_LENS_OPTIONS, normalizeLenderLens } from '../lib/lenderLens.js';
 import { summarizeOpenViews } from '../lib/openViewer.js';
 import { Card, CardTitle, Button, Field, Empty, InfoTip, JumpNav, OverlayTrigger } from '../components/Shell.jsx';
@@ -28,14 +29,12 @@ import { AlertsCard } from '../components/Pulse.jsx';
 import Dashboard from './Dashboard.jsx';
 import LoanPosition from '../components/LoanPosition.jsx';
 import OwnerRentValue from '../components/OwnerRentValue.jsx';
-import OwnerNumbersPanel from '../components/OwnerNumbersPanel.jsx';
 import AccessRequests from '../components/AccessRequests.jsx';
 import Activity from '../components/Activity.jsx';
 
 const ProtectionsEditor = lazy(() => import('../components/ProtectionsEditor.jsx'));
 
 const CityRecords = lazy(() => import('./CityRecords.jsx'));
-const DealPlan = import.meta.env.VITE_SITE_KIND === 'public' || import.meta.env.VITE_SITE_KIND === 'seller' ? null : lazy(() => import('./DealPlan.jsx'));
 
 const BASE_SECTIONS = [
   ['overview', 'Overview'],
@@ -43,9 +42,7 @@ const BASE_SECTIONS = [
   ['walkthrough', 'Walkthrough'],
   ['tenants', 'Tenants'],
 ];
-const SECTIONS = siteRules(SITE_KIND).ownerAllowed
-  ? [...BASE_SECTIONS, ['plans', 'Plans']]
-  : BASE_SECTIONS;
+const SECTIONS = BASE_SECTIONS;
 
 const PANEL_ALIASES = {
   photos: 'photos',
@@ -55,7 +52,6 @@ const PANEL_ALIASES = {
   'city-records': 'city-records',
   comps: 'comps',
   activity: 'activity',
-  numbers: 'numbers',
   settings: 'settings',
   people: 'settings',
 };
@@ -66,7 +62,6 @@ const PANEL_TITLES = {
   'city-records': 'City records',
   comps: 'Comps',
   activity: 'Recent activity',
-  numbers: 'Numbers',
   settings: 'Settings',
 };
 
@@ -131,16 +126,17 @@ export function People({ deal }) {
       () => setSignins(false),
     );
   const load = () => {
-    supabase.from('commercial_members').select('*').eq('deal_id', deal.id).order('created_at').then(({ data }) => setRows(data || []));
+    supabase.from('commercial_members').select('*').eq('deal_id', deal.id).order('created_at').then(({ data }) => setRows((data || []).filter((r) => !isTestAccount(r))));
     loadSignins();
   };
   useEffect(() => { load(); }, [deal.id]);
   // Who has actually opened their page: one view is logged per person per hour when they open the deal.
   useEffect(() => {
-    supabase.from('commercial_activity').select('actor_email,created_at').eq('deal_id', deal.id).eq('kind', 'view').order('created_at', { ascending: false }).limit(2000)
+    supabase.from('commercial_activity').select('actor_email,actor_name,is_test,created_at').eq('deal_id', deal.id).eq('kind', 'view').order('created_at', { ascending: false }).limit(2000)
       .then(({ data }) => {
         const m = {};
         for (const a of data || []) {
+          if (isTestAccount(a)) continue;
           const k = (a.actor_email || '').toLowerCase();
           if (!k) continue;
           if (!m[k]) m[k] = { last: a.created_at, count: 0 };
@@ -461,7 +457,7 @@ export default function Owner({ deal: initial, me, tab }) {
     if (tab === 'lenders') setOffersExtra((p) => ({ ...p, lenders: true }));
   }, [tab]);
 
-  const mappedTab = (tab === 'rent-value' || tab === 'lenders') ? 'offers' : tab;
+  const mappedTab = (tab === 'plans' || tab === 'numbers' || tab === 'rent-value' || tab === 'lenders') ? 'offers' : tab;
   const active = panel ? 'overview' : (SECTIONS.some(([k]) => k === mappedTab) ? mappedTab : 'overview');
   const show = (k) => !panel && active === k;
 
@@ -497,12 +493,12 @@ export default function Owner({ deal: initial, me, tab }) {
   useEffect(() => { try { window.scrollTo({ top: 0 }); } catch {} }, [active, panel]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <JumpNav sections={SECTIONS} active={active} onJump={jumpTo} base={root} />
 
       <InPagePanel open={Boolean(panel)} kind={panel || 'panel'} title={PANEL_TITLES[panel] || ''} onClose={closePanel}>
         {panel === 'photos' && (
-          <div className="space-y-5">
+          <div className="space-y-4">
             <UnitGallery deal={deal} me={me} role="owner" />
             <Photos deal={deal} role="owner" me={me} />
           </div>
@@ -522,15 +518,12 @@ export default function Owner({ deal: initial, me, tab }) {
           <Comps deal={deal} me={me} role="owner" />
         )}
         {panel === 'activity' && (
-          <Activity deal={deal} title="Recent activity" />
-        )}
-        {panel === 'numbers' && (
-          <OwnerNumbersPanel deal={deal} />
+          <Activity deal={deal} title="Recent activity" hideTitle />
         )}
         {panel === 'settings' && (
-          <div className="space-y-6">
+          <div className="space-y-4">
             <People deal={deal} />
-            <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+            <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
               <Settings deal={deal} onSaved={setDeal} />
               <OwnerAlerts />
             </div>
@@ -544,13 +537,13 @@ export default function Owner({ deal: initial, me, tab }) {
 
       {show('overview') && (
         <section id="sec-overview" data-section="overview" className="scroll-mt-20">
-          <Dashboard deal={deal} me={me} role="owner" onJump={jumpTo} onOpenPanel={openPanel} onOpenNumbers={() => openPanel('numbers')} />
+          <Dashboard deal={deal} me={me} role="owner" onJump={jumpTo} onOpenPanel={openPanel} />
         </section>
       )}
 
       {show('offers') && (
-        <section id="sec-offers" data-section="offers" className="scroll-mt-20 space-y-5">
-          <Offers deal={deal} canSave me={me} role="owner" onOpenNumbers={() => openPanel('numbers')} />
+        <section id="sec-offers" data-section="offers" className="scroll-mt-20 space-y-4">
+          <Offers deal={deal} canSave me={me} role="owner" />
 
           <Card>
             <button
@@ -565,7 +558,7 @@ export default function Owner({ deal: initial, me, tab }) {
             </button>
             {offersExtra.rentValue && (
               <div className="mt-4 border-t border-line pt-4">
-                <OwnerRentValue deal={deal} onOpenNumbers={() => openPanel('numbers')} />
+                <OwnerRentValue deal={deal} />
               </div>
             )}
           </Card>
@@ -582,7 +575,7 @@ export default function Owner({ deal: initial, me, tab }) {
               <span aria-hidden="true" className="text-sm text-ink-soft">{offersExtra.lenders ? '▴' : '▾'}</span>
             </button>
             {offersExtra.lenders && (
-              <div className="mt-4 space-y-5 border-t border-line pt-4">
+              <div className="mt-4 space-y-4 border-t border-line pt-4">
                 <LoanPosition deal={deal} role="owner" />
                 <LenderBoard deal={deal} me={me} role="owner" />
               </div>
@@ -600,14 +593,6 @@ export default function Owner({ deal: initial, me, tab }) {
       {show('tenants') && (
         <section id="sec-tenants" data-section="tenants" className="scroll-mt-20">
           <Tenants deal={deal} me={me} role="owner" />
-        </section>
-      )}
-
-      {show('plans') && DealPlan && canAccessDealPlan(SITE_KIND, 'owner', false) && (
-        <section id="sec-plans" data-section="plans" className="scroll-mt-20">
-          <Suspense fallback={<Empty>Loading…</Empty>}>
-            <DealPlan key={deal.id} deal={deal} role="owner" onOpenNumbers={() => openPanel('numbers')} />
-          </Suspense>
         </section>
       )}
     </div>

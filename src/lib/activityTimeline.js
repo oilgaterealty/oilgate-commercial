@@ -1,5 +1,5 @@
 import { activityText } from './people.js';
-import { signinActionLabel, signinRoleLabel } from './signinActivity.js';
+import { isTestAccount, signinActionLabel, signinRoleLabel } from './signinActivity.js';
 
 const normEmail = (email) => String(email || '').trim().toLowerCase();
 const capFirst = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
@@ -7,6 +7,7 @@ const capFirst = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
 export function buildMemberIndex(members) {
   const index = {};
   for (const m of members || []) {
+    if (!m || isTestAccount(m)) continue;
     const email = normEmail(m?.email);
     if (!email) continue;
     index[email] = {
@@ -64,7 +65,7 @@ export function buildOwnerActivityTimeline({
   const rows = [];
 
   for (const s of Array.isArray(signins) ? signins : []) {
-    if (!s?.at) continue;
+    if (!s?.at || isTestAccount(s)) continue;
     const rawRole = String(s.role || memberIndex[normEmail(s.email)]?.role || '').trim();
     rows.push({
       id: `signin:${normEmail(s.email)}:${s.action || 'login'}:${s.at}`,
@@ -89,7 +90,7 @@ export function buildOwnerActivityTimeline({
   }
 
   for (const r of Array.isArray(accessRequests) ? accessRequests : []) {
-    if (!r?.created_at) continue;
+    if (!r?.created_at || isTestAccount(r)) continue;
     const roleText = r.requested_role ? signinRoleLabel(`requested ${r.requested_role}`) : 'Access request';
     rows.push({
       id: `request:${r.id || `${normEmail(r.email)}:${r.created_at}`}`,
@@ -103,7 +104,7 @@ export function buildOwnerActivityTimeline({
 
   const msgIndex = [];
   for (const m of Array.isArray(messages) ? messages : []) {
-    if (!m?.created_at) continue;
+    if (!m?.created_at || isTestAccount(m)) continue;
     const email = normEmail(m.author_email);
     const t = timeMs(m.created_at);
     msgIndex.push({ email, t });
@@ -121,7 +122,7 @@ export function buildOwnerActivityTimeline({
 
   const uploadIndex = [];
   for (const u of Array.isArray(uploads) ? uploads : []) {
-    if (!u?.created_at) continue;
+    if (!u?.created_at || isTestAccount(u)) continue;
     const email = normEmail(u.uploaded_by_email);
     const t = timeMs(u.created_at);
     uploadIndex.push({ email, t });
@@ -137,7 +138,7 @@ export function buildOwnerActivityTimeline({
   }
 
   for (const a of Array.isArray(activity) ? activity : []) {
-    if (!a?.created_at) continue;
+    if (!a?.created_at || isTestAccount(a)) continue;
     const email = normEmail(a.actor_email);
     const t = timeMs(a.created_at);
     if (a.kind === 'message' && msgIndex.some((m) => m.email === email && Math.abs(m.t - t) <= 10000)) continue;
@@ -185,7 +186,7 @@ export function buildRealtorSellerTimeline({
   const rows = [];
 
   for (const s of Array.isArray(fallbackSignins) ? fallbackSignins : []) {
-    if (!s?.at || String(s.role || '').trim().toLowerCase() !== 'seller') continue;
+    if (!s?.at || isTestAccount(s) || String(s.role || '').trim().toLowerCase() !== 'seller') continue;
     rows.push({
       id: `realtor-signin:${normEmail(s.email)}:${s.action || 'login'}:${s.at}`,
       kind: s.action === 'user_signedup' ? 'signup' : 'signin',
@@ -197,7 +198,7 @@ export function buildRealtorSellerTimeline({
   }
 
   for (const a of Array.isArray(fallbackActivity) ? fallbackActivity : []) {
-    if (!a?.created_at || String(a.actor_role || '').trim().toLowerCase() !== 'seller') continue;
+    if (!a?.created_at || isTestAccount(a) || String(a.actor_role || '').trim().toLowerCase() !== 'seller') continue;
     if (a.kind !== 'view') continue;
     rows.push({
       id: `realtor-view:${a.id || a.created_at}`,
@@ -210,7 +211,7 @@ export function buildRealtorSellerTimeline({
   }
 
   for (const m of Array.isArray(fallbackMessages) ? fallbackMessages : []) {
-    if (!m?.created_at || String(m.author_role || '').trim().toLowerCase() !== 'seller') continue;
+    if (!m?.created_at || isTestAccount(m) || String(m.author_role || '').trim().toLowerCase() !== 'seller') continue;
     const topic = String(m.topic || '').trim();
     const body = String(m.body || '').slice(0, 140);
     rows.push({

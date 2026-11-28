@@ -112,21 +112,21 @@ export default function DealRoom({ slug, tab, sub, session, urlLens = '' }) {
       aria-pressed={settingsActive}
       data-settings-gear="true"
       title="Settings"
-      className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border transition ${
+      className={`inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-full border transition ${
         settingsActive
           ? 'border-ink bg-ink text-white'
           : 'border-line bg-white text-ink hover:border-ink'
       }`}
     >
-      <svg aria-hidden="true" viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="10" cy="10" r="2.6" />
-        <path d="M10 2.5v1.6M10 15.9v1.6M4.7 4.7l1.1 1.1M14.2 14.2l1.1 1.1M2.5 10h1.6M15.9 10h1.6M4.7 15.3l1.1-1.1M14.2 5.8l1.1-1.1" />
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4.5 w-4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
       </svg>
     </a>
   ) : null;
 
   return (
-    <Shell session={session} role={roleLabel[state.role]} head={<PropertyHead deal={state.deal} role={state.role} />} headerAction={ownerHeaderAction} wide={state.role === 'seller' || state.role === 'owner'}>
+    <Shell session={session} role={state.role === 'owner' ? null : roleLabel[state.role]} head={<PropertyHead deal={state.deal} role={state.role} />} headerAction={ownerHeaderAction} wide={state.role === 'seller' || state.role === 'owner'}>
       <Suspense fallback={<Empty>Loading…</Empty>}>
         <Page role={state.role} deal={state.deal} me={me} member={state.member} session={session} tab={tab} initialLens={initialLens} urlLens={cleanUrlLens} />
       </Suspense>

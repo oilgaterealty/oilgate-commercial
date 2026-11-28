@@ -256,10 +256,14 @@ function mergeBaseWithPlan(baseIn, plan, lib) {
     if (plan.contingency !== undefined && next.contingency === undefined) next.contingency = plan.contingency;
     const opex = pickCanonicalObj(next.opex, plan.opex);
     const laundry = pickCanonicalObj(next.laundry, plan.laundry, opex?.laundry);
-    const upside = pickCanonicalObj(next.upside, plan.upside, opex?.upside);
     if (opex && !next.opex) next.opex = opex;
     if (laundry && !next.laundry) next.laundry = laundry;
-    if (upside && !next.upside) next.upside = upside;
+  }
+  delete next.upside;
+  if (next.opex && 'upside' in next.opex) {
+    const clean = { ...next.opex };
+    delete clean.upside;
+    next.opex = clean;
   }
   return next;
 }
@@ -401,10 +405,6 @@ export function updateDealBase(deal, nextBaseIn, { owner = true, persist = true,
       nextPlan.laundry = nextBase.laundry;
       planChanged = true;
     }
-    if (nextBase.upside && JSON.stringify(nextBase.upside) !== JSON.stringify(entry.plan.upside)) {
-      nextPlan.upside = nextBase.upside;
-      planChanged = true;
-    }
     if (planChanged) {
       entry.plan = cachedPlanLib ? cachedPlanLib.normalizePlan(nextPlan) : nextPlan;
       if (cachedPlanLib) {
@@ -467,7 +467,6 @@ export function updatePlanState(deal, nextPlanIn, { owner = true, persist = true
       ...(budget > 0 ? { rehab: budget } : {}),
       ...(normalized.opex ? { opex: normalized.opex } : {}),
       ...(normalized.laundry ? { laundry: normalized.laundry } : {}),
-      ...(normalized.upside ? { upside: normalized.upside } : {}),
     };
   }
 

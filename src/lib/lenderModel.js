@@ -221,11 +221,10 @@ export function buildLenderPackage({ base = {}, offer = null, guide = null, valS
   // 3. DSCR (permanent refinance takeout, sized from canonical opex + laundry/upside NOI when present)
   const opexSrc = resolveCanonicalOpex(base, null, guide);
   const laundrySrc = resolveCanonicalLaundry(base, null, guide);
-  const upsideSrc = normalizeUpside(resolveCanonicalUpside(base, null, guide));
   const rentPerUnit = firstSet(base?.rent) ?? pos(guide?.rentValue?.ourRent, guide?.rent);
   const capRate = pos(base?.valueCapRate, 9);
   const opexCalc = opexSrc
-    ? computeOpex({ opex: opexSrc, laundry: laundrySrc, upside: upsideSrc, units, rentedUnits: units, grossRentMonthly: units * rentPerUnit, applyVacancy: rentPerUnit > 0, capRate })
+    ? computeOpex({ opex: opexSrc, laundry: laundrySrc, units, rentedUnits: units, grossRentMonthly: units * rentPerUnit, applyVacancy: rentPerUnit > 0, capRate })
     : null;
   const hasRealNoi = Boolean(opexCalc) || num(rf.dscrNoiAnnual, 0) > 0;
   const dscrNoiAnnual = opexCalc ? opexCalc.noiAnnual : num(rf.dscrNoiAnnual, 0);
@@ -956,7 +955,6 @@ export function buildLenderPackage({ base = {}, offer = null, guide = null, valS
     hasSellerFinancingOption,
     opexCalc,
     laundry: opexCalc?.laundry || null,
-    upside: opexCalc?.upside || upsideSrc || null,
   };
 }
 
@@ -970,7 +968,6 @@ export function buildFallbackRentValue(base = {}, pkg = null) {
   const ourRent = rent > 0 ? rent : Math.round((low + high) / 2);
   const opex = hasOpex(base) ? base.opex : null;
   const laundry = base?.laundry || opex?.laundry || null;
-  const upside = normalizeUpside(base?.upside || opex?.upside || null);
   const wifiAddPerUnit = Math.max(0, num(opex?.wifiRentAddPerUnit, 0));
   const vacancyPct = opex ? num(opex.vacancyPct, BASE_DEFAULTS.vacancyPct) : num(base?.vacancyPct, BASE_DEFAULTS.vacancyPct);
   const capRate = num(base?.valueCapRate, 9) > 0 ? num(base?.valueCapRate, 9) : 9;
@@ -979,8 +976,8 @@ export function buildFallbackRentValue(base = {}, pkg = null) {
   const waterMo = Math.max(0, num(base?.waterMo, 0));
   const emptyUnitUtilMo = Math.max(0, num(base?.emptyUnitUtilMo, 0));
   const reservesMo = (unitsCount * Math.max(0, num(base?.reservesPerUnit, BASE_DEFAULTS.reservesPerUnit))) / 12;
-  const afterOpex = opex ? computeOpex({ opex, laundry, upside, units: unitsCount, rentedUnits: unitsCount, grossRentMonthly: unitsCount * ourRent, applyVacancy: true, capRate }) : null;
-  const asisOpex = opex ? computeOpex({ opex, laundry, upside, units: unitsCount, rentedUnits: 0, grossRentMonthly: 0, applyVacancy: false, capRate }) : null;
+  const afterOpex = opex ? computeOpex({ opex, laundry, units: unitsCount, rentedUnits: unitsCount, grossRentMonthly: unitsCount * ourRent, applyVacancy: true, capRate }) : null;
+  const asisOpex = opex ? computeOpex({ opex, laundry, units: unitsCount, rentedUnits: 0, grossRentMonthly: 0, applyVacancy: false, capRate }) : null;
   const costsMo = afterOpex ? afterOpex.totalExpensesMonthly : (taxesMo + insuranceMo + waterMo + reservesMo);
   const asisCostsMo = asisOpex ? asisOpex.totalExpensesMonthly : (taxesMo + insuranceMo + waterMo + unitsCount * emptyUnitUtilMo);
   const allIn = pkg?.totalLoan || (pkg?.purchase || 0) + (pkg?.repairs || 0);
@@ -1054,11 +1051,12 @@ export function buildFallbackRentValue(base = {}, pkg = null) {
     ],
     caps,
     grid: rents.map((r) => {
-      const rowOpex = opex ? computeOpex({ opex, laundry, upside, units: unitsCount, rentedUnits: unitsCount, grossRentMonthly: unitsCount * r, applyVacancy: true, capRate }) : null;
+      const rowOpex = opex ? computeOpex({ opex, laundry, units: unitsCount, rentedUnits: unitsCount, grossRentMonthly: unitsCount * r, applyVacancy: true, capRate }) : null;
       const rMo = rowOpex ? rowOpex.effectiveRentMonthly : (unitsCount * r * (1 - vacancyPct / 100));
       const rCostsMo = rowOpex ? rowOpex.totalExpensesMonthly : costsMo;
       const nYr = rowOpex ? rowOpex.noiAnnual : ((rMo - costsMo) * 12);
       const laundryNote = rowOpex?.laundry?.active ? [`Laundry net: +${money(rowOpex.laundryNetMonthly)}/mo`] : [];
+      const waterBBNote = rowOpex?.waterBillBackMonthly > 0 ? [`Water bill-back: +${money(rowOpex.waterBillBackMonthly)}/mo`] : [];
       const rowRentLine = wifiAddPerUnit > 0
         ? `${unitsCount} units × (${money(r)} + ${money(wifiAddPerUnit)} Wi-Fi)/mo, less ${vacancyPct}% vacancy: ${money(rMo)}/mo`
         : `${unitsCount} units × ${money(r)}/mo, less ${vacancyPct}% vacancy: ${money(rMo)}/mo`;
@@ -1071,16 +1069,15 @@ export function buildFallbackRentValue(base = {}, pkg = null) {
             value: v,
             clears: v >= allIn,
             stabilized: r === cappedBase && c === capRate,
-            overlay: [rowRentLine, ...laundryNote, `Less costs: ${money(rCostsMo)}/mo`, `${money(nYr)}/yr ÷ ${c}% = ${money(v)}`, `All in: ${money(allIn)}`],
+            overlay: [rowRentLine, ...laundryNote, ...waterBBNote, `Less costs: ${money(rCostsMo)}/mo`, `${money(nYr)}/yr ÷ ${c}% = ${money(v)}`, `All in: ${money(allIn)}`],
           };
         }),
       };
     }),
     ...(opex ? { opex } : {}),
     ...(laundry ? { laundry } : {}),
-    ...(upside ? { upside } : {}),
     marketRange: low > 0 && high >= low
-      ? { low, high, defaultRent: ourRent, units: unitsCount, vacancyPct, costsMo, capRate, allIn, ...(opex ? { opex } : {}), ...(laundry ? { laundry } : {}), ...(upside ? { upside } : {}) }
+      ? { low, high, defaultRent: ourRent, units: unitsCount, vacancyPct, costsMo, capRate, allIn, ...(opex ? { opex } : {}), ...(laundry ? { laundry } : {}) }
       : null,
     valueRange: pkg?.value > 0 && valueAfter > pkg.value
       ? { low: pkg.value, high: valueAfter, lowOverlay: ['Value used for the refinance'], highOverlay: [`${money(netYrAfter)}/yr ÷ ${capRate}% cap rate = ${money(valueAfter)}`] }
@@ -1209,15 +1206,14 @@ export function computeTermsOutcome({
 
   const opexSrc = resolveCanonicalOpex(base, null, guide);
   const laundrySrc = resolveCanonicalLaundry(base, null, guide);
-  const upsideSrc = normalizeUpside(resolveCanonicalUpside(base, null, guide));
   const capRate = pos(base?.valueCapRate, 9);
 
   // Compute stabilized NOI at rentPerUnit & current NOI at (rentPerUnit, occupiedUnits)
   const stabilizedOpex = opexSrc
-    ? computeOpex({ opex: opexSrc, laundry: laundrySrc, upside: upsideSrc, units: totalUnits, rentedUnits: totalUnits, grossRentMonthly: totalUnits * rentPerUnit, applyVacancy: rentPerUnit > 0, capRate })
+    ? computeOpex({ opex: opexSrc, laundry: laundrySrc, units: totalUnits, rentedUnits: totalUnits, grossRentMonthly: totalUnits * rentPerUnit, applyVacancy: rentPerUnit > 0, capRate })
     : null;
   const currentOpex = opexSrc
-    ? computeOpex({ opex: opexSrc, laundry: laundrySrc, upside: upsideSrc, units: totalUnits, rentedUnits: occupiedUnits, grossRentMonthly: occupiedUnits * rentPerUnit, applyVacancy: occupiedUnits > 0 && rentPerUnit > 0, capRate })
+    ? computeOpex({ opex: opexSrc, laundry: laundrySrc, units: totalUnits, rentedUnits: occupiedUnits, grossRentMonthly: occupiedUnits * rentPerUnit, applyVacancy: occupiedUnits > 0 && rentPerUnit > 0, capRate })
     : null;
 
   const fallbackFixedMo = (Math.max(0, num(base?.taxes, 0)) + Math.max(0, num(base?.insurance, 0))) / 12 + Math.max(0, num(base?.waterMo, 0));

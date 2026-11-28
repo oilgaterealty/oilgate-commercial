@@ -2248,7 +2248,6 @@ export default function Walkthrough({ deal, me, role, preview }) {
                       {role === 'owner' && !preview && (
                         <div className="flex flex-wrap gap-x-3 gap-y-1 border-t border-line px-2 py-1.5 text-xs">
                           <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5"><input type="checkbox" className="h-5 w-5 rounded border-line accent-ink" checked={Boolean(p.share_seller)} onChange={() => void toggleShare(p, 'share_seller')} />Share with seller</label>
-                          <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5"><input type="checkbox" className="h-5 w-5 rounded border-line accent-ink" checked={Boolean(p.share_lender)} onChange={() => void toggleShare(p, 'share_lender')} />Share with lender</label>
                         </div>
                       )}
                     </li>
@@ -2398,7 +2397,6 @@ export default function Walkthrough({ deal, me, role, preview }) {
                       {role === 'owner' && !preview && (
                         <div className="flex flex-wrap gap-x-3 gap-y-1 border-t border-line pt-1.5 text-xs">
                           <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5"><input type="checkbox" className="h-5 w-5 rounded border-line accent-ink" checked={Boolean(v.share_seller)} onChange={() => void toggleShare(v, 'share_seller', 'video')} />Share with seller</label>
-                          <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5"><input type="checkbox" className="h-5 w-5 rounded border-line accent-ink" checked={Boolean(v.share_lender)} onChange={() => void toggleShare(v, 'share_lender', 'video')} />Share with lender</label>
                         </div>
                       )}
                       <VideoExtras video={v} />

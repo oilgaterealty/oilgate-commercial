@@ -141,6 +141,7 @@ try {
           email: u.email,
           role: r === 'lender2' ? 'lender' : r,
           display_name: `QA ${r}`,
+          is_test: true,
         }))
     ),
     'Create fixture memberships'

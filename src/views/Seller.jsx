@@ -117,19 +117,21 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
     : null;
 
   return (
-    <div className="readable space-y-6">
-      <Cover items={gallery.items} compact open={photoViewerOpen} onOpenChange={setPhotoViewerOpen} />
+    <div className="readable space-y-4">
+      <Cover items={gallery.items} compact flatGrid open={photoViewerOpen} onOpenChange={setPhotoViewerOpen} />
 
-      <div className="space-y-4">
-        <h1 className="max-w-3xl font-display text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">{c.headline || deal.title}</h1>
-        <OverviewActionButtons
-          showDocuments
-          showMessages
-          docCount={docBadge}
-          msgCount={msgBadge}
-          onOpenDocuments={openDocs}
-          onOpenMessages={openMsgs}
-        />
+      <div className="space-y-3 text-center">
+        <h1 className="mx-auto max-w-3xl font-display text-3xl font-semibold leading-tight tracking-tight sm:text-5xl">{c.headline || deal.title}</h1>
+        <div className="flex justify-center">
+          <OverviewActionButtons
+            showDocuments
+            showMessages
+            docCount={docBadge}
+            msgCount={msgBadge}
+            onOpenDocuments={openDocs}
+            onOpenMessages={openMsgs}
+          />
+        </div>
       </div>
 
       <div role="tablist" aria-label="Seller sections" className="grid grid-cols-2 gap-2 rounded-2xl bg-paper p-1">

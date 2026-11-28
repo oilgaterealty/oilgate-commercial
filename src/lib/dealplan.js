@@ -1240,10 +1240,14 @@ export function simulateSellerNoteLedger(baseIn = {}, planIn = {}, offerIn = {},
       ? Math.max(0, Math.min(totalUnits, num(opts.rentedPerMonth[m - 1], 0)))
       : units.filter((u) => u.startMonth <= m).length;
     const empty = Math.max(0, totalUnits - rented);
-    const rentIn = unitRent * rented;
+    const rowOpex = opex
+      ? computeOpex({ opex, units: totalUnits, rentedUnits: rented, grossRentMonthly: rented * rent, applyVacancy: false })
+      : null;
+    const rentIn = rowOpex ? (unitRent * rented + rowOpex.waterBillBackMonthly) : (unitRent * rented);
     let rentLeft = rentIn;
 
-    const billsMo = noteInfo.billsFromRent ? (taxesMo + insuranceMo + waterMo + empty * emptyUnitUtilMo) : 0;
+    const baseBillsMo = rowOpex ? rowOpex.totalExpensesMonthly : (taxesMo + insuranceMo + waterMo);
+    const billsMo = noteInfo.billsFromRent ? (baseBillsMo + empty * emptyUnitUtilMo) : 0;
     const billsPaid = noteInfo.billsFromRent ? Math.min(rentLeft, billsMo) : 0;
     const billsShort = Math.max(0, billsMo - billsPaid);
     rentLeft -= billsPaid;
@@ -1561,9 +1565,19 @@ export function unitsRentedTable(baseIn = {}, planIn = {}, offerIn = {}) {
   const rows = [];
   for (let units = 0; units <= totalUnits; units++) {
     const emptyUnits = totalUnits - units;
-    const rentIn = unitRent * units;
+    const rowOpex = opex
+      ? computeOpex({ opex, units: totalUnits, rentedUnits: units, grossRentMonthly: units * rent, applyVacancy: false })
+      : null;
+    const rentIn = rowOpex ? (unitRent * units + rowOpex.waterBillBackMonthly) : (unitRent * units);
     const emptyUtilTotal = emptyUnits * emptyUnitUtilMo;
-    const billsTotal = taxesMo + insuranceMo + waterMo + emptyUtilTotal;
+    const billsTotal = (rowOpex ? rowOpex.totalExpensesMonthly : (taxesMo + insuranceMo + waterMo)) + emptyUtilTotal;
+    const rowOpexItems = rowOpex
+      ? rowOpex.lines.map((l) => ({ key: l.key, label: l.label, amount: l.monthly, estimate: l.key !== 'taxes', text: `${l.label}: ${money(l.monthly)}/mo` }))
+      : [
+          taxesMo > 0 ? { key: 'taxes', label: 'Property tax', amount: taxesMo, estimate: false, text: `Property tax: ${money(taxesMo)}/mo` } : null,
+          insuranceMo > 0 ? { key: 'insurance', label: 'Insurance', amount: insuranceMo, estimate: true, text: `Insurance: ${money(insuranceMo)}/mo` } : null,
+          waterMo > 0 ? { key: 'water', label: 'Water and trash', amount: waterMo, estimate: true, text: `Water and trash: ${money(waterMo)}/mo` } : null,
+        ].filter(Boolean);
 
     let renoPaid = 0, renoWaits = 0;
     let notePaid, noteWaits, billsPaidFromRent, billsSellerCarries, sellerCostsBreakdown, sellerCosts, sellerCostsOverlay, covered, noteCovered, aboveSellerCosts;
@@ -1584,9 +1598,7 @@ export function unitsRentedTable(baseIn = {}, planIn = {}, offerIn = {}) {
         ? `Renovation note: ${money(renoPaid)}/mo paid from rent, ${money(renoWaits)}/mo waits until the refi`
         : `Renovation note: ${money(renoMo)}/mo paid from rent`;
       sellerCostsBreakdown = [
-        taxesMo > 0 ? { key: 'taxes', label: 'Property tax', amount: taxesMo, estimate: false, text: `Property tax: ${money(taxesMo)}/mo` } : null,
-        insuranceMo > 0 ? { key: 'insurance', label: 'Insurance', amount: insuranceMo, estimate: true, text: `Insurance: ${money(insuranceMo)}/mo` } : null,
-        waterMo > 0 ? { key: 'water', label: 'Water and trash', amount: waterMo, estimate: true, text: `Water and trash: ${money(waterMo)}/mo` } : null,
+        ...rowOpexItems,
         emptyUtilTotal > 0 ? { key: 'emptyUtils', label: `Empty-unit utilities (${emptyUnits})`, amount: emptyUtilTotal, estimate: true, text: `Empty-unit utilities (${emptyUnits} × ${money(emptyUnitUtilMo)}): ${money(emptyUtilTotal)}/mo` } : null,
         sellerLoanMo > 0 ? { key: 'sellerLoan', label: 'Note to the seller', amount: notePaid, estimate: true, text: noteText } : null,
         renoMo > 0 ? { key: 'renoNote', label: 'Renovation note', amount: renoPaid, estimate: true, text: renoText } : null,
@@ -1865,18 +1877,20 @@ export function rentValue(baseIn = {}, planIn = {}, offerIn = {}, { includeUpsid
 
   const view = (key, label, rented, grossMo, applyVacancy, allIn, rentOverlay) => {
     if (opex) {
-      const calc = computeOpex({ opex, laundry, upside, units: total, rentedUnits: rented, grossRentMonthly: grossMo, applyVacancy, capRate });
+      const calc = computeOpex({ opex, laundry, units: total, rentedUnits: rented, grossRentMonthly: grossMo, applyVacancy, capRate });
+      const wbPart = calc.waterBillBackMonthly > 0 ? ` + ${money(calc.waterBillBackMonthly)} water` : '';
       const laundryPart = calc.laundry?.active ? ` + ${money(calc.laundryNetMonthly)} laundry` : '';
       return {
         key, label, rented, total,
         rentMo: calc.effectiveRentMonthly,
+        waterBillBackMo: calc.waterBillBackMonthly,
         costsMo: calc.totalExpensesMonthly,
         netYr: calc.noiAnnual,
         value: calc.value,
         allIn,
         rentOverlay: [...rentOverlay, applyVacancy ? calc.vacancyOverlayLine : null].filter(Boolean),
         costsOverlay: calc.costsOverlay,
-        netOverlay: [`(${money(calc.effectiveRentMonthly)}${laundryPart} − ${money(calc.totalExpensesMonthly)}) × 12 = ${money(calc.noiAnnual)}/yr`],
+        netOverlay: [`(${money(calc.effectiveRentMonthly)}${wbPart}${laundryPart} − ${money(calc.totalExpensesMonthly)}) × 12 = ${money(calc.noiAnnual)}/yr`],
         valueOverlay: [`${money(calc.noiAnnual)}/yr ÷ ${capRate}% cap rate = ${money(calc.value)}`],
         allInOverlay: allIn > buyout ? [`${buyoutWord} ${money(buyout)}`, `Repairs ${money(repairs)}`] : [`${buyoutWord} ${money(buyout)}`],
       };
@@ -1944,11 +1958,12 @@ export function rentValue(baseIn = {}, planIn = {}, offerIn = {}, { includeUpsid
   const caps = [capRate, capRate + 1, capRate + 2, capRate + 3];
   const grid = rents.map((r) => {
     const calc = opex
-      ? computeOpex({ opex, laundry, upside, units: total, rentedUnits: total, grossRentMonthly: total * r, applyVacancy: true, capRate })
+      ? computeOpex({ opex, laundry, units: total, rentedUnits: total, grossRentMonthly: total * r, applyVacancy: true, capRate })
       : null;
     const rentMo = calc ? calc.effectiveRentMonthly : total * r * (1 - vacancyPct / 100);
     const rowCosts = calc ? calc.totalExpensesMonthly : fullCosts;
     const netYr = calc ? calc.noiAnnual : (rentMo - fullCosts) * 12;
+    const wbNote = calc?.waterBillBackMonthly > 0 ? [`Water bill-back: +${money(calc.waterBillBackMonthly)}/mo`] : [];
     const laundryNote = calc?.laundry?.active ? [`Laundry net: +${money(calc.laundryNetMonthly)}/mo`] : [];
     const rentLine = calc && (calc.wifiRentAddPerUnit || 0) > 0
       ? `${total} units × (${money(r)} + ${money(calc.wifiRentAddPerUnit)} Wi-Fi)/mo, less ${vacancyPct}% vacancy: ${money(rentMo)}/mo`
@@ -1964,6 +1979,7 @@ export function rentValue(baseIn = {}, planIn = {}, offerIn = {}, { includeUpsid
           stabilized: r === ourRent && c === capRate,
           overlay: [
             rentLine,
+            ...wbNote,
             ...laundryNote,
             `Less costs: ${money(rowCosts)}/mo`,
             `${money(netYr)}/yr ÷ ${c}% = ${money(value)}`,
@@ -2173,27 +2189,29 @@ function sellerNoteSummary({ title, table, guide, costSummary, unitsCount }) {
   const coveredAt = billsFromRent ? table.sellerCoveredAt : table.noteCoveredAt;
   const notePay = table.notePay;
   const renoPay = reno ? num(table.renoPay, 0) : 0;
-  const BILL_KEYS = ['taxes', 'insurance', 'water', 'emptyUtils'];
-  const BASE_BILL_KEYS = ['taxes', 'insurance', 'water'];
+  const NON_BILL_KEYS = new Set(['sellerLoan', 'renoNote', 'emptyUtils']);
+  const BILL_KEYS = ['taxes', 'insurance', 'water', 'waterSewerTrash', 'commonAreaUtilities', 'reserves', 'repairsMaint', 'mgmtHelp', 'wifi', 'cameras', 'rentalReg', 'snowLawn', 'emptyUtils'];
   const fullRow = table.rows[table.rows.length - 1] || table.rows[0] || {};
   const zeroRow = table.rows[0] || {};
-  const baseBillsList = (fullRow.sellerCostsBreakdown || []).filter((i) => BASE_BILL_KEYS.includes(i.key));
+  const baseBillsList = (fullRow.sellerCostsBreakdown || []).filter((i) => !NON_BILL_KEYS.has(i.key));
   const baseBillsMo = Math.round(baseBillsList.reduce((s, i) => s + i.amount, 0));
   const emptyUtilItem = (zeroRow.sellerCostsBreakdown || []).find((i) => i.key === 'emptyUtils');
   const perEmptyUtilMo = emptyUtilItem && unitsCount > 0 ? Math.round(emptyUtilItem.amount / unitsCount) : 0;
   const billsOverlay = billsFromRent
     ? [
         ...baseBillsList.map((i) => i.text),
+        `Total building operating bills: ${money(baseBillsMo)}/mo.`,
         perEmptyUtilMo > 0 ? `Plus ${money(perEmptyUtilMo)}/mo per empty unit for utilities while units fill.` : null,
-        'Rent pays these building bills before your monthly payment. Any unpaid part while units fill is added to what you are paid back at the end.',
+        'Rent pays these building operating bills before your monthly payment. Any unpaid part while units fill is added to what you are paid back at the end.',
       ].filter(Boolean)
     : [
         ...baseBillsList.map((i) => i.text),
+        `Total building operating bills: ${money(baseBillsMo)}/mo.`,
         'Paid directly by the buyer, separate from your note payment.',
       ];
 
   const sellerTable = table.rows.map((r) => {
-    const billsList = (r.sellerCostsBreakdown || []).filter((i) => BILL_KEYS.includes(i.key));
+    const billsList = (r.sellerCostsBreakdown || []).filter((i) => i.key !== 'sellerLoan' && i.key !== 'renoNote');
     const billsTotal = billsList.reduce((s, i) => s + i.amount, 0);
     const waits = num(r.noteWaits, 0) + num(r.renoWaits, 0);
     return {
@@ -2276,7 +2294,9 @@ function sellerNoteSummary({ title, table, guide, costSummary, unitsCount }) {
       { label: 'Renovation note', value: money(renoAmt), overlay: repairLendOverlay },
       {
         label: 'Rate',
-        value: rc ? `${rc.sellerRate}% a year` : `${num(rf.renoRate, 8)}% a year`,
+        value: table.noteRate > 0
+          ? `Purchase ${table.noteRate}% · Renovation ${num(rc?.sellerRate, num(rf.renoRate, 8))}%`
+          : `${num(rc?.sellerRate, num(rf.renoRate, 8))}% a year`,
         overlay: compareOverlay.length ? compareOverlay : [`Renovation note rate: ${num(rf.renoRate, 8)}% a year.`],
       },
       { label: 'Your monthly payment', value: `${money(fullPayMo)}/mo when all ${unitsCount} are rented`, overlay: payLines },
@@ -2291,8 +2311,8 @@ function sellerNoteSummary({ title, table, guide, costSummary, unitsCount }) {
       { title: 'Seller financing', detail: `At closing you deed the building to the buyer. Your purchase note is ${originalNoteText}. You can review or adjust this figure before signing. The buyer takes over the leasing and the repairs.`, overlay: [] },
       { title: 'Repairs', detail: `You fund the repairs with a second seller note, ${money(renoAmt)}, at ${rf.renoRate}% a year${num(rl.contingency, 0) > 0 ? ` (${money(rl.contingency)} contingency only added if used)` : ''}. The buyer manages all work.`, overlay: [...repairsOverlay, ...repairLendOverlay] },
       { title: 'Paid as units are rented', detail: billsFromRent
-        ? `Your payments start as units are rented and grow with each one. Rent pays property tax, insurance, water and trash first, then you. ${fullAt[0].toUpperCase()}${fullAt.slice(1)} you receive the full ${money(fullPayMo)} a month: ${money(notePay)} on the purchase note and ${money(renoPay)} on the renovation note. Any unpaid part before then is added to your payoff.`
-        : `Your payments start as units are rented and grow with each one. ${fullAt[0].toUpperCase()}${fullAt.slice(1)} you receive the full ${money(fullPayMo)} a month: ${money(notePay)} on the purchase note and ${money(renoPay)} on the renovation note. Any unpaid part before then is added to your payoff. The buyer pays the taxes, insurance, water and trash.`, overlay: payLines },
+        ? `Your payments start as units are rented and grow with each one. Rent pays building operating bills first (${money(baseBillsMo)}/mo full), then you. ${fullAt[0].toUpperCase()}${fullAt.slice(1)} you receive the full ${money(fullPayMo)} a month: ${money(notePay)} on the purchase note and ${money(renoPay)} on the renovation note. Any unpaid part before then is added to your payoff.`
+        : `Your payments start as units are rented and grow with each one. ${fullAt[0].toUpperCase()}${fullAt.slice(1)} you receive the full ${money(fullPayMo)} a month: ${money(notePay)} on the purchase note and ${money(renoPay)} on the renovation note. Any unpaid part before then is added to your payoff. The buyer pays the building operating bills.`, overlay: payLines },
       { title: 'Paid back in full', detail: `You are paid back in full, ${totalText}, on top of your monthly payments from rent.`, overlay: payoffLines },
     ];
     return {

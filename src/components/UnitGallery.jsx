@@ -197,7 +197,7 @@ export default function UnitGallery({ deal, me, role, preview, unitSummaries = n
     }
     let live = true;
     Promise.all([
-      supabase.from('commercial_walkthrough_photos').select(`id,unit_number,room,storage_path,author_role,author_name,created_at${role === 'owner' ? ',share_seller,share_lender' : ''}`).eq('deal_id', deal.id).order('created_at'),
+      supabase.from('commercial_walkthrough_photos').select(`id,unit_number,room,storage_path,author_role,author_name,created_at${role === 'owner' ? ',share_seller' : ''}`).eq('deal_id', deal.id).order('created_at'),
       supabase.from('commercial_walkthrough_videos').select('*').eq('deal_id', deal.id).order('created_at'),
     ]).then(([p, v]) => {
       if (!live) return;

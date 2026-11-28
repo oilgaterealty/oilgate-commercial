@@ -10,14 +10,24 @@ function distanceBetween(t1, t2) {
 // items: [{ url, alt?, type?: 'photo' | 'video', group?: string, groupLabel?: string }].
 // index: number to show, or null when closed. onIndex(n) steps; onIndex(null) closes.
 // actions(item, index): optional list of buttons for the bottom action bar.
-export default function PhotoViewer({ items, index, onIndex, actions, onOpenUnitGallery }) {
+export default function PhotoViewer({ items, index, onIndex, actions, onOpenUnitGallery, initialGrid = false, flatGrid = false }) {
   const open = index !== null && index !== undefined && items && items[index];
   const count = items ? items.length : 0;
-  const [gridOpen, setGridOpen] = useState(false);
+  const [gridOpen, setGridOpen] = useState(Boolean(initialGrid));
   const [activeGroup, setActiveGroup] = useState('all');
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [dragY, setDragY] = useState(0);
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    const isOpenNow = Boolean(open);
+    if (isOpenNow && !wasOpenRef.current) {
+      setGridOpen(Boolean(initialGrid));
+      setActiveGroup('all');
+    }
+    wasOpenRef.current = isOpenNow;
+  }, [open, initialGrid]);
 
   const gesture = useRef({
     mode: null,
@@ -37,7 +47,7 @@ export default function PhotoViewer({ items, index, onIndex, actions, onOpenUnit
   };
 
   const close = () => {
-    setGridOpen(false);
+    setGridOpen(Boolean(initialGrid));
     setActiveGroup('all');
     resetZoom();
     onIndex(null);
@@ -262,7 +272,7 @@ export default function PhotoViewer({ items, index, onIndex, actions, onOpenUnit
 
       {gridOpen ? (
         <div data-viewer-grid onClick={stop} className="mt-14 flex h-full w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-black/40 p-3 sm:p-4">
-          {groups.length > 1 && (
+          {groups.length > 1 && !flatGrid && (
             <div className="mb-3 flex shrink-0 gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Filter photos by area">
               <button
                 type="button"
@@ -286,7 +296,7 @@ export default function PhotoViewer({ items, index, onIndex, actions, onOpenUnit
             </div>
           )}
           <div className="flex-1 space-y-5 overflow-y-auto pr-1">
-            {groups.length > 0 ? visibleGridGroups.map((g) => {
+            {groups.length > 0 && !flatGrid ? visibleGridGroups.map((g) => {
               const groupItems = items
                 .map((it, i) => ({ it, i }))
                 .filter(({ it }) => (it.group || it.groupLabel) === g.key);

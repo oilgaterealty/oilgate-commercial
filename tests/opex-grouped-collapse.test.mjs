@@ -361,6 +361,8 @@ test('every role uses grouped collapsed-by-default opex, CostSummary, and Execut
     '../components/Switches.jsx': SwitchesMod,
     '../components/OperatingBreakdown.jsx': OperatingBreakdownMod,
     '../components/CostSummary.jsx': CostSummaryMod,
+    '../components/LeadOfferCard.jsx': { ExecutionPlanCard: () => null },
+    '../components/OwnerNumbersPanel.jsx': { __esModule: true, default: () => null },
     '../components/UnitsRentedGuide.jsx': UnitsGuideMod,
     '../lib/dealmath.js': { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, buildLeadStory, applyGuideRefi, sharedRefiStory, evaluate, grade: () => 'none', money, pct, syncOpexOverride, valueSummary },
     '../lib/plain.js': { plain },

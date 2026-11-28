@@ -1,13 +1,12 @@
 import { evaluate, money, valueSummary } from '../lib/dealmath.js';
 import { useDealModel } from '../lib/useDealModel.js';
 import { SITE_KIND, canAccessCityRecords } from '../lib/site.js';
-import { Button, Card, CardTitle } from '../components/Shell.jsx';
+import { Card, CardTitle } from '../components/Shell.jsx';
 import { useUploads } from '../components/Files.jsx';
 import { Cover, useDealGallery } from '../components/Photos.jsx';
 import { OverviewActionButtons } from '../components/OverlaySheet.jsx';
 import { useSheetBadges } from '../lib/sheetBadges.js';
 import { WorkBoard } from '../components/DealWorkspace.jsx';
-import { SellerPulse } from '../components/Pulse.jsx';
 import Activity from '../components/Activity.jsx';
 
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
@@ -54,7 +53,6 @@ export default function Dashboard({ deal, me, role = 'owner', preview, onJump, o
     ...(base?.contingency === undefined && plan?.contingency !== undefined ? { contingency: plan.contingency } : {}),
     ...(plan?.opex && !base?.opex ? { opex: plan.opex } : {}),
     ...(plan?.laundry && !base?.laundry ? { laundry: plan.laundry } : {}),
-    ...(plan?.upside && !base?.upside ? { upside: plan.upside } : {}),
   };
   const evals = (offers || []).map((x) => ({ x, e: evaluate(x.structure, x.inputs, effectiveBase) }));
   const best = evals.reduce((a, b) => (!a || b.e.keepMonthly > a.e.keepMonthly ? b : a), null);
@@ -64,42 +62,16 @@ export default function Dashboard({ deal, me, role = 'owner', preview, onJump, o
     : o.b.value;
   const ready = offers !== null;
   const openPanel = (kind) => (onOpenPanel ? onOpenPanel(kind) : onJump?.(kind, root));
-  const openNumbers = () => (onOpenNumbers ? onOpenNumbers() : openPanel('numbers'));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {model.error && <p role="alert" className="text-sm text-red-700">{model.error}</p>}
       {gallery.items.length > 0 && (
         <Cover items={gallery.items} compact onOpenUnitGallery={() => openPanel('photos')} />
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <OverviewActionButtons
-          showDocuments
-          showMessages
-          showCityRecords={canAccessCityRecords(SITE_KIND, role, preview)}
-          showComps
-          docCount={docBadge}
-          msgCount={msgBadge}
-          onOpenDocuments={() => openPanel('documents')}
-          onOpenMessages={() => openPanel('messages')}
-          onOpenCityRecords={() => openPanel('city-records')}
-          onOpenComps={() => openPanel('comps')}
-        />
-        {owner && (
-          <Button type="button" kind="primary" data-open-numbers="true" onClick={openNumbers}>
-            Numbers
-          </Button>
-        )}
-      </div>
-      {owner && (
-        <div className="flex flex-wrap items-center gap-1.5 text-sm">
-          <span className="mr-1 text-ink-soft">See as</span>
-          {PREVIEWS.map(([k, l]) => <a key={k} href={`#/d/${deal.slug}/view/${k}`} className="inline-flex min-h-[40px] shrink-0 items-center whitespace-nowrap rounded-full border border-line bg-white px-3 py-1 hover:border-ink">{l}</a>)}
-        </div>
-      )}
       <Card>
-        <CardTitle aside={<a className="inline-flex min-h-[40px] items-center text-sm underline" href={`${root}/offers`} onClick={onJump ? (e) => { e.preventDefault(); onJump('offers', root); } : undefined}>Compare the offers</a>}>Deal at a glance</CardTitle>
-        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <CardTitle aside={<a className="inline-flex min-h-[36px] items-center text-sm underline" href={`${root}/offers`} onClick={onJump ? (e) => { e.preventDefault(); onJump('offers', root); } : undefined}>Compare the offers</a>}>Deal at a glance</CardTitle>
+        <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
           {OFFER_TILES.map(([f, l]) => <CurrentOffer key={f} field={f} label={l} base={base} setBase={setBase} owner={owner} />)}
           <Tile label="Best cash flow" strong>{ready ? (best ? `${money(best.e.keepMonthly)}/mo` : 'No offers yet') : '…'}</Tile>
           <Tile label="Value after repairs">{money(shownValue)}</Tile>
@@ -126,7 +98,24 @@ export default function Dashboard({ deal, me, role = 'owner', preview, onJump, o
           </div>
         )}
       </Card>
-      <SellerPulse deal={deal} />
+      <OverviewActionButtons
+        showDocuments
+        showMessages
+        showCityRecords={canAccessCityRecords(SITE_KIND, role, preview)}
+        showComps
+        docCount={docBadge}
+        msgCount={msgBadge}
+        onOpenDocuments={() => openPanel('documents')}
+        onOpenMessages={() => openPanel('messages')}
+        onOpenCityRecords={() => openPanel('city-records')}
+        onOpenComps={() => openPanel('comps')}
+      />
+      {owner && (
+        <div className="flex flex-wrap items-center gap-1.5 text-sm">
+          <span className="mr-1 text-ink-soft">See as</span>
+          {PREVIEWS.map(([k, l]) => <a key={k} href={`#/d/${deal.slug}/view/${k}`} className="inline-flex min-h-[36px] shrink-0 items-center whitespace-nowrap rounded-full border border-line bg-white px-2.5 py-1 text-xs font-medium hover:border-ink sm:text-sm">{l}</a>)}
+        </div>
+      )}
       <WorkBoard deal={deal} me={me} role={role} preview={preview} compactLimit={3} />
       <Activity deal={deal} title="Latest" compactLimit={3} onSeeAll={() => openPanel('activity')} />
     </div>

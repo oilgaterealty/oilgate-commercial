@@ -509,7 +509,7 @@ const breakEven = (o, debtYearly) => {
     const pctExpenses = oc.normalized.repairsMaintPct / 100 + (oc.isFlatMgmtHelp ? 0 : oc.normalized.mgmtHelpPct / 100);
     const laundryVarNet = oc.laundry?.active ? (oc.laundry.grossAnnual - oc.laundry.utilityAnnual - oc.laundry.cardFeeAnnual) : 0;
     const laundryFixed = oc.laundry?.enabled ? (oc.laundry.config.readerFeesAnnual + oc.laundry.config.stacks * oc.laundry.config.repairsPerStackAnnual) : 0;
-    const contribAtFull = o.gpr * (1 - pctExpenses) + laundryVarNet;
+    const contribAtFull = o.gpr * (1 - pctExpenses) + (oc.waterBillBackAnnual || 0) + laundryVarNet;
     return contribAtFull > 0 ? (oc.fixedAnnual + laundryFixed + o.reserves + debtYearly) / contribAtFull : null;
   }
   return (o.fixed + o.reserves + debtYearly) / (o.gpr * (1 - o.b.mgmtPct / 100));

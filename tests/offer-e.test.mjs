@@ -197,6 +197,8 @@ test('Option E includes explanatory overlay and renders in Card, Table, Plans, a
     '../components/Switches.jsx': { __esModule: true, default: () => null, SendWhatIf: () => null },
     '../components/OperatingBreakdown.jsx': { __esModule: true, default: () => null },
     '../components/CostSummary.jsx': costSummaryMod,
+    '../components/LeadOfferCard.jsx': { ExecutionPlanCard: () => null },
+    '../components/OwnerNumbersPanel.jsx': { __esModule: true, default: () => null },
     '../components/UnitsRentedGuide.jsx': unitsGuideMod,
     '../lib/dealmath.js': { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, buildLeadStory, evaluate, grade, money, pct, valueSummary },
     '../components/Shell.jsx': shellMock,

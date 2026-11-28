@@ -9,10 +9,10 @@ export default function Shell({ children, session, head, role, wide, headerActio
   return (
     <div className="min-h-screen overflow-x-clip">
       <main className={`mx-auto ${wide ? 'max-w-7xl' : 'max-w-6xl'} px-4 pb-10 pt-4`}>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <div className="min-w-0 max-w-full">{head}</div>
+        <div className="mb-2.5 flex items-start justify-between gap-2 sm:items-center sm:gap-3">
+          <div className="min-w-0 flex-1">{head}</div>
           {(headerAction || session) && (
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <div className="flex shrink-0 flex-nowrap items-center gap-1.5 sm:gap-3">
               {headerAction}
               {session && <Account session={session} role={role} />}
             </div>
@@ -26,10 +26,10 @@ export default function Shell({ children, session, head, role, wide, headerActio
 
 export function Account({ session, role }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-sm text-ink-soft">
+    <div className="flex flex-nowrap items-center gap-2 sm:gap-3 text-sm text-ink-soft">
       {role && <span className="shrink-0 rounded-full bg-warm-soft px-2.5 py-0.5 text-xs font-medium text-ink">{role}</span>}
       <span className="hidden sm:inline">{session.user.email}</span>
-      <button className="inline-flex min-h-[40px] shrink-0 items-center underline-offset-4 hover:underline" onClick={() => supabase.auth.signOut()}>Sign out</button>
+      <button className="inline-flex min-h-[40px] shrink-0 items-center whitespace-nowrap underline-offset-4 hover:underline" onClick={() => supabase.auth.signOut()}>Sign out</button>
     </div>
   );
 }
@@ -43,12 +43,12 @@ export function PropertyHead({ deal, role }) {
   const activeRole = role ?? viewingRole();
   const showParties = showHeaderParties(activeRole);
   return (
-    <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+      {showParties && (
+        <span className="shrink-0 self-center"><InfoTip label="Buyer and seller" lines={activeRole === 'seller' ? [sellerTag(deal)] : [buyerTag(deal), sellerTag(deal)]} /></span>
+      )}
       <a href={`#/d/${deal.slug}`} className="font-display text-2xl font-semibold tracking-tight break-words sm:text-4xl">{deal.title}</a>
       {city && <span className="text-xs uppercase tracking-[0.16em] text-warm sm:text-sm sm:tracking-[0.18em]">{city}</span>}
-      {showParties && (
-        <span className="self-center"><InfoTip label="Buyer and seller" lines={activeRole === 'seller' ? [sellerTag(deal)] : [buyerTag(deal), sellerTag(deal)]} /></span>
-      )}
     </div>
   );
 }
@@ -156,8 +156,8 @@ export function Tabs({ tabs, active, base }) {
 export const Card = ({ children, className = '' }) => (
   <section className={`rounded-2xl border border-line bg-white p-4 sm:p-5 shadow-[0_1px_0_rgba(20,33,61,0.04)] ${className}`}>{children}</section>
 );
-export const CardTitle = ({ children, aside }) => (
-  <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+export const CardTitle = ({ children, aside, center = false }) => (
+  <div className={`mb-3 flex flex-wrap items-baseline ${center ? 'justify-center text-center' : 'justify-between'} gap-x-3 gap-y-1`}>
     <h2 className="font-display text-xl font-semibold">{children}</h2>
     {aside}
   </div>

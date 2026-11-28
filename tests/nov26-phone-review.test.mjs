@@ -266,5 +266,5 @@ test('Phone-first cleanup structural guards across all 15 items', () => {
 
   // 15: No "How I'll get this done" anywhere in src
   assert.doesNotMatch(read('src/components/LeadOfferCard.jsx'), /How I[’']ll get this done/);
-  assert.match(read('src/components/LeadOfferCard.jsx'), /<CardTitle>The plan<\/CardTitle>/);
+  assert.match(read('src/components/LeadOfferCard.jsx'), /<CardTitle center=\{sellerOnly\}>The plan<\/CardTitle>/);
 });

@@ -160,9 +160,9 @@ test('setUpload writes realtor into audience and surfaces save failures via onEr
   assert.equal(failChanged, 0);
 
   const ownerButtons = uploadShareButtons(row, true, () => {}, () => {});
-  assert.ok(ownerButtons.some((b) => b.key === 'realtor'));
+  assert.deepEqual(ownerButtons.map((b) => b.key), ['seller']);
   const nonOwnerButtons = uploadShareButtons(row, false, () => {}, () => {});
-  assert.ok(!nonOwnerButtons.some((b) => b.key === 'realtor'));
+  assert.deepEqual(nonOwnerButtons.map((b) => b.key), ['seller']);
 });
 
 test('Files.jsx ShareChips and Photos.jsx render role="alert" when sharing fails and seenBy respects realtor audience', () => {

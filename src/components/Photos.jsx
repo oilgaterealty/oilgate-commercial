@@ -28,12 +28,11 @@ export function useDealGallery(deal, role, preview = false, { includeWalkthrough
     (async () => {
       let pq = supabase
         .from('commercial_walkthrough_photos')
-        .select(`id,unit_number,room,storage_path,created_at${role === 'owner' || preview ? ',share_seller,share_lender' : ''}`)
+        .select(`id,unit_number,room,storage_path,created_at${role === 'owner' || preview ? ',share_seller' : ''}`)
         .eq('deal_id', deal.id)
         .order('unit_number')
         .order('created_at');
       if (role === 'seller') pq = pq.eq('share_seller', true);
-      if (role === 'lender') pq = pq.eq('share_lender', true);
 
       let vq = null;
       if (includeVideos) {
@@ -44,13 +43,12 @@ export function useDealGallery(deal, role, preview = false, { includeWalkthrough
           .order('unit_number')
           .order('created_at');
         if (role === 'seller') vq = vq.eq('share_seller', true);
-        if (role === 'lender') vq = vq.eq('share_lender', true);
       }
 
       const [pRes, vRes] = await Promise.all([pq, vq || Promise.resolve({ data: [] })]);
       if (!live) return;
-      const pList = (role === 'seller' || role === 'lender') ? sharedPhotos(role, pRes.data) : (pRes.data || []);
-      const vList = (role === 'seller' || role === 'lender') ? sharedPhotos(role, vRes.data) : (vRes.data || []);
+      const pList = role === 'seller' ? sharedPhotos(role, pRes.data) : (pRes.data || []);
+      const vList = role === 'seller' ? sharedPhotos(role, vRes.data) : (vRes.data || []);
       const paths = [...pList.map((p) => p.storage_path), ...vList.map((v) => v.storage_path)].filter(Boolean);
       let urlMap = {};
       if (paths.length) {
@@ -72,7 +70,6 @@ export function useDealGallery(deal, role, preview = false, { includeWalkthrough
             alt: `${spaceLabel(p.unit_number)}${p.room && p.room !== 'general' ? ` · ${roomName(p.room)}` : ''}`,
             type: 'photo',
             share_seller: p.share_seller,
-            share_lender: p.share_lender,
           })),
       );
       setWalkVideos(
@@ -151,7 +148,7 @@ export function PhotoGrid({ photos }) {
 }
 
 // Tappable hero cover photo with photo count badge; opens the full-screen PhotoViewer across all permitted items.
-export function Cover({ rows, items = null, empty, compact, open: controlledOpen, onOpenChange, actions, onOpenUnitGallery }) {
+export function Cover({ rows, items = null, empty, compact, open: controlledOpen, onOpenChange, actions, onOpenUnitGallery, initialGrid = false, flatGrid = false }) {
   const rowItems = useMemo(() => photosOf(rows).map((r) => ({
     id: r.id,
     upload: r,
@@ -180,11 +177,11 @@ export function Cover({ rows, items = null, empty, compact, open: controlledOpen
         aria-label={count > 1 ? `Open all ${count} photos` : 'Open the cover photo'}
         className="relative block w-full cursor-zoom-in"
       >
-        <img src={hero.url} alt={hero.alt || hero.note || 'The property'} className={compact ? 'h-36 w-full object-cover sm:h-48' : 'aspect-[16/9] max-h-[460px] w-full object-cover sm:aspect-[16/7]'} />
+        <img src={hero.url} alt={hero.alt || hero.note || 'The property'} className={compact ? 'h-20 w-full object-cover sm:h-24' : 'h-40 w-full object-cover sm:h-52'} />
         {count > 0 && (
           <span
             data-photo-count-badge
-            className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-ink/80 px-3 py-1 text-xs font-semibold tabular-nums text-white shadow backdrop-blur"
+            className="absolute bottom-2.5 right-3 inline-flex items-center gap-1.5 rounded-full bg-ink/80 px-2.5 py-1 text-xs font-semibold tabular-nums text-white shadow backdrop-blur"
           >
             <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8">
               <rect x="2.5" y="4" width="15" height="12" rx="2" />
@@ -195,7 +192,7 @@ export function Cover({ rows, items = null, empty, compact, open: controlledOpen
           </span>
         )}
       </button>
-      <PhotoViewer items={gallery} index={viewerIndex} onIndex={setViewerIndex} actions={actions} onOpenUnitGallery={onOpenUnitGallery} />
+      <PhotoViewer items={gallery} index={viewerIndex} onIndex={setViewerIndex} actions={actions} onOpenUnitGallery={onOpenUnitGallery} initialGrid={initialGrid} flatGrid={flatGrid} />
     </div>
   );
 }
@@ -251,17 +248,17 @@ export default function Photos({ deal, role, me, preview }) {
   );
 }
 
-// Walkthrough photos the owner switched on for this role (seller or lender). The database enforces it;
-// the filter here only matters for the owner's own "See as" preview.
+// Walkthrough photos the owner switched on for the seller (other roles see all photos).
 export function useSharedWalkPhotos(deal, role) {
   const [rows, setRows] = useState([]);
   useEffect(() => {
     if (role !== 'seller' && role !== 'lender') return;
     let live = true;
     (async () => {
-      const flag = role === 'seller' ? 'share_seller' : 'share_lender';
-      const { data } = await supabase.from('commercial_walkthrough_photos').select('*').eq('deal_id', deal.id).eq(flag, true).order('created_at', { ascending: false });
-      const list = sharedPhotos(role, data);
+      let q = supabase.from('commercial_walkthrough_photos').select('*').eq('deal_id', deal.id).order('created_at', { ascending: false });
+      if (role === 'seller') q = q.eq('share_seller', true);
+      const { data } = await q;
+      const list = role === 'seller' ? sharedPhotos(role, data) : (data || []);
       if (!list.length) { if (live) setRows([]); return; }
       const { data: signed } = await supabase.storage.from(BUCKET).createSignedUrls(list.map((p) => p.storage_path), 3600);
       const url = Object.fromEntries((signed || []).map((s) => [s.path, s.signedUrl]));
@@ -272,16 +269,17 @@ export function useSharedWalkPhotos(deal, role) {
   return rows;
 }
 
-// Walkthrough videos the owner switched on for this role (seller or lender); the database enforces it.
+// Walkthrough videos the owner switched on for the seller (other roles see all videos).
 export function useSharedWalkVideos(deal, role) {
   const [rows, setRows] = useState([]);
   useEffect(() => {
     if (role !== 'seller' && role !== 'lender') return;
     let live = true;
     (async () => {
-      const flag = role === 'seller' ? 'share_seller' : 'share_lender';
-      const { data } = await supabase.from('commercial_walkthrough_videos').select('*').eq('deal_id', deal.id).eq(flag, true).order('created_at', { ascending: false });
-      const list = sharedPhotos(role, data);
+      let q = supabase.from('commercial_walkthrough_videos').select('*').eq('deal_id', deal.id).order('created_at', { ascending: false });
+      if (role === 'seller') q = q.eq('share_seller', true);
+      const { data } = await q;
+      const list = role === 'seller' ? sharedPhotos(role, data) : (data || []);
       if (!list.length) { if (live) setRows([]); return; }
       const { data: signed } = await supabase.storage.from(BUCKET).createSignedUrls(list.map((v) => v.storage_path), 3600);
       const url = Object.fromEntries((signed || []).map((s) => [s.path, s.signedUrl]));

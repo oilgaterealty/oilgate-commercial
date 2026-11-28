@@ -7,6 +7,8 @@ import { SendWhatIf } from '../components/Switches.jsx';
 import OperatingBreakdown from '../components/OperatingBreakdown.jsx';
 import CostSummary from '../components/CostSummary.jsx';
 import UnitsRentedGuide, { isUnitsGuide } from '../components/UnitsRentedGuide.jsx';
+import { ExecutionPlanCard } from '../components/LeadOfferCard.jsx';
+import OwnerNumbersPanel from '../components/OwnerNumbersPanel.jsx';
 import { BASE_DEFAULTS, BASE_FIELDS, DEFAULT_LAUNDRY, STRUCTURES, buildLeadStory, applyGuideRefi, sharedRefiStory, evaluate, grade, money, normalizeLaundry, pct, syncOpexOverride, validateFieldValue, valueSummary } from '../lib/dealmath.js';
 import { Card, Button, Badge, Empty, InfoTip, OverlayTrigger } from '../components/Shell.jsx';
 import { plain } from '../lib/plain.js';
@@ -18,6 +20,10 @@ const loadPlanLib =
   import.meta.env.VITE_SITE_KIND === 'public' || import.meta.env.VITE_SITE_KIND === 'seller'
     ? null
     : () => import('../lib/dealplan.js');
+const loadLenderLib =
+  import.meta.env.VITE_SITE_KIND === 'public' || import.meta.env.VITE_SITE_KIND === 'seller'
+    ? null
+    : () => import('../lib/lenderModel.js');
 
 const stepFor = (unit, label) => (unit === '%' ? 0.25 : unit === 'x' ? 0.05 : unit === 'n' ? 1 : /\/ mo/.test(label) ? 25 : 1000);
 
@@ -477,11 +483,22 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
   const [view, setView] = useState(owner ? 'table' : 'cards');
   const [leadErr, setLeadErr] = useState('');
   const [planLib, setPlanLib] = useState(null);
+  const [lenderLib, setLenderLib] = useState(null);
   const [fetchedComps, setFetchedComps] = useState([]);
   const [fetchedLeadGuide, setFetchedLeadGuide] = useState(null);
   const canPlan = Boolean(owner && !onlyShared && canAccessDealPlan(SITE_KIND, role, preview) && loadPlanLib);
   const canComps = Boolean(owner || role === 'realtor' || role === 'reviewer');
   const comps = owner && storeComps?.length ? storeComps : fetchedComps;
+
+  useEffect(() => {
+    let alive = true;
+    if (!owner || !loadLenderLib) {
+      setLenderLib(null);
+      return () => { alive = false; };
+    }
+    loadLenderLib().then((lib) => { if (alive) setLenderLib(lib); }).catch(() => { if (alive) setLenderLib(null); });
+    return () => { alive = false; };
+  }, [owner]);
 
   useEffect(() => {
     if (owner || leadGuideProp !== undefined || liveGuide) return () => {};
@@ -558,14 +575,12 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
   const guideLaundry = (effectiveLeadGuide?.laundry || fetchedLeadGuide?.laundry || null);
   const resolvedOpex = base?.opex || planOpex || guideOpex || null;
   const resolvedLaundry = base?.laundry || planLaundry || guideLaundry || resolvedOpex?.laundry || null;
-  const resolvedUpside = base?.upside || sharedPlan?.upside || effectiveLeadGuide?.upside || fetchedLeadGuide?.upside || resolvedOpex?.upside || null;
   const effectiveBase = {
     ...base,
     ...(planRehab > 0 ? { rehab: planRehab } : {}),
     ...(base?.contingency === undefined && sharedPlan?.contingency !== undefined ? { contingency: sharedPlan.contingency } : {}),
     ...(resolvedOpex ? { opex: resolvedOpex } : {}),
     ...(resolvedLaundry ? { laundry: resolvedLaundry } : {}),
-    ...(resolvedUpside ? { upside: resolvedUpside } : {}),
   };
   const evals = useMemo(() => Object.fromEntries((sortedOffers || []).map((o) => [o.id, evaluate(o.structure, o.inputs, effectiveBase)])), [sortedOffers, effectiveBase]);
   const useStaticGuide = owner || !model.touched;
@@ -596,6 +611,155 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
   const cur = sortedOffers.find((o) => o.id === active) || sortedOffers[0];
   const r = cur && evals[cur.id];
   const o = evaluate('cash', {}, effectiveBase).operating;
+
+  if (owner) {
+    const sellerOffer = sortedOffers.find((x) => x.structure === 'wrap' && x.is_lead)
+      || sortedOffers.find((x) => x.structure === 'wrap')
+      || sortedOffers[0]
+      || null;
+    const sellerStory = sellerOffer ? stories[sellerOffer.id] : null;
+    const bridgePkg = lenderLib?.buildLenderPackage
+      ? lenderLib.buildLenderPackage({
+          deal,
+          plan: sharedPlan || {},
+          base: effectiveBase,
+          guide: sellerStory?.unitsGuide || effectiveLeadGuide || null,
+          comps,
+          lens: 'bridge',
+        })
+      : null;
+    const bridgeCashLeft = bridgePkg?.refiCheck
+      ? (bridgePkg.refiCheck.coversPayoff ? (bridgePkg.refiCheck.surplus || 0) : -(bridgePkg.refiCheck.shortfall || 0))
+      : 0;
+
+    return (
+      <div className="space-y-4">
+        {model.error && <p role="alert" className="text-sm text-red-700">{model.error}</p>}
+        {leadErr && <p role="alert" className="text-sm text-red-700">{leadErr}</p>}
+        {saved && saved !== 'Saved' && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-paper px-3 py-1.5 text-xs text-ink">
+            <span role="status">{saved}</span>
+            {model.failedWrites?.length > 0 && (
+              <button type="button" onClick={() => model.retryFailed?.()} className="rounded-lg border border-ink px-2.5 py-1 font-medium text-ink hover:bg-warm-soft">
+                Retry
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          {/* Option 1A: Bridge (lender) loan + merged plan + inline editable numbers */}
+          <section data-owner-offer="1a" className="space-y-3 rounded-3xl border-2 border-ink bg-white p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink font-display text-sm font-semibold text-white">1A</span>
+                <h3 className="font-display text-xl font-semibold leading-tight text-ink sm:text-2xl">Bridge (lender) loan</h3>
+              </div>
+              {bridgePkg && (
+                <span className="rounded-full bg-warm-soft px-2.5 py-0.5 text-xs font-medium text-ink">
+                  {bridgePkg.ltcPct}% LTC · {bridgePkg.ratePct}% IO
+                </span>
+              )}
+            </div>
+
+            {bridgePkg ? (
+              <dl className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-2xl bg-paper p-3 text-center">
+                  <dt className="text-xs text-ink-soft">Bridge loan ask</dt>
+                  <dd className="mt-1 font-display text-xl font-semibold text-ink">{money(bridgePkg.totalLoan)}</dd>
+                </div>
+                <div className="rounded-2xl bg-paper p-3 text-center">
+                  <dt className="text-xs text-ink-soft">Refinance takeout</dt>
+                  <dd className={`mt-1 font-display text-xl font-semibold ${bridgeCashLeft >= 0 ? 'text-good' : 'text-ink'}`}>
+                    {money(bridgePkg.refiCheck?.newLoan ?? bridgePkg.refiCheck?.loan ?? 0)}
+                  </dd>
+                </div>
+                <div className="rounded-2xl bg-paper p-3 text-center">
+                  <dt className="text-xs text-ink-soft">Cash down at close</dt>
+                  <dd className="mt-1 font-display text-lg font-semibold text-ink">{money(bridgePkg.downPayment)}</dd>
+                </div>
+                <div className="rounded-2xl bg-paper p-3 text-center">
+                  <dt className="text-xs text-ink-soft">{bridgeCashLeft >= 0 ? 'Cash out at refi' : 'Cash needed at refi'}</dt>
+                  <dd className={`mt-1 font-display text-lg font-semibold ${bridgeCashLeft >= 0 ? 'text-good' : 'text-red-700'}`}>
+                    {money(Math.abs(bridgeCashLeft))}
+                  </dd>
+                </div>
+              </dl>
+            ) : (
+              <Empty>Loading bridge numbers…</Empty>
+            )}
+
+            {o.opexCalc && <OperatingBreakdown calc={o.opexCalc} Trigger={OverlayTrigger} card />}
+            <ExecutionPlanCard content={deal.seller_content} summary={sellerStory} plan={sharedPlan} lenderMode />
+
+            <div className="space-y-2 border-t border-line pt-3">
+              <h4 className="font-display text-base font-semibold text-ink">Edit Bridge (1A) numbers</h4>
+              <OwnerNumbersPanel
+                deal={deal}
+                hideSummary
+                allowedGroups={['lender-refi', 'rent-units', 'operating-costs', 'laundry-extras', 'repair-plan']}
+              />
+            </div>
+          </section>
+
+          {/* Option 1B: Seller financing + merged plan + inline editable numbers */}
+          <section data-owner-offer="1b" className="space-y-3 rounded-3xl border-2 border-ink bg-white p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink font-display text-sm font-semibold text-white">1B</span>
+                <h3 className="font-display text-xl font-semibold leading-tight text-ink sm:text-2xl">Seller financing</h3>
+              </div>
+              {sellerOffer?.is_lead && (
+                <span className="rounded-full bg-good/10 px-2.5 py-0.5 text-xs font-semibold text-good">Lead offer</span>
+              )}
+            </div>
+
+            {sellerOffer && sellerStory ? (
+              <>
+                {isUnitsGuide(sellerStory?.unitsGuide) && (
+                  <UnitsRentedGuide guide={sellerStory.unitsGuide} shared={false} />
+                )}
+                <ExecutionPlanCard content={deal.seller_content} summary={sellerStory} plan={sharedPlan} />
+                <div className="space-y-2 border-t border-line pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-display text-base font-semibold text-ink">Edit Seller financing (1B) numbers</h4>
+                    {!sellerOffer.is_lead && (
+                      <Button kind="secondary" onClick={() => void setLead(sellerOffer)}>Set as lead offer</Button>
+                    )}
+                  </div>
+                  <OwnerNumbersPanel
+                    deal={deal}
+                    hideSummary
+                    lockedOfferId={sellerOffer.id}
+                    allowedGroups={['seller-note', 'rent-units', 'operating-costs', 'laundry-extras', 'repair-plan']}
+                  />
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-sm">
+                    {'share_realtor' in sellerOffer && (
+                      <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5">
+                        <input type="checkbox" className="h-4 w-4 rounded border-line accent-ink" checked={sellerOffer.share_realtor} onChange={(e) => patch(sellerOffer.id, { share_realtor: e.target.checked })} />
+                        Realtor sees offer
+                      </label>
+                    )}
+                    <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5">
+                      <input type="checkbox" className="h-4 w-4 rounded border-line accent-ink" checked={sellerOffer.share_reviewer} onChange={(e) => patch(sellerOffer.id, { share_reviewer: e.target.checked })} />
+                      Reviewer sees offer
+                    </label>
+                    <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5">
+                      <input type="checkbox" className="h-4 w-4 rounded border-line accent-ink" checked={sellerOffer.share_lender} onChange={(e) => patch(sellerOffer.id, { share_lender: e.target.checked })} />
+                      Lender sees offer
+                    </label>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <Empty>No seller financing offer found.</Empty>
+            )}
+          </section>
+        </div>
+      </div>
+    );
+  }
+
   const showEdit = view === 'edit';
   const planHrefOf = (x) => (role === 'owner' && !onlyShared && canAccessDealPlan(SITE_KIND, role, preview) ? `#/d/${deal.slug}/plans/${x.structure}` : null);
 

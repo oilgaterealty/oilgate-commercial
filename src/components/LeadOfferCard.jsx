@@ -377,13 +377,13 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
 
   return (
     <Card className="border-2 border-ink">
-      <CardTitle>{cleanTitle ? `The offer: ${cleanTitle}` : 'The offer'}</CardTitle>
+      <CardTitle center={sellerOnly}>{cleanTitle ? `The offer: ${cleanTitle}` : 'The offer'}</CardTitle>
       {hasSellerTable ? (
-        <div className="space-y-4">
+        <div className="space-y-3.5">
           {hasSummary && rows.length > 0 && (
             <dl className={`grid grid-cols-2 gap-2 ${gridCols}`}>
               {rows.map((row) => (
-                <div key={row.label} className="rounded-2xl bg-paper p-3">
+                <div key={row.label} className="rounded-2xl bg-paper p-2.5 text-center">
                   <dt className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{row.label}</dt>
                   <dd className="mt-1 text-sm font-semibold leading-snug text-ink">
                     {row.overlay.length > 0 && OverlayTrigger
@@ -395,14 +395,14 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
             </dl>
           )}
           <div className="overflow-x-auto rounded-2xl border border-line bg-white" tabIndex={0} role="region" aria-label="Units rented">
-            <table className="w-full border-collapse text-right text-sm tabular-nums">
+            <table className="w-full border-collapse text-center text-xs tabular-nums sm:text-sm">
               <thead className="bg-ink text-[11px] text-white sm:text-xs">
                 <tr>
-                  <th scope="col" className="px-2 py-2 text-left sm:px-3 sm:py-2.5" aria-label="Units rented">Units</th>
-                  <th scope="col" className="px-2 py-2 sm:px-3 sm:py-2.5">Rent in</th>
-                  {hasCosts && <th scope="col" className="px-2 py-2 sm:px-3 sm:py-2.5">Paid to you</th>}
+                  <th scope="col" className="px-1.5 py-2 text-center sm:px-3 sm:py-2.5" aria-label="Units rented">Units</th>
+                  <th scope="col" className="px-1.5 py-2 text-center sm:px-3 sm:py-2.5">Rent in</th>
+                  {hasCosts && <th scope="col" className="px-1.5 py-2 text-center sm:px-3 sm:py-2.5">Paid to you</th>}
                   {hasCosts && (
-                    <th scope="col" className="px-2 py-2 sm:px-3 sm:py-2.5">
+                    <th scope="col" className="px-1.5 py-2 text-center sm:px-3 sm:py-2.5">
                       {billsFromRent
                         ? (OverlayTrigger
                             ? <OverlayTrigger className="text-white" lines={['Any unpaid property tax, insurance, water, trash, or monthly note payments while units fill are added to your final payoff — you never pay out of pocket.']}>Added to payoff</OverlayTrigger>
@@ -410,7 +410,7 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
                         : 'Buyer pays bills'}
                     </th>
                   )}
-                  <th scope="col" className="px-2 py-2 text-center sm:px-3 sm:py-2.5">{coveredLabel}</th>
+                  <th scope="col" className="px-1.5 py-2 text-center sm:px-3 sm:py-2.5">{coveredLabel}</th>
                 </tr>
               </thead>
               <tbody>
@@ -418,17 +418,17 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
                   const isFirstYes = firstCoveredUnits !== null && row.units === firstCoveredUnits;
                   return (
                     <tr key={row.units} className={`border-t border-line ${isFirstYes ? 'bg-emerald-50 font-semibold' : 'bg-white'}`}>
-                      <th scope="row" className="px-2 py-2 text-left sm:px-3">{row.units}</th>
-                      <td className="px-2 py-2 sm:px-3">{fmtDollars(row.rentIn)}</td>
-                      {hasCosts && <td className="px-2 py-2 sm:px-3">{row.noteWaits > 0 && OverlayTrigger ? <OverlayTrigger lines={[`Paid from rent: ${fmtDollars(row.note)}/mo`, `${fmtDollars(row.noteWaits)}/mo added to your payoff`]}>{fmtDollars(row.note)}</OverlayTrigger> : fmtDollars(row.note)}</td>}
+                      <th scope="row" className="px-1.5 py-2 text-center sm:px-3">{row.units}</th>
+                      <td className="px-1.5 py-2 text-center sm:px-3">{fmtDollars(row.rentIn)}</td>
+                      {hasCosts && <td className="px-1.5 py-2 text-center sm:px-3">{row.noteWaits > 0 && OverlayTrigger ? <OverlayTrigger lines={[`Paid from rent: ${fmtDollars(row.note)}/mo`, `${fmtDollars(row.noteWaits)}/mo added to your payoff`]}>{fmtDollars(row.note)}</OverlayTrigger> : fmtDollars(row.note)}</td>}
                       {hasCosts && (
-                        <td className="px-2 py-2 sm:px-3">
+                        <td className="px-1.5 py-2 text-center sm:px-3">
                           {Array.isArray(row.billsLines) && row.billsLines.length > 0 && OverlayTrigger
                             ? <OverlayTrigger lines={row.billsLines}>{fmtDollars(row.bills)}</OverlayTrigger>
                             : fmtDollars(row.bills)}
                         </td>
                       )}
-                      <td className={`px-2 py-2 text-center sm:px-3 ${row.covered === 'yes' ? 'text-good font-semibold' : row.covered === 'partly' ? 'text-amber-800' : 'text-ink-soft'}`}>
+                      <td className={`px-1.5 py-2 text-center sm:px-3 ${row.covered === 'yes' ? 'text-good font-semibold' : row.covered === 'partly' ? 'text-amber-800' : 'text-ink-soft'}`}>
                         {coveredWord(row.covered)}
                       </td>
                     </tr>
@@ -438,7 +438,7 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
             </table>
           </div>
           {summary.refiLine && (
-            <div className="rounded-2xl bg-paper p-3.5 text-sm font-medium text-ink">
+            <div className="rounded-2xl bg-paper p-3 text-center text-sm font-medium text-ink">
               {summary.refiLine}
             </div>
           )}
@@ -590,13 +590,17 @@ export function ExecutionPlanCard({ content, summary, sellerOnly = false, lender
   const togglePaperwork = (k) => setOpenPaperwork((prev) => ({ ...prev, [k]: !prev[k] }));
   return (
     <Card>
-      <CardTitle>The plan</CardTitle>
-      <ol className="space-y-4">
+      <CardTitle center={sellerOnly}>The plan</CardTitle>
+      <ol className="space-y-3.5">
         {steps.map((s, i) => {
           const hasItems = s.items.length > 0;
           const isStepOpen = Boolean(openSteps[s.key]);
           const isLaundryOpen = Boolean(openLaundry[s.key]);
           const isPaperworkOpen = Boolean(openPaperwork[s.key]);
+          const renoWeek2Note = (/week\s*2/i.test(s.week) || /renovat/i.test(s.title)) && !(s.amount > 0) && budgets && (budgets.eviction + budgets.units) > 0
+            ? `Uses the ${fmtDollars(budgets.eviction + budgets.units)} eviction (${fmtDollars(budgets.eviction)}) & unit renovation (${fmtDollars(budgets.units)}) budget.`
+            : '';
+          const costBadge = s.amount > 0 ? `Cost: ${fmtDollars(s.amount)}` : '';
           return (
             <li key={s.key} className="flex gap-3">
               <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ink text-xs font-semibold text-white">
@@ -614,7 +618,7 @@ export function ExecutionPlanCard({ content, summary, sellerOnly = false, lender
                     {(s.week || s.amount > 0) && (
                       <div className="mb-0.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                         {s.week ? <span className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{s.week}</span> : <span />}
-                        {s.amount > 0 && <span className="text-sm font-semibold tabular-nums text-ink">{fmtDollars(s.amount)}</span>}
+                        {costBadge && <span className="text-sm font-semibold tabular-nums text-ink">{costBadge}</span>}
                       </div>
                     )}
                     <div className="flex items-baseline justify-between gap-2">
@@ -627,17 +631,18 @@ export function ExecutionPlanCard({ content, summary, sellerOnly = false, lender
                     {(s.week || s.amount > 0) && (
                       <div className="mb-0.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                         {s.week ? <span className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{s.week}</span> : <span />}
-                        {s.amount > 0 && <span className="text-sm font-semibold tabular-nums text-ink">{fmtDollars(s.amount)}</span>}
+                        {costBadge && <span className="text-sm font-semibold tabular-nums text-ink">{costBadge}</span>}
                       </div>
                     )}
                     <h3 className="text-base font-semibold leading-snug text-ink">{s.title}</h3>
                   </>
                 )}
-                {s.detail && (
+                {(s.detail || renoWeek2Note) && (
                   <div className="mt-0.5 text-sm leading-relaxed text-ink">
                     {s.overlay.length > 0 && OverlayTrigger
                       ? <OverlayTrigger lines={s.overlay}>{s.detail}</OverlayTrigger>
                       : s.detail}
+                    {renoWeek2Note ? `${s.detail ? ' ' : ''}${renoWeek2Note}` : ''}
                   </div>
                 )}
                 {hasItems && isStepOpen && (
@@ -647,6 +652,9 @@ export function ExecutionPlanCard({ content, summary, sellerOnly = false, lender
                         const text = typeof item === 'object' ? item.text : item;
                         const itemKey = typeof item === 'object' ? item.budgetKey : null;
                         const amt = typeof item === 'object' && Number.isFinite(item.amount) && item.amount > 0 ? item.amount : null;
+                        const itemCostLabel = amt !== null
+                          ? (itemKey === 'leaseUp' ? `Lease-up cost: ${fmtDollars(amt)}` : fmtDollars(amt))
+                          : '';
                         const itemOverlay = typeof item === 'object' && Array.isArray(item.overlay) ? item.overlay : [];
                         const zeroText = typeof item === 'object' && item.zeroText ? item.zeroText : '';
                         const showLaundryLines = itemKey === 'laundry' && laundryItems.length > 0;
@@ -670,7 +678,7 @@ export function ExecutionPlanCard({ content, summary, sellerOnly = false, lender
                                   <span aria-hidden="true" className="shrink-0 text-xs text-ink-soft">{isExpanded ? '▴' : '▾'}</span>
                                   <span className="min-w-0 flex-1">{text}</span>
                                 </span>
-                                {amt !== null && <span className="shrink-0 font-semibold tabular-nums text-ink">{fmtDollars(amt)}</span>}
+                                {amt !== null && <span className="shrink-0 font-semibold tabular-nums text-ink">{itemCostLabel}</span>}
                               </button>
                             ) : (
                               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
@@ -680,7 +688,7 @@ export function ExecutionPlanCard({ content, summary, sellerOnly = false, lender
                                     : text}
                                 </span>
                                 {amt !== null ? (
-                                  <span className="shrink-0 font-semibold tabular-nums text-ink">{fmtDollars(amt)}</span>
+                                  <span className="shrink-0 font-semibold tabular-nums text-ink">{itemCostLabel}</span>
                                 ) : zeroText ? (
                                   itemOverlay.length > 0 && OverlayTrigger
                                     ? <OverlayTrigger lines={itemOverlay} className="shrink-0 font-semibold tabular-nums text-ink">{zeroText}</OverlayTrigger>

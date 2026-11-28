@@ -138,9 +138,9 @@ test('Sections 1 & 2: 6 even offer tiles, real $/mo Building bills, no empty cel
   const seen = JSON.stringify({ intro: s.intro, terms: s.terms, steps: s.steps, refiLine: s.refiLine });
   assert.doesNotMatch(seen, /up to |all covered|holding bills|deferred holding/i);
 
-  // Building bills paid first shows actual $/mo (13544/12 + 6500/12 + 1000 = ~2670/mo)
+  // Building bills paid first shows actual $/mo derived from full canonical computeOpex
   const billsTile = s.terms.find((t) => t.label === 'Building bills paid first');
-  assert.match(billsTile.value, /^\$2,670\/mo$/);
+  assert.match(billsTile.value, /^\$4,114\/mo$/);
   assert.ok(billsTile.overlay.some((l) => /Property tax/.test(l)));
   assert.ok(billsTile.overlay.some((l) => /Insurance/.test(l)));
   assert.ok(billsTile.overlay.some((l) => /Water/.test(l)));
@@ -352,9 +352,9 @@ test('Section 7: Shared dealStore propagates owner rent changes across Owner, Le
   assert.ok(writes.some((w) => w.table === 'commercial_models' && w.payload.base.rent === 1100));
   assert.ok(writes.some((w) => w.table === 'commercial_offers' && w.payload.seller_summary));
 
-  // Verify Owner Numbers entry point + 6 collapsed groups + reduced scattered duplicates
-  assert.match(read('src/views/Dashboard.jsx'), /data-open-numbers="true"/);
-  assert.match(read('src/views/Owner.jsx'), /<OwnerNumbersPanel deal=\{deal\} \/>/);
+  // Verify Owner merged Offers+Numbers entry points & 6 collapsed groups
+  assert.doesNotMatch(read('src/views/Dashboard.jsx'), /data-open-numbers="true"/);
+  assert.match(read('src/views/Offers.jsx'), /<OwnerNumbersPanel/);
   assert.match(read('src/components/OwnerNumbersPanel.jsx'), /useState\(\{\}\)/);
   assert.match(read('src/components/OwnerNumbersPanel.jsx'), /'rent-units'/);
   assert.match(read('src/components/OwnerNumbersPanel.jsx'), /'operating-costs'/);
@@ -364,7 +364,6 @@ test('Section 7: Shared dealStore propagates owner rent changes across Owner, Le
   assert.match(read('src/components/OwnerNumbersPanel.jsx'), /'lender-refi'/);
   assert.match(read('src/components/OwnerRentValue.jsx'), /hideSlider=\{Boolean\(onOpenNumbers\)\}/);
   assert.match(read('src/views/DealPlan.jsx'), /Change in Numbers/);
-  assert.match(read('src/views/Offers.jsx'), /Change in Numbers/);
 });
 
 test('Migration 0040 updates week1 StepBudget, paperworkItems RPC, Week 1 Units 3 & 10, and 6 even offer tiles', () => {

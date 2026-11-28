@@ -94,7 +94,7 @@ test('seller page: two notes, no regular lender rate, no buyer numbers, no carry
   assert.equal(s.renoFromSeller, true);
   const labels = s.terms.map((x) => x.label);
   assert.deepEqual(labels, ['Purchase note', 'Renovation note', 'Rate', 'Your monthly payment', 'Building bills paid first', 'Paid back in full']);
-  assert.equal(s.terms.find((x) => x.label === 'Rate').value, '8% a year');
+  assert.equal(s.terms.find((x) => x.label === 'Rate').value, 'Purchase 6.5% · Renovation 8%');
   assert.ok(!labels.includes('Regular lender'));
   const seen = ['title', 'intro', 'sellerTable', 'refiLine', 'terms', 'steps'].map((k) => JSON.stringify(s[k])).join(' ');
   assert.doesNotMatch(seen, /11%|2\.5 points|regular|lender|up to /i);
@@ -200,7 +200,7 @@ test('seller page uses 2 focused tabs (The offer & Your loan) with Cover PhotoVi
   assert.match(src, /'The offer'/);
   assert.match(src, /'Your loan'/);
   assert.doesNotMatch(src, /role="tab"[^>]*>Photos/);
-  assert.match(src, /<Cover items=\{gallery\.items\} compact open=\{photoViewerOpen\} onOpenChange=\{setPhotoViewerOpen\} \/>/);
+  assert.match(src, /<Cover items=\{gallery\.items\} compact flatGrid open=\{photoViewerOpen\} onOpenChange=\{setPhotoViewerOpen\} \/>/);
   assert.match(src, /<OverviewActionButtons/);
   assert.match(src, /<OverlaySheet open=\{activeSheet === 'documents'\}/);
   const photos = readFileSync(join(root, 'src/components/Photos.jsx'), 'utf8');

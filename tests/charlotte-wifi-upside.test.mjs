@@ -180,25 +180,24 @@ test('Sections 1-3: Wi-Fi +$30/unit, Spectrum $1,140/yr, APs $1,500, Storage $1,
   assert.ok(buildingLine.items.some((i) => i.label === 'Parking: 10 signed spots (signs + paint)' && i.amount === 500));
 });
 
-test('Section 4: Upside collapsed by default, excluded from NOI/value/DSCR, and strictly absent from Seller', async () => {
+test('Section 4: Upside removed everywhere, water bill-back counts, and Seller stays isolated', async () => {
   const opexLib = await import('../src/lib/opex.js');
   const OperatingBreakdown = loadJsx('src/components/OperatingBreakdown.jsx', {
     './Shell.jsx': ShellStub,
     '../lib/dealmath.js': { money },
     '../lib/opex.js': opexLib,
   }).default;
-  const withUpside = computeOpex({ opex: CHARLOTTE_OPEX, laundry: CHARLOTTE_LAUNDRY, units: 10, rentedUnits: 10, grossRentMonthly: 10000, applyVacancy: true, capRate: 9 });
-  const withoutUpside = computeOpex({ opex: { ...CHARLOTTE_OPEX, upside: null }, laundry: CHARLOTTE_LAUNDRY, units: 10, rentedUnits: 10, grossRentMonthly: 10000, applyVacancy: true, capRate: 9 });
-  assert.equal(withUpside.noiAnnual, withoutUpside.noiAnnual);
-  assert.equal(withUpside.value, withoutUpside.value);
+  const withWaterBB = computeOpex({ opex: { ...CHARLOTTE_OPEX, waterBillBackPct: 75 }, laundry: CHARLOTTE_LAUNDRY, units: 10, rentedUnits: 10, grossRentMonthly: 10000, applyVacancy: true, capRate: 9 });
+  const withoutWaterBB = computeOpex({ opex: { ...CHARLOTTE_OPEX, waterBillBackPct: 0, upside: null }, laundry: CHARLOTTE_LAUNDRY, units: 10, rentedUnits: 10, grossRentMonthly: 10000, applyVacancy: true, capRate: 9 });
+  assert.equal(withWaterBB.waterBillBackAnnual, 9000);
+  assert.equal(withWaterBB.noiAnnual - withoutWaterBB.noiAnnual, 9000);
 
-  const html = renderToStaticMarkup(React.createElement(OperatingBreakdown, { calc: withUpside, Trigger: ShellStub.OverlayTrigger, card: true }));
-  assert.match(html, /data-opex-group="upside"[^>]*data-wb="upside"/);
-  assert.match(html, /aria-expanded="false"[\s\S]*Upside \(not counted\)/);
-  assert.doesNotMatch(html, /Water bill-back through the lease/); // hidden until clicked
+  const html = renderToStaticMarkup(React.createElement(OperatingBreakdown, { calc: withWaterBB, Trigger: ShellStub.OverlayTrigger, card: true }));
+  assert.doesNotMatch(html, /data-opex-group="upside"|Upside \(not counted\)|\bTBD\b/);
+  assert.match(html, /Water bill-back \(\$75\/unit\/mo\)/);
 
   // Seller summary strips upside
-  const offer = { structure: 'wrap', name: 'Option A', inputs: { note: 275000, rate: 5, amortYears: 0, closing: 5500, billsFromRent: true, renoFromSeller: true } };
+  const offer = { structure: 'wrap', name: 'Option A', inputs: { note: 275000, rate: 6.5, amortYears: 25, closing: 5500, billsFromRent: true, renoFromSeller: true } };
   const summary = offerSellerSummary(offer, CHARLOTTE_BASE, CHARLOTTE_PLAN, [], true);
   assert.equal(summary.upside, undefined);
   assert.equal(summary.guide.upside, undefined);

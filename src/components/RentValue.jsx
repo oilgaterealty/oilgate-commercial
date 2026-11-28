@@ -303,9 +303,8 @@ export default function RentValue({ data, editable = false, onSave, Trigger = Ov
                 onClick={() => toggleTable('views')}
                 className="flex min-h-[44px] w-full items-center justify-between gap-2 text-left"
               >
-                <span className="font-display text-lg font-semibold text-ink sm:text-xl">{views.map((v) => v.label).join(', ')}</span>
+                <span className="font-display text-lg font-semibold text-ink sm:text-xl">As is vs After repairs</span>
                 <span className="flex items-center gap-2 text-sm text-ink-soft">
-                  <span>{views.length} views</span>
                   <span aria-hidden="true">{tablesOpen.views ? '▴' : '▾'}</span>
                 </span>
               </button>
@@ -322,7 +321,6 @@ export default function RentValue({ data, editable = false, onSave, Trigger = Ov
               >
                 <span className="font-display text-lg font-semibold text-ink sm:text-xl">Value by rent and cap rate</span>
                 <span className="flex items-center gap-2 text-sm text-ink-soft">
-                  <span>{grid.length} × {data.caps.length}</span>
                   <span aria-hidden="true">{tablesOpen.grid ? '▴' : '▾'}</span>
                 </span>
               </button>

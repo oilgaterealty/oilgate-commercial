@@ -34,7 +34,7 @@ export function ActivityTimelineList({ rows }) {
   );
 }
 
-export default function Activity({ deal, title = 'Activity', mode = 'owner', preview = false, empty = 'Nothing yet.', compactLimit = null, onSeeAll = null }) {
+export default function Activity({ deal, title = 'Activity', hideTitle = false, mode = 'owner', preview = false, empty = 'Nothing yet.', compactLimit = null, onSeeAll = null }) {
   const [rows, setRows] = useState(null);
   const [hasSeller, setHasSeller] = useState(null);
 
@@ -118,20 +118,22 @@ export default function Activity({ deal, title = 'Activity', mode = 'owner', pre
 
   return (
     <Card>
-      <CardTitle
-        aside={onSeeAll ? (
-          <button
-            type="button"
-            data-activity-see-all
-            onClick={onSeeAll}
-            className="inline-flex min-h-[40px] items-center text-sm font-medium text-ink underline underline-offset-4 hover:text-ink-soft"
-          >
-            See all
-          </button>
-        ) : null}
-      >
-        {title}
-      </CardTitle>
+      {(!hideTitle || onSeeAll) && (
+        <CardTitle
+          aside={onSeeAll ? (
+            <button
+              type="button"
+              data-activity-see-all
+              onClick={onSeeAll}
+              className="inline-flex min-h-[40px] items-center text-sm font-medium text-ink underline underline-offset-4 hover:text-ink-soft"
+            >
+              See all
+            </button>
+          ) : null}
+        >
+          {hideTitle ? '' : title}
+        </CardTitle>
+      )}
       {shownRows === null ? (
         <Empty>Loading…</Empty>
       ) : mode === 'realtor-seller' && hasSeller === false && shownRows.length === 0 ? (

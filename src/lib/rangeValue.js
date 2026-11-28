@@ -1,5 +1,5 @@
 import { money } from './dealmath.js';
-import { computeOpex, hasOpex, normalizeUpside } from './opex.js';
+import { computeOpex, hasOpex } from './opex.js';
 
 function rentOverlayLine(units, baseRent, calc) {
   if ((calc.wifiRentAddMonthly || 0) > 0 && (calc.wifiRentAddPerUnit || 0) > 0) {
@@ -39,13 +39,12 @@ export function effectiveMarketRange(mr, base = null) {
     ? baseRent
     : (Number.isFinite(+mr.defaultRent) && +mr.defaultRent > 0 ? +mr.defaultRent : undefined);
   const laundry = base?.laundry || mr?.laundry || mr?.opex?.laundry || null;
-  const upside = normalizeUpside(base?.upside || mr?.upside || mr?.opex?.upside || null);
   const baseMerged = {
     ...mr,
     ...(defaultRent !== undefined ? { defaultRent } : {}),
     ...(laundry ? { laundry } : {}),
-    ...(upside ? { upside } : {}),
   };
+  delete baseMerged.upside;
   if (!(low > 0) || !(high >= low)) return baseMerged;
   return { ...baseMerged, low, high };
 }
@@ -155,10 +154,12 @@ export function whatIfViews(data, rent) {
         applyVacancy: true,
         capRate,
       });
+      const wbPart = calc.waterBillBackMonthly > 0 ? ` + ${money(calc.waterBillBackMonthly)} water` : '';
       const laundryPart = calc.laundry?.active ? ` + ${money(calc.laundryNetMonthly)} laundry` : '';
       return {
         ...v,
         rentMo: calc.effectiveRentMonthly,
+        waterBillBackMo: calc.waterBillBackMonthly,
         costsMo: calc.totalExpensesMonthly,
         netYr: calc.noiAnnual,
         value: calc.value,
@@ -168,7 +169,7 @@ export function whatIfViews(data, rent) {
           calc.vacancyOverlayLine,
         ].filter(Boolean),
         costsOverlay: calc.costsOverlay,
-        netOverlay: [`(${money(calc.effectiveRentMonthly)}${laundryPart} − ${money(calc.totalExpensesMonthly)}) × 12 = ${money(calc.noiAnnual)}/yr`],
+        netOverlay: [`(${money(calc.effectiveRentMonthly)}${wbPart}${laundryPart} − ${money(calc.totalExpensesMonthly)}) × 12 = ${money(calc.noiAnnual)}/yr`],
         valueOverlay: [`${money(calc.noiAnnual)}/yr ÷ ${capRate}% cap rate = ${money(calc.value)}`],
       };
     }
@@ -218,6 +219,7 @@ export function whatIfGrid(data, rent) {
     const rowVacPct = calc ? calc.vacancyPct : vacancyPct;
     const rowCosts = calc ? calc.totalExpensesMonthly : fullCosts;
     const netYr = calc ? calc.noiAnnual : (rentMo - fullCosts) * 12;
+    const wbNote = calc?.waterBillBackMonthly > 0 ? [`Water bill-back: +${money(calc.waterBillBackMonthly)}/mo`] : [];
     const laundryNote = calc?.laundry?.active ? [`Laundry net: +${money(calc.laundryNetMonthly)}/mo`] : [];
     return {
       rent: r,
@@ -230,6 +232,7 @@ export function whatIfGrid(data, rent) {
           stabilized: r === clampedBase && c === baseCap,
           overlay: [
             `${calc && (calc.wifiRentAddPerUnit || 0) > 0 ? `${units} units × (${money(r)} + ${money(calc.wifiRentAddPerUnit)} Wi-Fi)/mo` : `${units} units × ${money(r)}/mo`}, less ${rowVacPct}% vacancy: ${money(rentMo)}/mo`,
+            ...wbNote,
             ...laundryNote,
             `Less costs: ${money(rowCosts)}/mo`,
             `${money(netYr)}/yr ÷ ${c}% = ${money(value)}`,

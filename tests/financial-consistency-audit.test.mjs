@@ -349,7 +349,7 @@ test('P2-7 & P2-8 & P2-9: domain bounds block invalid inputs, canonical opex res
   assert.equal(resolveCanonicalOpex({}, { opex: pOpex }, { opex: gOpex })?.taxesAnnual, 13544);
   assert.equal(resolveCanonicalOpex({}, {}, { opex: gOpex })?.taxesAnnual, 12000);
   assert.equal(resolveCanonicalLaundry({}, {}, { opex: { laundry: { enabled: true } } })?.enabled, true);
-  assert.equal(resolveCanonicalUpside({}, { upside: { items: [{ label: 'Storage', annual: 1200 }] } }, {})?.items?.[0]?.annual, 1200);
+  assert.equal(resolveCanonicalUpside({}, { upside: { items: [{ label: 'Storage', annual: 1200 }] } }, {}), null);
 
   const rentField = BASE_FIELDS.find(([k]) => k === 'rent');
   assert.ok(rentField && /Rent per unit/.test(rentField[1]) && /base/i.test(rentField[1]));

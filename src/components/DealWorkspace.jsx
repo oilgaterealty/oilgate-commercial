@@ -20,6 +20,7 @@ export function WorkBoard({ deal, role, me, preview, kind = 'task', title = 'Tas
   const [error, setError] = useState('');
   const [pending, setPending] = useState('');
   const [showAll, setShowAll] = useState(false);
+  const [doneOpen, setDoneOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const load = async () => {
     const r = await supabase.from('commercial_work_items').select('*').eq('deal_id', deal.id).eq('kind', kind).order('created_at', { ascending: false });
@@ -50,14 +51,17 @@ export function WorkBoard({ deal, role, me, preview, kind = 'task', title = 'Tas
     setPending('');
   };
 
-  const sortedRows = rows === null
+  const openRows = rows === null
     ? null
     : kind === 'task'
-      ? [...rows].sort((a, b) => Number(Boolean(a.done)) - Number(Boolean(b.done)))
+      ? rows.filter((r) => !r.done)
       : rows;
+  const doneRows = rows !== null && kind === 'task'
+    ? rows.filter((r) => Boolean(r.done))
+    : [];
   const hasCompactCap = Number.isFinite(compactLimit) && compactLimit > 0;
-  const visibleRows = sortedRows && hasCompactCap && !showAll ? sortedRows.slice(0, compactLimit) : sortedRows;
-  const hasMore = Boolean(sortedRows && hasCompactCap && sortedRows.length > compactLimit);
+  const visibleRows = openRows && hasCompactCap && !showAll ? openRows.slice(0, compactLimit) : openRows;
+  const hasMore = Boolean(openRows && hasCompactCap && openRows.length > compactLimit);
   const canAdd = !preview && (role === 'owner' || kind !== 'research');
 
   const aside = (hasMore || (hasCompactCap && canAdd)) ? (
@@ -70,7 +74,7 @@ export function WorkBoard({ deal, role, me, preview, kind = 'task', title = 'Tas
           onClick={() => setShowAll((v) => !v)}
           className="inline-flex min-h-[40px] items-center text-sm font-medium text-ink underline underline-offset-4 hover:text-ink-soft"
         >
-          {showAll ? 'Show fewer' : `See all (${sortedRows.length})`}
+          {showAll ? 'Show fewer' : `See all (${openRows.length})`}
         </button>
       )}
       {hasCompactCap && canAdd && (
@@ -87,16 +91,35 @@ export function WorkBoard({ deal, role, me, preview, kind = 'task', title = 'Tas
     </div>
   ) : null;
 
-  return <Card><CardTitle aside={aside}>{title}</CardTitle>
-    {error && <p role="alert" className="mb-3 text-sm text-red-700">{error}</p>}
-    {visibleRows === null ? <Empty>Loading…</Empty> : !visibleRows.length ? <Empty>{kind === 'research' ? 'No research shared yet. The buyer posts findings here.' : kind === 'update' ? 'No updates yet.' : 'No tasks yet.'}</Empty> : <ul className="divide-y divide-line">{visibleRows.map(r => <li key={r.id} className="flex gap-3 py-3 text-sm">
+  const renderItem = (r) => (
+    <li key={r.id} className="flex gap-3 py-2.5 text-sm">
       {kind === 'task' && (
         <label className="inline-flex min-h-[40px] min-w-[40px] shrink-0 cursor-pointer items-center justify-center">
           <input type="checkbox" aria-label={`Complete ${r.body}`} checked={r.done} disabled={Boolean(pending) || preview || (role !== 'owner' && r.author_role !== 'owner' && r.author_email !== me.email)} onChange={() => toggle(r)} className="h-5 w-5 rounded border-line accent-ink" />
         </label>
       )}
       <div className="flex min-w-0 items-start gap-2"><p className={`min-w-0 whitespace-pre-wrap ${r.done ? 'line-through text-ink-soft' : ''}`}><LinkedText text={r.body} /></p><InfoTip label="Who this is for" lines={[`${r.assignee ? `For ${r.assignee}` : r.author_email === me.email ? 'Added by you' : `Added by ${roleLabel[r.author_role] || 'the team'}`}${role === 'owner' && !r.assignee ? ` · seen by ${r.audience.join(', ') || 'only you'}` : ''}`]} /></div>
-    </li>)}</ul>}
+    </li>
+  );
+
+  return <Card><CardTitle aside={aside}>{title}</CardTitle>
+    {error && <p role="alert" className="mb-3 text-sm text-red-700">{error}</p>}
+    {visibleRows === null ? <Empty>Loading…</Empty> : !visibleRows.length ? (doneRows.length > 0 ? <p className="text-sm text-ink-soft">No open tasks.</p> : <Empty>{kind === 'research' ? 'No research shared yet. The buyer posts findings here.' : kind === 'update' ? 'No updates yet.' : 'No tasks yet.'}</Empty>) : <ul className="divide-y divide-line">{visibleRows.map(renderItem)}</ul>}
+    {kind === 'task' && doneRows.length > 0 && (
+      <div className="mt-2 border-t border-line pt-1.5">
+        <button
+          type="button"
+          data-tasks-done-toggle
+          aria-expanded={doneOpen}
+          onClick={() => setDoneOpen((v) => !v)}
+          className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-medium text-ink-soft hover:text-ink"
+        >
+          <span aria-hidden="true">{doneOpen ? '▾' : '▸'}</span>
+          <span>Done ({doneRows.length})</span>
+        </button>
+        {doneOpen && <ul className="mt-1 divide-y divide-line">{doneRows.map(renderItem)}</ul>}
+      </div>
+    )}
     {canAdd && (!hasCompactCap || addOpen) && <form onSubmit={add} className="mt-4 space-y-2">
       <DictatedField as="textarea" aria-label={`New ${kind}`} required maxLength={4000} value={body} onChange={e => setBody(e.target.value)} placeholder={kind === 'task' ? 'A task or question…' : kind === 'update' ? 'An update…' : 'Research to share…'} className="w-full rounded-xl border border-line px-3 py-2" />
       <div className="flex flex-wrap gap-2">{role === 'owner' && <select aria-label={kind === 'task' ? 'Who it is for' : 'Share with'} value={audience} onChange={e => setAudience(e.target.value)} className="rounded-xl border border-line px-3 py-2">{FOR().filter(([k]) => kind === 'task' || k !== 'shared').map(([k, l]) => <option key={k} value={k}>{kind === 'task' ? `For ${l}` : k === 'owner' ? 'Only me' : `Share with ${l.toLowerCase()}`}</option>)}</select>}<Button type="submit" disabled={!body.trim()}>Add {kind}</Button></div>

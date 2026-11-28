@@ -86,21 +86,31 @@ function ControlRow({ field, label, unit = '$', value, step = 100, min = 0, max,
   );
 }
 
-export default function OwnerNumbersPanel({ deal }) {
+export default function OwnerNumbersPanel({
+  deal,
+  allowedGroups = null,
+  lockedOfferId = null,
+  hideSummary = false,
+  heading = 'All numbers (live across every view)',
+}) {
   const model = useDealModel(deal, { owner: true });
   const [openGroups, setOpenGroups] = useState({});
-  const [selectedOfferId, setSelectedOfferId] = useState(null);
+  const [selectedOfferId, setSelectedOfferId] = useState(lockedOfferId || null);
   const [rentErr, setRentErr] = useState('');
 
   const { offers, base, setBase, plan, setPlan, patchOffer, saved, error, failedWrites, retryFailed, providerConflict, refresh } = model;
 
   useEffect(() => {
+    if (lockedOfferId) {
+      setSelectedOfferId(lockedOfferId);
+      return;
+    }
     if (!Array.isArray(offers) || offers.length === 0) return;
     if (!selectedOfferId || !offers.some((o) => o.id === selectedOfferId)) {
       const lead = offers.find((o) => o.is_lead) || offers[0];
       if (lead) setSelectedOfferId(lead.id);
     }
-  }, [offers, selectedOfferId]);
+  }, [offers, selectedOfferId, lockedOfferId]);
 
   if (offers === null) return <Empty>Loading numbers…</Empty>;
 
@@ -110,7 +120,6 @@ export default function OwnerNumbersPanel({ deal }) {
     ...(base?.contingency === undefined && plan?.contingency !== undefined ? { contingency: plan.contingency } : {}),
     ...(plan?.opex && !base?.opex ? { opex: plan.opex } : {}),
     ...(plan?.laundry && !base?.laundry ? { laundry: plan.laundry } : {}),
-    ...(plan?.upside && !base?.upside ? { upside: plan.upside } : {}),
   };
   const opexObj = effectiveBase.opex || {};
   const laundryObj = normalizeLaundry(effectiveBase.laundry || DEFAULT_LAUNDRY);
@@ -170,68 +179,85 @@ export default function OwnerNumbersPanel({ deal }) {
 
   const units = Array.isArray(plan?.units) ? plan.units : [];
   const costs = Array.isArray(plan?.costs) ? plan.costs : [];
+  const shownGroups = Array.isArray(allowedGroups) && allowedGroups.length > 0
+    ? GROUPS.filter(([key]) => allowedGroups.includes(key))
+    : GROUPS;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
 
-      <Card className="!p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="font-display text-lg font-semibold text-ink">All numbers (live across every view)</h3>
-            <p className="text-xs text-ink-soft">Any change here updates Overview, Offers, Plans, Rent &amp; value, and every See as preview right away.</p>
-          </div>
-          {saved && (
-            <span role="status" className="flex flex-wrap items-center gap-2">
-              <span className={`rounded-full px-3 py-1 text-xs font-medium ${saved === 'Saved' ? 'bg-good/10 text-good' : 'bg-paper text-ink'}`}>
-                {saved}
+      {!hideSummary && (
+        <Card className="!p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display text-lg font-semibold text-ink">{heading}</h3>
+              <p className="text-xs text-ink-soft">Any change here updates Overview, Offers, Rent &amp; value, and every See as preview right away.</p>
+            </div>
+            {saved && (
+              <span role="status" className="flex flex-wrap items-center gap-2">
+                <span className={`rounded-full px-3 py-1 text-xs font-medium ${saved === 'Saved' ? 'bg-good/10 text-good' : 'bg-paper text-ink'}`}>
+                  {saved}
+                </span>
+                {failedWrites?.length > 0 && (
+                  <button type="button" onClick={() => retryFailed?.()} className="rounded-lg border border-ink px-2.5 py-1 text-xs font-medium text-ink hover:bg-warm-soft">
+                    Retry
+                  </button>
+                )}
               </span>
-              {failedWrites?.length > 0 && (
-                <button type="button" onClick={() => retryFailed?.()} className="rounded-lg border border-ink px-2.5 py-1 text-xs font-medium text-ink hover:bg-warm-soft">
-                  Retry
-                </button>
-              )}
-            </span>
+            )}
+          </div>
+          {providerConflict && (
+            <div role="status" className="mt-2 flex flex-wrap items-center gap-2 text-xs text-amber-800">
+              <span>Remote update arrived while editing.</span>
+              <button type="button" onClick={() => refresh?.()} className="rounded-lg border border-amber-800 px-2 py-0.5 font-medium text-amber-800 hover:bg-warm-soft">
+                Reload remote
+              </button>
+            </div>
+          )}
+          <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="rounded-xl bg-paper p-2.5">
+              <dt className="text-[11px] uppercase tracking-wide text-ink-soft">Rent / unit</dt>
+              <dd className="mt-0.5 font-display text-lg font-semibold">
+                {wifiAdd > 0 && activeRent > 0 ? (
+                  <OverlayTrigger lines={[`${money(activeRent)} base + ${money(wifiAdd)} Wi-Fi = ${money(allInRent)}/unit/mo`]}>
+                    {money(allInRent)}
+                  </OverlayTrigger>
+                ) : (
+                  money(activeRent)
+                )}
+              </dd>
+            </div>
+            <div className="rounded-xl bg-paper p-2.5">
+              <dt className="text-[11px] uppercase tracking-wide text-ink-soft">Gross / mo</dt>
+              <dd className="mt-0.5 font-display text-lg font-semibold">{money(o.gpr / 12)}</dd>
+            </div>
+            <div className="rounded-xl bg-paper p-2.5">
+              <dt className="text-[11px] uppercase tracking-wide text-ink-soft">Value after repairs</dt>
+              <dd className="mt-0.5 font-display text-lg font-semibold">{money(shownValue)}</dd>
+            </div>
+            <div className="rounded-xl bg-paper p-2.5">
+              <dt className="text-[11px] uppercase tracking-wide text-ink-soft">Repair budget</dt>
+              <dd className="mt-0.5 font-display text-lg font-semibold">{money(o.b.rehab)}</dd>
+            </div>
+          </dl>
+        </Card>
+      )}
+
+      {hideSummary && (saved && saved !== 'Saved' || providerConflict) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          {saved && saved !== 'Saved' && <span role="status" className="font-medium text-ink">{saved}</span>}
+          {failedWrites?.length > 0 && (
+            <button type="button" onClick={() => retryFailed?.()} className="rounded-lg border border-ink px-2 py-0.5 font-medium text-ink">Retry</button>
+          )}
+          {providerConflict && (
+            <button type="button" onClick={() => refresh?.()} className="rounded-lg border border-amber-800 px-2 py-0.5 font-medium text-amber-800">Reload remote</button>
           )}
         </div>
-        {providerConflict && (
-          <div role="status" className="mt-2 flex flex-wrap items-center gap-2 text-xs text-amber-800">
-            <span>Remote update arrived while editing.</span>
-            <button type="button" onClick={() => refresh?.()} className="rounded-lg border border-amber-800 px-2 py-0.5 font-medium text-amber-800 hover:bg-warm-soft">
-              Reload remote
-            </button>
-          </div>
-        )}
-        <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <div className="rounded-xl bg-paper p-2.5">
-            <dt className="text-[11px] uppercase tracking-wide text-ink-soft">Rent / unit</dt>
-            <dd className="mt-0.5 font-display text-lg font-semibold">
-              {wifiAdd > 0 && activeRent > 0 ? (
-                <OverlayTrigger lines={[`${money(activeRent)} base + ${money(wifiAdd)} Wi-Fi = ${money(allInRent)}/unit/mo`]}>
-                  {money(allInRent)}
-                </OverlayTrigger>
-              ) : (
-                money(activeRent)
-              )}
-            </dd>
-          </div>
-          <div className="rounded-xl bg-paper p-2.5">
-            <dt className="text-[11px] uppercase tracking-wide text-ink-soft">Gross / mo</dt>
-            <dd className="mt-0.5 font-display text-lg font-semibold">{money(o.gpr / 12)}</dd>
-          </div>
-          <div className="rounded-xl bg-paper p-2.5">
-            <dt className="text-[11px] uppercase tracking-wide text-ink-soft">Value after repairs</dt>
-            <dd className="mt-0.5 font-display text-lg font-semibold">{money(shownValue)}</dd>
-          </div>
-          <div className="rounded-xl bg-paper p-2.5">
-            <dt className="text-[11px] uppercase tracking-wide text-ink-soft">Repair budget</dt>
-            <dd className="mt-0.5 font-display text-lg font-semibold">{money(o.b.rehab)}</dd>
-          </div>
-        </dl>
-      </Card>
+      )}
 
       <div className="divide-y divide-line rounded-2xl border border-line bg-white">
-        {GROUPS.map(([key, title, hint]) => {
+        {shownGroups.map(([key, title, hint]) => {
           const isOpen = Boolean(openGroups[key]);
           return (
             <div key={key} className="px-4 py-1">
@@ -301,6 +327,8 @@ export default function OwnerNumbersPanel({ deal }) {
                         onChange={(v) => setOpexField('insuranceAnnual', v, { insurance: v === '' ? 0 : +v })} />
                       <ControlRow label="Water, sewer & trash / yr ($)" unit="$" step={300} value={opexObj.waterSewerTrashAnnual ?? numVal(effectiveBase.waterMo, 0) * 12}
                         onChange={(v) => setOpexField('waterSewerTrashAnnual', v, { waterMo: v === '' ? 0 : Math.round(+v / 12) })} />
+                      <ControlRow field="waterBillBackPct" label="Water bill-back (% of water/sewer/trash)" unit="%" step={5} max={100} value={opexObj.waterBillBackPct ?? 75}
+                        onChange={(v) => setOpexField('waterBillBackPct', v)} />
                       <ControlRow label="Common area utilities / yr ($)" unit="$" step={100} value={opexObj.commonAreaUtilitiesAnnual ?? 0}
                         onChange={(v) => setOpexField('commonAreaUtilitiesAnnual', v)} />
                       <ControlRow field="repairsMaintPct" label="Repairs & maintenance (% of gross)" unit="%" step={0.5} value={opexObj.repairsMaintPct ?? 0}
@@ -411,7 +439,7 @@ export default function OwnerNumbersPanel({ deal }) {
                   {key === 'seller-note' && (
                     activeOffer && activeStruct ? (
                       <div className="space-y-2">
-                        {offers.length > 1 && (
+                        {!lockedOfferId && offers.length > 1 && (
                           <label className="flex min-h-[40px] items-center justify-between gap-2 text-sm">
                             <span className="font-medium text-ink">Offer being edited</span>
                             <select

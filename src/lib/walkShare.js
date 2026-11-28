@@ -1,8 +1,7 @@
-// Sharing for walkthrough photos and videos: one switch per item for the seller and one for the lender.
+// Sharing for walkthrough photos and videos: seller visibility switch (default visible to seller; all other team roles see everything).
 // Used by the Walkthrough and by Photos by unit so both work the same way.
 export const WALK_SHARES = [
   ['share_seller', 'seller', 'S', 'Share with seller'],
-  ['share_lender', 'lender', 'L', 'Share with lender'],
 ];
 
 export const walkTable = (kind) => (kind === 'video' ? 'commercial_walkthrough_videos' : 'commercial_walkthrough_photos');

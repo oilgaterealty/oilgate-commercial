@@ -44,7 +44,7 @@ test('viewer has large Previous and Next buttons that hide at the ends', () => {
 
 test('viewer has a bottom action bar fed by the caller, with pressed state', () => {
   const v = read('src/components/PhotoViewer.jsx');
-  assert.match(v, /export default function PhotoViewer\(\{ items, index, onIndex, actions, onOpenUnitGallery \}\)/);
+  assert.match(v, /export default function PhotoViewer\(\{ items, index, onIndex, actions, onOpenUnitGallery, initialGrid = false, flatGrid = false \}\)/);
   assert.match(v, /role="toolbar" aria-label="Photo actions"/);
   assert.match(v, /aria-pressed=\{a\.pressed === undefined \? undefined : Boolean\(a\.pressed\)\}/);
   const walk = read('src/views/Walkthrough.jsx');
@@ -55,7 +55,7 @@ test('viewer has a bottom action bar fed by the caller, with pressed state', () 
   assert.match(walk, /walkShareButtons\(row, toggleShare, busy\)/);
   const share = read('src/lib/walkShare.js');
   assert.match(share, /'Share with seller'/);
-  assert.match(share, /'Share with lender'/);
+  assert.doesNotMatch(share, /'Share with lender'/);
   // Move/Select only for what this role may move; sharing only for the owner outside preview.
   assert.match(walk, /if \(movable\.has\(k\)\) \{/);
   assert.match(walk, /if \(row && role === 'owner' && !preview\) \{/);

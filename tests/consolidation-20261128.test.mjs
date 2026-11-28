@@ -48,7 +48,7 @@ const SHELL_MOCK = {
 test('Section 1: consolidated tab lists match brief for every role and keep JumpNav highlighting Overview when InPagePanel opens', () => {
   const owner = read('src/views/Owner.jsx');
   assert.match(owner, /\['overview', 'Overview'\],\s*\['offers', 'Offers'\],\s*\['walkthrough', 'Walkthrough'\],\s*\['tenants', 'Tenants'\]/);
-  assert.match(owner, /\[\.\.\.BASE_SECTIONS, \['plans', 'Plans'\]\]/);
+  assert.doesNotMatch(owner, /\['plans', 'Plans'\]/);
   assert.match(owner, /const active = panel \? 'overview' :/);
 
   const realtor = read('src/views/Realtor.jsx');
@@ -129,9 +129,9 @@ test('Section 2, 2b & 5: OverviewActionButtons, InPagePanel, PhotoViewer Unit Ga
     onOpenMessages: () => {},
     onOpenCityRecords: () => {},
   }));
-  assert.match(btnsHtml, /Documents[\s\S]*?>3</);
+  assert.match(btnsHtml, /Docs[\s\S]*?>3</);
   assert.match(btnsHtml, /Messages[\s\S]*?>2</);
-  assert.match(btnsHtml, /City records/);
+  assert.match(btnsHtml, /Records/);
   assert.doesNotMatch(btnsHtml, /Comps/);
 
   const sellerBtnsHtml = renderToStaticMarkup(React.createElement(sheetMod.OverviewActionButtons, {
@@ -142,7 +142,7 @@ test('Section 2, 2b & 5: OverviewActionButtons, InPagePanel, PhotoViewer Unit Ga
     docCount: 0,
     msgCount: 0,
   }));
-  assert.match(sellerBtnsHtml, /Documents/);
+  assert.match(sellerBtnsHtml, /Docs/);
   assert.match(sellerBtnsHtml, /Messages/);
   assert.doesNotMatch(sellerBtnsHtml, /City records|Comps/);
 
@@ -223,7 +223,7 @@ test('Section 4 & 5: WorkBoard open-first compact mode and Activity Latest 3 + S
   assert.match(wbHtml, /Open B/);
   assert.match(wbHtml, /Open C/);
   assert.doesNotMatch(wbHtml, /Done early/);
-  assert.match(wbHtml, /See all \(4\)/);
+  assert.match(wbHtml, /Done \(1\)/);
   assert.match(wbHtml, /Add task/);
   assert.doesNotMatch(wbHtml, /aria-label="Task"/);
 

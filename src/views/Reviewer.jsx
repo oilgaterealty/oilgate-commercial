@@ -370,7 +370,7 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
   const navActive = panel ? 'overview' : activeSection;
 
   return (
-    <div className={viewer ? 'space-y-6' : 'space-y-6 pb-20'}>
+    <div className={viewer ? 'space-y-4' : 'space-y-4 pb-8'}>
       {sections.length > 1 && <JumpNav sections={sections} active={navActive} onJump={jumpTo} base={basePath} preview={preview} />}
 
       <InPagePanel open={Boolean(panel)} kind={panel || 'panel'} title={PANEL_TITLES[panel] || ''} onClose={closePanel}>
@@ -402,8 +402,8 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
 
       {!panel && (
         <>
-          <section id="sec-overview" data-section="overview" className={`scroll-mt-20 ${viewer ? 'space-y-6' : 'space-y-4'}`}>
-            <Cover items={gallery.items} compact={!viewer} onOpenUnitGallery={() => openPanel('photos')} />
+          <section id="sec-overview" data-section="overview" className={`scroll-mt-20 ${viewer ? 'space-y-4' : 'space-y-3'}`}>
+            <Cover items={gallery.items} compact={!viewer} initialGrid={!viewer} onOpenUnitGallery={() => openPanel('photos')} />
             {viewer ? (
               <>
                 <PropertyFacts slug={deal.slug} />
@@ -411,20 +411,9 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
               </>
             ) : (
               <>
-                <OverviewActionButtons
-                  showDocuments
-                  showMessages
-                  showCityRecords={canAccessCityRecords(SITE_KIND, 'reviewer', preview)}
-                  docCount={docBadge}
-                  msgCount={msgBadge}
-                  onOpenDocuments={() => openPanel('documents')}
-                  onOpenMessages={() => openPanel('messages')}
-                  onOpenCityRecords={() => openPanel('city-records')}
-                />
-
                 <Card>
                   <CardTitle>The property</CardTitle>
-                  <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm sm:grid-cols-4">
                     <div className="col-span-2 sm:col-span-2"><dt className="text-ink-soft">Address</dt><dd className="font-semibold">{deal.address || deal.title}</dd></div>
                     <div><dt className="text-ink-soft">Units</dt><dd className="font-semibold">10</dd></div>
                     {base.askPrice ? <div><dt className="text-ink-soft">Current offer (seller’s number)</dt><dd className="font-semibold">{money(+base.askPrice)}</dd></div> : null}
@@ -447,6 +436,17 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
                     <div><dt className="text-ink-soft">Refinance</dt><dd className="font-semibold">{o.b.refiRate}%, {o.b.refiYears} yrs</dd></div>
                   </dl>
                 </Card>
+
+                <OverviewActionButtons
+                  showDocuments
+                  showMessages
+                  showCityRecords={canAccessCityRecords(SITE_KIND, 'reviewer', preview)}
+                  docCount={docBadge}
+                  msgCount={msgBadge}
+                  onOpenDocuments={() => openPanel('documents')}
+                  onOpenMessages={() => openPanel('messages')}
+                  onOpenCityRecords={() => openPanel('city-records')}
+                />
 
                 <QuickOpinion deal={deal} me={me} role={role} preview={preview} />
               </>

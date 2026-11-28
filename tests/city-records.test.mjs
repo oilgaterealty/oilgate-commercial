@@ -548,8 +548,8 @@ test('City Records page is restricted to non-preview owner (owner site), lender,
   assert.match(read('src/views/Reviewer.jsx'), /!viewer && panel === 'city-records' && canAccessCityRecords\(SITE_KIND, 'reviewer', preview\)/);
 
   const ownerSrc = read('src/views/Owner.jsx');
-  assert.match(ownerSrc, /import\.meta\.env\.VITE_SITE_KIND === 'public' \|\| import\.meta\.env\.VITE_SITE_KIND === 'seller' \? null : lazy/);
-  assert.match(ownerSrc, /siteRules\(SITE_KIND\)\.ownerAllowed/);
+  assert.doesNotMatch(ownerSrc, /\['plans', 'Plans'\]/);
+  assert.match(ownerSrc, /canAccessCityRecords\(SITE_KIND, 'owner', false\)/);
 
   // Verify real VITE_SITE_KIND=public Vite build omits owner-only DealPlan & keeps zero real city-record data in static chunks.
   const outDir = mkdtempSync(join(tmpdir(), 'public-site-check-'));

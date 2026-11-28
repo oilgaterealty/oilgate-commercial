@@ -140,10 +140,9 @@ export function visibleNotes(role, rows) {
   return role === 'owner' ? rows || [] : (rows || []).filter((n) => n.author_role !== 'owner');
 }
 
-// Walkthrough photos a seller or lender may see: only the ones the owner switched on for them.
+// Walkthrough photos a seller may see: only the ones the owner switched on for the seller. All other roles see all photos.
 export function sharedPhotos(role, rows) {
   if (role === 'seller') return (rows || []).filter((p) => p.share_seller);
-  if (role === 'lender') return (rows || []).filter((p) => p.share_lender);
   return rows || [];
 }
 

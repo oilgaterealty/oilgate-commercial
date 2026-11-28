@@ -41,14 +41,14 @@ test('owner voice notes are owner-only in RLS, storage and the page', () => {
   assert.match(readFileSync('src/views/Walkthrough.jsx', 'utf8'), /setNotes\(visibleNotes\(role, n\.data\)\)/);
 });
 
-test('seller and lender see only photos the owner shares with them, and only the owner flips the switch', () => {
+test('seller sees only photos shared with them, lender sees all photos, and only the owner flips the switch', () => {
   assert.match(policies('commercial_walkthrough_photos').find((p) => /seller_shared/.test(p)), /share_seller and public\.commercial_member_role\(deal_id\) = 'seller'/);
   assert.match(policies('commercial_walkthrough_photos').find((p) => /lender_shared/.test(p)), /share_lender and public\.commercial_member_role\(deal_id\) = 'lender'/);
   assert.match(v6, /Only the owner can share walkthrough photos/);
   assert.match(v6, /share_seller boolean not null default false/);
   const rows = [{ id: 1, share_seller: true }, { id: 2, share_lender: true }, { id: 3 }];
   assert.deepEqual(sharedPhotos('seller', rows).map((r) => r.id), [1]);
-  assert.deepEqual(sharedPhotos('lender', rows).map((r) => r.id), [2]);
+  assert.deepEqual(sharedPhotos('lender', rows).map((r) => r.id), [1, 2, 3]);
 });
 
 test('realtor tenants: reads all, edits and deletes only her own, suggests changes to the owner rows', () => {

@@ -318,7 +318,6 @@ test('Lender.jsx strictly isolates Bridge, Private, and DSCR across Overview, Yo
   assert.doesNotMatch(bAll, /Seller financing/i);
   assert.match(bSec.overview, /Bridge loan/);
   assert.match(bSec.overview, /10% IO/);
-  assert.match(bSec.overview, /non-Dutch/);
   assert.match(bSec.overview, /\$409,944/);
   assert.match(bSec.overview, /data-ledger-group="feesRolledIn"[\s\S]*aria-expanded="false"/);
   assert.match(bSec.overview, /Fees rolled into loan/);
@@ -368,7 +367,7 @@ test('Lender.jsx strictly isolates Bridge, Private, and DSCR across Overview, Yo
   assert.match(pSec.overview, /First-lien pooled/);
   assert.match(pSec.overview, /Your return/);
   assert.match(pSec.overview, /\$133\.33\/mo/);
-  assert.match(pSec.overview, /First payment after month 1/);
+  assert.match(pSec.overview, /First-lien pooled · After month 1/);
   assert.match(pSec.overview, /12 months, one 3-month extension\. Paid off early at refinance, no prepayment penalty\./);
   assert.match(pSec.overview, /Principal back at payoff/);
   assert.match(pSec.terms, /Private terms/);

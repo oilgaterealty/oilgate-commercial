@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { roleLabel, when } from '../lib/format.js';
 import { LENDER_LENS_LABELS, LENDER_LENS_OPTIONS, normalizeLenderLens } from '../lib/lenderLens.js';
+import { isTestAccount } from '../lib/signinActivity.js';
 import { Button, Card, CardTitle, Empty, InfoTip } from './Shell.jsx';
 
 const roles = ['reviewer', 'lender', 'viewer', 'realtor', 'seller'];
@@ -15,19 +16,20 @@ export default function AccessRequests({ dealId, onApproved }) {
 
   async function load() {
     const { data, error } = await supabase.from('commercial_access_requests')
-      .select('id,email,requested_role,requested_lens,requester_name,requester_company,requester_note,source,created_at')
+      .select('id,email,requested_role,requested_lens,requester_name,requester_company,requester_note,source,created_at,is_test')
       .eq('deal_id', dealId)
       .eq('status', 'pending')
       .order('created_at');
-    setRows(data || []);
+    const cleanRows = (data || []).filter((r) => !isTestAccount(r));
+    setRows(cleanRows);
     setSelected((cur) => {
       const next = { ...cur };
-      for (const r of data || []) if (!next[r.id] && roles.includes(r.requested_role)) next[r.id] = r.requested_role;
+      for (const r of cleanRows) if (!next[r.id] && roles.includes(r.requested_role)) next[r.id] = r.requested_role;
       return next;
     });
     setSelectedLens((cur) => {
       const next = { ...cur };
-      for (const r of data || []) {
+      for (const r of cleanRows) {
         if (!next[r.id]) next[r.id] = normalizeLenderLens(r.requested_lens) || 'bridge';
       }
       return next;

@@ -210,12 +210,12 @@ export default function OpenViewer({ slug, token, tab }) {
                     <img
                       src={featuredPhoto.url}
                       alt={featuredPhoto.alt}
-                      className="aspect-[16/10] max-h-[420px] w-full object-cover sm:aspect-[16/7]"
+                      className="h-40 w-full object-cover sm:h-52"
                     />
                     {galleryItems.length > 0 && (
                       <span
                         data-photo-count-badge
-                        className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-ink/80 px-3 py-1 text-xs font-semibold tabular-nums text-white shadow backdrop-blur"
+                        className="absolute bottom-2.5 right-3 inline-flex items-center gap-1.5 rounded-full bg-ink/80 px-2.5 py-1 text-xs font-semibold tabular-nums text-white shadow backdrop-blur"
                       >
                         <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8">
                           <rect x="2.5" y="4" width="15" height="12" rx="2" />

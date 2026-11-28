@@ -52,14 +52,14 @@ test('seller table: Paid to you, Buyer pays bills, "Covered?"', () => {
 });
 
 test('photos by unit share the same way as the walkthrough', async () => {
-  assert.deepEqual(WALK_SHARES.map(([f]) => f), ['share_seller', 'share_lender']);
+  assert.deepEqual(WALK_SHARES.map(([f]) => f), ['share_seller']);
   assert.equal(walkTable('video'), 'commercial_walkthrough_videos');
   assert.equal(walkTable('photo'), 'commercial_walkthrough_photos');
   const calls = [];
   const btns = walkShareButtons({ id: 'a', share_seller: true }, (row, field) => calls.push([row.id, field]));
-  assert.deepEqual(btns.map((b) => [b.key, b.pressed]), [['seller', true], ['lender', false]]);
-  btns[1].onClick();
-  assert.deepEqual(calls, [['a', 'share_lender']]);
+  assert.deepEqual(btns.map((b) => [b.key, b.pressed]), [['seller', true]]);
+  btns[0].onClick();
+  assert.deepEqual(calls, [['a', 'share_seller']]);
   const seen = [];
   const fake = { from: (t) => ({ update: (v) => ({ eq: (k1, v1) => ({ eq: async (k2, v2) => { seen.push([t, v, v1, v2]); return { error: null }; } }) }) }) };
   assert.equal(await saveWalkShare(fake, 'd', { id: 'p' }, 'share_seller', true), null);
@@ -72,7 +72,7 @@ test('photos by unit share the same way as the walkthrough', async () => {
   assert.match(read('src/views/Walkthrough.jsx'), /walkShareButtons\(row, toggleShare, busy\)/);
   const seller = read('src/views/Seller.jsx');
   assert.match(seller, /useDealGallery\(deal, 'seller', preview, \{ includeVideos: true, externalRows: rows \}\)/);
-  assert.match(seller, /<Cover items=\{gallery\.items\} compact/);
+  assert.match(seller, /<Cover items=\{gallery\.items\} compact flatGrid/);
 });
 
 test('no qualifiers on any figure: no estimate, about, or what you owe, assumed', () => {

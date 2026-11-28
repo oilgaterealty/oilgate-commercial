@@ -123,6 +123,7 @@ async function makeOfferMocks(touched = false) {
     '../components/OperatingBreakdown.jsx': operatingBreakdownMod,
     '../components/CostSummary.jsx': costSummaryMod,
     '../components/LeadOfferCard.jsx': { ExecutionPlanCard: () => null },
+    '../components/OwnerNumbersPanel.jsx': { __esModule: true, default: () => null },
     '../components/UnitsRentedGuide.jsx': unitsGuideMod,
     '../lib/dealmath.js': { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, buildLeadStory, applyGuideRefi, sharedRefiStory, evaluate, grade, money, pct, valueSummary },
     '../components/Shell.jsx': SHELL_MOCK,
@@ -224,6 +225,7 @@ test('reviewer and lender render Offers and SendWhatIf on one page without savin
     '../components/UnitGallery.jsx': { __esModule: true, default: () => React.createElement('div', { 'data-mock': 'UnitGallery' }) },
     '../components/CostSummary.jsx': costSummaryMod,
     '../components/LeadOfferCard.jsx': { ExecutionPlanCard: () => null },
+    '../components/OwnerNumbersPanel.jsx': { __esModule: true, default: () => null },
     '../components/UnitsRentedGuide.jsx': unitsGuideMod,
     '../components/RentValue.jsx': { __esModule: true, default: () => null, isRentValue: () => false },
     '../components/Shell.jsx': SHELL_MOCK,
@@ -327,7 +329,7 @@ test('owner Building numbers include editable rent and exclude tenthUnitRepair; 
   assert.doesNotMatch(offersSrc, /BASE_FIELDS\.filter\(/);
 
   const ownerSrc = read('src/views/Owner.jsx');
-  assert.match(ownerSrc, /<OwnerRentValue deal=\{deal\} onOpenNumbers=\{/);
+  assert.match(ownerSrc, /<OwnerRentValue deal=\{deal\} \/>/);
   assert.match(ownerSrc, /panel === 'activity'[\s\S]*?<Activity deal=\{deal\} title="Recent activity"/);
   assert.match(read('src/views/Dashboard.jsx'), /<Activity deal=\{deal\} title="Latest" compactLimit=\{3\}/);
   assert.match(read('src/views/Dashboard.jsx'), /<WorkBoard/);

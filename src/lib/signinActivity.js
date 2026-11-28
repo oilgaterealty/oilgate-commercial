@@ -49,9 +49,30 @@ export function signinRoleLabel(role) {
   return roleLabel[raw] || role;
 }
 
-/** Sorts sign-in rows newest first and marks the latest entry per email. */
+const TEST_NAME_RE = /^qa(\s|$|-|_)/i;
+
+/** Returns true when a member, activity row, sign-in, or request belongs to a QA/test account. */
+export function isTestAccount(row = {}) {
+  if (!row || typeof row !== 'object') return false;
+  if (row.is_test === true) return true;
+  const email = String(row.email || row.actor_email || row.author_email || row.uploaded_by_email || '').trim().toLowerCase();
+  if (
+    email.endsWith('@example.invalid')
+    || email.endsWith('@test.invalid')
+    || email.startsWith('qa-')
+    || email.startsWith('live390')
+    || email.startsWith('pw390')
+  ) {
+    return true;
+  }
+  const name = String(row.display_name || row.actor_name || row.author_name || row.requester_name || row.name || '').trim();
+  return Boolean(name && TEST_NAME_RE.test(name));
+}
+
+/** Sorts sign-in rows newest first, excludes test accounts, and marks the latest entry per email. */
 export function annotateSignins(rows) {
-  const sorted = [...(rows || [])].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+  const realRows = (rows || []).filter((row) => row && !isTestAccount(row));
+  const sorted = [...realRows].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
   const seen = new Set();
   return sorted.map((row) => {
     const key = String(row.email || '').trim().toLowerCase();

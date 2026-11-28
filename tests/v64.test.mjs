@@ -9,13 +9,13 @@ const src = (p) => readFileSync(p, 'utf8');
 
 test('seller page: short cover with PhotoViewer, no intro line, 2 focused tabs', () => {
   const s = src('src/views/Seller.jsx');
-  assert.match(s, /<Cover items=\{gallery\.items\} compact open=\{photoViewerOpen\} onOpenChange=\{setPhotoViewerOpen\} \/>/);
+  assert.match(s, /<Cover items=\{gallery\.items\} compact flatGrid open=\{photoViewerOpen\} onOpenChange=\{setPhotoViewerOpen\} \/>/);
   assert.doesNotMatch(s, /c\.intro/);
   assert.doesNotMatch(s, /Photos from our visit/);
   assert.match(s, /role="tablist"/);
   assert.match(s, /\['offer', 'The offer'\],\s*\['loan', 'Your loan'\]/);
   const p = src('src/components/Photos.jsx');
-  assert.match(p, /compact \? 'h-36 w-full object-cover sm:h-48'/);
+  assert.match(p, /compact \? 'h-20 w-full object-cover sm:h-24'/);
 });
 
 test('seller photo strip: bigger photos, one tap target, no corner button', () => {

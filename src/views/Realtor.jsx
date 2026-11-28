@@ -83,23 +83,11 @@ function RealtorOverview({ deal, me, preview, root, onJump, onOpenPanel, offerSt
   const shownRehab = planTotal > 0 ? money(planTotal) : (base ? money(+(base.rehab || 0)) : '…');
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <Cover items={gallery.items} compact onOpenUnitGallery={() => onOpenPanel('photos')} />
-      <OverviewActionButtons
-        showDocuments
-        showMessages
-        showCityRecords={canAccessCityRecords(SITE_KIND, 'realtor', preview)}
-        showComps
-        docCount={docBadge}
-        msgCount={msgBadge}
-        onOpenDocuments={() => onOpenPanel('documents')}
-        onOpenMessages={() => onOpenPanel('messages')}
-        onOpenCityRecords={() => onOpenPanel('city-records')}
-        onOpenComps={() => onOpenPanel('comps')}
-      />
       <Card>
-        <CardTitle aside={<a href={`${root}/offers`} onClick={(e) => { e.preventDefault(); onJump('offers', root); }} className="inline-flex min-h-[40px] items-center text-sm underline">Open the offer</a>}>Overview</CardTitle>
-        <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+        <CardTitle aside={<a href={`${root}/offers`} onClick={(e) => { e.preventDefault(); onJump('offers', root); }} className="inline-flex min-h-[36px] items-center text-sm underline">Open the offer</a>}>Overview</CardTitle>
+        <dl className="grid grid-cols-2 gap-2.5 text-sm sm:grid-cols-3">
           <div className="col-span-2 sm:col-span-2 rounded-2xl bg-paper p-3">
             <dt className="text-xs text-ink-soft">Address</dt>
             <dd className="mt-1 font-semibold text-ink">{deal.address || deal.title}</dd>
@@ -126,6 +114,18 @@ function RealtorOverview({ deal, me, preview, root, onJump, onOpenPanel, offerSt
           </div>
         </dl>
       </Card>
+      <OverviewActionButtons
+        showDocuments
+        showMessages
+        showCityRecords={canAccessCityRecords(SITE_KIND, 'realtor', preview)}
+        showComps
+        docCount={docBadge}
+        msgCount={msgBadge}
+        onOpenDocuments={() => onOpenPanel('documents')}
+        onOpenMessages={() => onOpenPanel('messages')}
+        onOpenCityRecords={() => onOpenPanel('city-records')}
+        onOpenComps={() => onOpenPanel('comps')}
+      />
       <WorkBoard deal={deal} me={me} role="realtor" preview={preview} compactLimit={3} />
       <Activity
         deal={deal}
@@ -190,7 +190,7 @@ export default function Realtor({ deal, me, member, preview, tab }) {
 
   return (
     <div className="readable">
-      <div className="space-y-6 pb-20">
+      <div className="space-y-4 pb-8">
         <JumpNav sections={SECTIONS} active={navActive} onJump={jumpTo} base={root} preview={preview} />
 
         <InPagePanel open={Boolean(panel)} kind={panel || 'panel'} title={PANEL_TITLES[panel] || ''} onClose={closePanel}>
