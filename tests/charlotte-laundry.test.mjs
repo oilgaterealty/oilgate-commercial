@@ -8,6 +8,7 @@ import * as JsxRuntime from 'react/jsx-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import * as opexLib from '../src/lib/opex.js';
+import * as glossaryLib from '../src/lib/glossary.js';
 import {
   DEFAULT_LAUNDRY,
   computeLaundry,
@@ -399,6 +400,7 @@ test('Part C & F: Lender, Reviewer, Realtor, and Seller render line items, share
   });
   const LenderWhatIfMod = loadJsx('src/components/LenderWhatIf.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
+    '../lib/glossary.js': glossaryLib,
     '../lib/dealmath.js': { money, moneyCents },
     '../lib/lenderModel.js': { buildLenderPackage, computePrivateReturn },
     './Messages.jsx': { sendToOwner: async () => null },
@@ -421,6 +423,7 @@ test('Part C & F: Lender, Reviewer, Realtor, and Seller render line items, share
   });
   const LenderMod = loadJsx('src/views/Lender.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
+    '../lib/glossary.js': glossaryLib,
     '../lib/supabase.js': { supabase: { from: () => noopQuery, rpc: () => ({ then: () => {} }) } },
     '../lib/dealmath.js': { evaluate, money, moneyCents, valueSummary },
     '../lib/lenderModel.js': { buildFallbackRentValue, buildLenderPackage, computePrivateReturn, LENDER_LENSES, parseLenderProtections },
@@ -437,6 +440,7 @@ test('Part C & F: Lender, Reviewer, Realtor, and Seller render line items, share
     '../components/Photos.jsx': { Cover: () => null, photosOf: () => [], useDealGallery: () => ({ items: [] }) },
     '../components/OverlaySheet.jsx': {
       InPagePanel: ({ open, children }) => (open ? React.createElement('div', null, children) : null),
+      DealRoomPanel: ({ children }) => React.createElement('div', { 'data-deal-room': 'true' }, children),
       OverviewActionButtons: () => null,
     },
     '../lib/sheetBadges.js': { useSheetBadges: () => ({ docBadge: 0, msgBadge: 0, markDocsSeen: () => {}, markMsgsSeen: () => {} }) },
@@ -499,6 +503,7 @@ test('Part C & F: Lender, Reviewer, Realtor, and Seller render line items, share
   // Realtor WhatIfNumbers shows $723,047 & $65,074 & grouped collapsed opex/laundry breakdown
   const SwitchesMod = loadJsx('src/components/Switches.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
+    '../lib/glossary.js': glossaryLib,
     '../lib/dealmath.js': { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, evaluate, money, operating, pct, syncOpexOverride, valueSummary },
     '../lib/rangeValue.js': { operatingBreakdownFor },
     '../lib/useDealModel.js': {

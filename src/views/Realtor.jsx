@@ -2,8 +2,8 @@ import { Suspense, lazy, useEffect, useState } from 'react';
 import Walkthrough from './Walkthrough.jsx';
 import Tenants from './Tenants.jsx';
 import Comps from './Comps.jsx';
-import { Card, CardTitle, Empty, JumpNav, useSectionScroll } from '../components/Shell.jsx';
-import { InPagePanel, OverviewActionButtons } from '../components/OverlaySheet.jsx';
+import { Card, Empty, JumpNav, OverlayTrigger, useSectionScroll } from '../components/Shell.jsx';
+import { DealRoomPanel, InPagePanel } from '../components/OverlaySheet.jsx';
 import { useSheetBadges } from '../lib/sheetBadges.js';
 import Messages, { sendToOwner } from '../components/Messages.jsx';
 import Files, { useUploads } from '../components/Files.jsx';
@@ -30,32 +30,30 @@ const SECTIONS = [
   ['overview', 'Overview'],
   ['offers', 'The offer'],
   ['walkthrough', 'Walkthrough'],
+  ['deal-room', 'Deal room'],
 ];
 
 const PANEL_ALIASES = {
   photos: 'photos',
-  files: 'documents',
-  documents: 'documents',
-  messages: 'messages',
-  'city-records': 'city-records',
-  comps: 'comps',
   activity: 'activity',
   seller: 'activity',
 };
 const PANEL_TITLES = {
   photos: 'Photos by unit',
-  documents: 'Documents',
-  messages: 'Messages',
-  'city-records': 'City records',
-  comps: 'Comps',
   activity: 'Recent activity',
+};
+const DEAL_ROOM_ALIASES = {
+  'deal-room': 'documents',
+  files: 'documents',
+  documents: 'documents',
+  messages: 'messages',
+  'city-records': 'city-records',
+  comps: 'comps',
 };
 
 function RealtorOverview({ deal, me, preview, root, onJump, onOpenPanel, offerState }) {
   const [rows] = useUploads(deal);
   const gallery = useDealGallery(deal, 'realtor', preview, { externalRows: rows });
-  const docs = (rows || []).filter((r) => r.kind === 'document');
-  const { docBadge, msgBadge } = useSheetBadges({ deal, me, role: 'realtor', preview, docs });
   const { row, summary } = offerState;
   const [base, setBase] = useState(null);
   const [interest, setInterest] = useState(null);
@@ -83,49 +81,44 @@ function RealtorOverview({ deal, me, preview, root, onJump, onOpenPanel, offerSt
   const shownRehab = planTotal > 0 ? money(planTotal) : (base ? money(+(base.rehab || 0)) : '…');
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       <Cover items={gallery.items} compact onOpenUnitGallery={() => onOpenPanel('photos')} />
-      <Card>
-        <CardTitle aside={<a href={`${root}/offers`} onClick={(e) => { e.preventDefault(); onJump('offers', root); }} className="inline-flex min-h-[36px] items-center text-sm underline">Open the offer</a>}>Overview</CardTitle>
-        <dl className="grid grid-cols-2 gap-2.5 text-sm sm:grid-cols-3">
-          <div className="col-span-2 sm:col-span-2 rounded-2xl bg-paper p-3">
-            <dt className="text-xs text-ink-soft">Address</dt>
-            <dd className="mt-1 font-semibold text-ink">{deal.address || deal.title}</dd>
+      <Card className="!p-3 sm:!p-4">
+        <div className="mb-2 flex flex-nowrap items-center justify-between gap-2">
+          <h2 className="font-display text-lg font-semibold sm:text-xl">Overview</h2>
+          <a href={`${root}/offers`} onClick={(e) => { e.preventDefault(); onJump('offers', root); }} className="inline-flex min-h-[32px] shrink-0 items-center whitespace-nowrap text-xs font-medium underline underline-offset-2 sm:text-sm">Open the offer</a>
+        </div>
+        <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+          <div className="rounded-xl bg-ink p-2 text-white sm:p-2.5">
+            <dt className="truncate text-[11px] leading-tight text-warm">Lead offer</dt>
+            <dd className="mt-0.5 truncate font-display text-sm font-semibold leading-tight sm:text-base">{leadHeadline}</dd>
           </div>
-          <div className="rounded-2xl bg-paper p-3">
-            <dt className="text-xs text-ink-soft">Units</dt>
-            <dd className="mt-1 font-display text-xl font-semibold">10</dd>
+          <div className="rounded-xl bg-paper p-2 sm:p-2.5">
+            <dt className="truncate text-[11px] leading-tight text-ink-soft">Seller’s offer</dt>
+            <dd className="mt-0.5 font-display text-sm font-semibold leading-tight tabular-nums sm:text-base">
+              {base?.askPrice ? money(+base.askPrice) : '—'}
+            </dd>
           </div>
-          <div className="rounded-2xl bg-paper p-3">
-            <dt className="text-xs text-ink-soft">Repair budget</dt>
-            <dd className="mt-1 font-display text-xl font-semibold">{shownRehab}</dd>
+          <div className="rounded-xl bg-paper p-2 sm:p-2.5">
+            <dt className="truncate text-[11px] leading-tight text-ink-soft">Units</dt>
+            <dd className="mt-0.5 font-display text-sm font-semibold leading-tight tabular-nums sm:text-base">10</dd>
           </div>
-          <div className="rounded-2xl bg-ink p-3 text-white">
-            <dt className="text-xs text-warm">Lead offer</dt>
-            <dd className="mt-1 font-semibold leading-snug">{leadHeadline}</dd>
+          <div className="rounded-xl bg-paper p-2 sm:p-2.5">
+            <dt className="truncate text-[11px] leading-tight text-ink-soft">Repair budget</dt>
+            <dd className="mt-0.5 font-display text-sm font-semibold leading-tight tabular-nums sm:text-base">{shownRehab}</dd>
           </div>
-          <div className="rounded-2xl bg-paper p-3">
-            <dt className="text-xs text-ink-soft">Status</dt>
-            <dd className="mt-1 font-semibold">{statusText}</dd>
+          <div className="rounded-xl bg-paper p-2 sm:p-2.5">
+            <dt className="truncate text-[11px] leading-tight text-ink-soft">Status</dt>
+            <dd className="mt-0.5 truncate font-display text-sm font-semibold leading-tight sm:text-base">{statusText}</dd>
           </div>
-          <div className="col-span-2 sm:col-span-3 rounded-2xl bg-paper p-3">
-            <dt className="text-xs text-ink-soft">Next step</dt>
-            <dd className="mt-1 font-medium text-ink">{nextStep}</dd>
+          <div className="min-w-0 rounded-xl bg-paper p-2 sm:p-2.5">
+            <dt className="truncate text-[11px] leading-tight text-ink-soft">Next step</dt>
+            <dd className="mt-0.5 text-xs font-semibold leading-tight text-ink sm:text-sm">
+              <OverlayTrigger lines={[nextStep]} className="block w-full truncate text-left">{nextStep}</OverlayTrigger>
+            </dd>
           </div>
         </dl>
       </Card>
-      <OverviewActionButtons
-        showDocuments
-        showMessages
-        showCityRecords={canAccessCityRecords(SITE_KIND, 'realtor', preview)}
-        showComps
-        docCount={docBadge}
-        msgCount={msgBadge}
-        onOpenDocuments={() => onOpenPanel('documents')}
-        onOpenMessages={() => onOpenPanel('messages')}
-        onOpenCityRecords={() => onOpenPanel('city-records')}
-        onOpenComps={() => onOpenPanel('comps')}
-      />
       <WorkBoard deal={deal} me={me} role="realtor" preview={preview} compactLimit={3} />
       <Activity
         deal={deal}
@@ -140,16 +133,27 @@ function RealtorOverview({ deal, me, preview, root, onJump, onOpenPanel, offerSt
   );
 }
 
-// Consolidated 3-tab realtor workspace: Overview (with Tasks, Latest 3, & tool buttons), The offer, Walkthrough.
+// Consolidated 4-tab realtor workspace: Overview, The offer, Walkthrough, Deal room.
 // "readable" lifts small text to phone-friendly sizes (see index.css).
 export default function Realtor({ deal, me, member, preview, tab }) {
   const root = preview ? `#/d/${deal.slug}/view/realtor` : `#/d/${deal.slug}`;
   const [panel, setPanel] = useState(() => PANEL_ALIASES[tab] || null);
+  const [dealRoomTab, setDealRoomTab] = useState(() => DEAL_ROOM_ALIASES[tab] || 'documents');
   const [whatIfOpen, setWhatIfOpen] = useState(() => tab === 'what-if');
+  const [rows] = useUploads(deal);
+  const docs = (rows || []).filter((r) => r.kind === 'document');
+  const { docBadge, msgBadge, markDocsSeen, markMsgsSeen } = useSheetBadges({ deal, me, role: 'realtor', preview, docs });
   const { activeSection, jumpTo: scrollJumpTo } = useSectionScroll(tab, SECTIONS, {
     tasks: 'overview',
     'what-if': 'offers',
-    ...Object.fromEntries(Object.keys(PANEL_ALIASES).map((k) => [k, 'overview'])),
+    documents: 'deal-room',
+    files: 'deal-room',
+    messages: 'deal-room',
+    'city-records': 'deal-room',
+    comps: 'deal-room',
+    photos: 'overview',
+    activity: 'overview',
+    seller: 'overview',
   });
   const fetchedOfferState = useSellerOffer(deal);
   const model = useDealModel(deal, { owner: false, onlyShared: preview ? 'realtor' : undefined });
@@ -160,18 +164,40 @@ export default function Realtor({ deal, me, member, preview, tab }) {
 
   useEffect(() => {
     setPanel(PANEL_ALIASES[tab] || null);
+    if (DEAL_ROOM_ALIASES[tab]) {
+      const sub = DEAL_ROOM_ALIASES[tab];
+      setDealRoomTab(sub);
+      if (sub === 'documents') markDocsSeen();
+      if (sub === 'messages') markMsgsSeen();
+    }
     if (tab === 'what-if') setWhatIfOpen(true);
   }, [tab]);
 
+  const selectDealRoom = (sub) => {
+    setDealRoomTab(sub);
+    if (sub === 'documents') markDocsSeen();
+    if (sub === 'messages') markMsgsSeen();
+  };
+
   const jumpTo = (k, base) => {
     setPanel(null);
+    if (k === 'deal-room') {
+      if (dealRoomTab === 'documents') markDocsSeen();
+      if (dealRoomTab === 'messages') markMsgsSeen();
+    }
     scrollJumpTo(k, base);
   };
 
   const openPanel = (kind) => {
+    if (DEAL_ROOM_ALIASES[kind]) {
+      setPanel(null);
+      selectDealRoom(DEAL_ROOM_ALIASES[kind]);
+      scrollJumpTo('deal-room', root);
+      return;
+    }
     const clean = PANEL_ALIASES[kind] || kind;
     setPanel(clean);
-    const next = `${root}/${clean === 'documents' ? 'files' : clean}`;
+    const next = `${root}/${clean}`;
     if (typeof window !== 'undefined' && window.location.hash !== next) {
       window.location.hash = next;
     }
@@ -187,11 +213,21 @@ export default function Realtor({ deal, me, member, preview, tab }) {
   };
 
   const navActive = panel ? 'overview' : activeSection;
+  const realtorSections = SECTIONS.map(([k, label]) => (
+    k === 'deal-room' ? [k, label, docBadge + msgBadge] : [k, label]
+  ));
+  const showRecords = canAccessCityRecords(SITE_KIND, 'realtor', preview);
+  const dealRoomTabs = [
+    { key: 'documents', label: 'Docs', badge: docBadge },
+    { key: 'messages', label: 'Messages', badge: msgBadge },
+    ...(showRecords ? [{ key: 'city-records', label: 'Records' }] : []),
+    { key: 'comps', label: 'Comps' },
+  ];
 
   return (
     <div className="readable">
-      <div className="space-y-4 pb-8">
-        <JumpNav sections={SECTIONS} active={navActive} onJump={jumpTo} base={root} preview={preview} />
+      <div className="space-y-2.5 pb-6">
+        <JumpNav sections={realtorSections} active={navActive} onJump={jumpTo} base={root} preview={preview} />
 
         <InPagePanel open={Boolean(panel)} kind={panel || 'panel'} title={PANEL_TITLES[panel] || ''} onClose={closePanel}>
           {panel === 'photos' && (
@@ -199,20 +235,6 @@ export default function Realtor({ deal, me, member, preview, tab }) {
               <UnitGallery deal={deal} me={me} role="realtor" preview={preview} />
               <Photos deal={deal} role="realtor" me={me} preview={preview} />
             </div>
-          )}
-          {panel === 'documents' && (
-            <Files deal={deal} role="realtor" me={me} title="Documents and files" canShare allowShare preview={preview} />
-          )}
-          {panel === 'messages' && (
-            <Messages deal={deal} me={me} role="realtor" preview={preview} />
-          )}
-          {panel === 'city-records' && canAccessCityRecords(SITE_KIND, 'realtor', preview) && (
-            <Suspense fallback={<Empty>Loading…</Empty>}>
-              <CityRecords deal={deal} role="realtor" preview={preview} />
-            </Suspense>
-          )}
-          {panel === 'comps' && (
-            <Comps deal={deal} me={me} role="realtor" preview={preview} />
           )}
           {panel === 'activity' && (
             <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
@@ -254,6 +276,25 @@ export default function Realtor({ deal, me, member, preview, tab }) {
 
             <section id="sec-walkthrough" data-section="walkthrough" className="scroll-mt-20">
               <Walkthrough deal={deal} me={me} role="realtor" preview={preview} />
+            </section>
+
+            <section id="sec-deal-room" data-section="deal-room" className="scroll-mt-20">
+              <DealRoomPanel tabs={dealRoomTabs} active={dealRoomTab} onSelect={selectDealRoom}>
+                {dealRoomTab === 'documents' && (
+                  <Files deal={deal} role="realtor" me={me} title="Documents and files" canShare allowShare preview={preview} />
+                )}
+                {dealRoomTab === 'messages' && (
+                  <Messages deal={deal} me={me} role="realtor" preview={preview} />
+                )}
+                {dealRoomTab === 'city-records' && showRecords && (
+                  <Suspense fallback={<Empty>Loading…</Empty>}>
+                    <CityRecords deal={deal} role="realtor" preview={preview} />
+                  </Suspense>
+                )}
+                {dealRoomTab === 'comps' && (
+                  <Comps deal={deal} me={me} role="realtor" preview={preview} />
+                )}
+              </DealRoomPanel>
             </section>
           </>
         )}

@@ -7,11 +7,11 @@ export default function PropertyFacts({ slug }) {
 
   return (
     <>
-      <dl aria-label="Building facts" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <dl aria-label="Building facts" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {facts.building.stats.map((stat) => (
-          <div key={stat.key} className="rounded-2xl border border-line bg-white p-4 shadow-[0_1px_0_rgba(20,33,61,0.04)]">
-            <dt className="text-xs font-medium uppercase tracking-[0.12em] text-ink-soft">{stat.label}</dt>
-            <dd className="mt-1.5 font-display text-xl font-semibold leading-tight text-ink sm:text-2xl">
+          <div key={stat.key} className="rounded-xl border border-line bg-white p-2.5 shadow-[0_1px_0_rgba(20,33,61,0.04)] sm:p-3">
+            <dt className="text-[11px] font-medium uppercase tracking-[0.1em] text-ink-soft">{stat.label}</dt>
+            <dd className="mt-0.5 font-display text-base font-semibold leading-tight text-ink sm:text-lg">
               <OverlayTrigger label={`${stat.label} source`} lines={facts.building.sources}>
                 {stat.value}
               </OverlayTrigger>
@@ -20,8 +20,8 @@ export default function PropertyFacts({ slug }) {
         ))}
       </dl>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
+      <div className="grid gap-3 md:grid-cols-2">
+        <Card className="!p-3 sm:!p-4">
           <CardTitle
             aside={(
               <OverlayTrigger
@@ -58,7 +58,7 @@ export default function PropertyFacts({ slug }) {
           </p>
         </Card>
 
-        <Card>
+        <Card className="!p-3 sm:!p-4">
           <CardTitle
             aside={(
               <OverlayTrigger
@@ -74,7 +74,7 @@ export default function PropertyFacts({ slug }) {
           </CardTitle>
           <ul className="divide-y divide-line">
             {facts.schools.list.map((school) => (
-              <li key={school} className="py-2.5 text-sm font-medium text-ink first:pt-0 last:pb-0">
+              <li key={school} className="py-1.5 text-sm font-medium text-ink first:pt-0 last:pb-0">
                 <OverlayTrigger label="School assignment source" lines={facts.schools.sources}>
                   {school}
                 </OverlayTrigger>
@@ -85,19 +85,19 @@ export default function PropertyFacts({ slug }) {
       </div>
 
       {(facts.nearby || facts.map) && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-3 lg:grid-cols-2">
           {facts.nearby && (
-            <Card>
+            <Card className="!p-3 sm:!p-4">
               <CardTitle>Nearby</CardTitle>
-              <div className="space-y-5">
+              <div className="space-y-3">
                 {[['Walk', facts.nearby.walk], ['Drive', facts.nearby.drive]].map(([groupLabel, places]) => (
                   <div key={groupLabel}>
-                    <h3 className="mb-2 text-xs font-medium uppercase tracking-[0.12em] text-ink-soft">
+                    <h3 className="mb-1 text-xs font-medium uppercase tracking-[0.12em] text-ink-soft">
                       {groupLabel}
                     </h3>
                     <ul className="divide-y divide-line">
                       {places.map((place) => (
-                        <li key={place.name} className="flex items-baseline justify-between gap-3 py-2 text-sm first:pt-0 last:pb-0">
+                        <li key={place.name} className="flex items-baseline justify-between gap-3 py-1.5 text-sm first:pt-0 last:pb-0">
                           <span className="min-w-0 font-medium text-ink">{place.name}</span>
                           <OverlayTrigger
                             label={`${place.name} distance source`}
@@ -131,14 +131,14 @@ export default function PropertyFacts({ slug }) {
           )}
 
           {facts.map && (
-            <Card className="flex flex-col">
+            <Card className="flex flex-col !p-3 sm:!p-4">
               <CardTitle
                 aside={(
                   <a
                     href={facts.map.directionsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-ink px-4 py-2 text-sm font-medium text-white transition hover:bg-ink-soft"
+                    className="inline-flex min-h-[36px] items-center justify-center rounded-xl bg-ink px-3 py-1.5 text-xs font-medium text-white transition hover:bg-ink-soft sm:text-sm"
                   >
                     Get directions
                   </a>
@@ -152,7 +152,7 @@ export default function PropertyFacts({ slug }) {
                   title="Map"
                   loading="lazy"
                   referrerPolicy="no-referrer"
-                  className="block h-[280px] w-full border-0 sm:h-[340px] lg:h-full lg:min-h-[340px]"
+                  className="block h-[220px] w-full border-0 sm:h-[260px] lg:h-full lg:min-h-[260px]"
                 />
               </div>
             </Card>

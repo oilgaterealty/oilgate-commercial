@@ -545,7 +545,8 @@ test('City Records page is restricted to non-preview owner (owner site), lender,
     const s = read(`src/views/${view}`);
     assert.doesNotMatch(s, /CityRecords|city-records|city_records:/, `${view} must not reference City Records`);
   }
-  assert.match(read('src/views/Reviewer.jsx'), /!viewer && panel === 'city-records' && canAccessCityRecords\(SITE_KIND, 'reviewer', preview\)/);
+  assert.match(read('src/views/Reviewer.jsx'), /const showRecords = !viewer && canAccessCityRecords\(SITE_KIND, 'reviewer', preview\);/);
+  assert.match(read('src/views/Reviewer.jsx'), /dealRoomTab === 'city-records' && showRecords/);
 
   const ownerSrc = read('src/views/Owner.jsx');
   assert.doesNotMatch(ownerSrc, /\['plans', 'Plans'\]/);

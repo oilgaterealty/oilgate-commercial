@@ -189,3 +189,47 @@ export function OverviewActionButtons({
     </div>
   );
 }
+
+// Unified Deal room panel with compact sub-tabs (Docs, Messages, Records, Comps) inside the Deal room main tab.
+export function DealRoomPanel({ tabs = [], active, onSelect, children }) {
+  return (
+    <div data-deal-room="true" data-deal-room-subtab={active} className="space-y-3">
+      <div
+        role="tablist"
+        aria-label="Deal room sections"
+        className="flex flex-nowrap items-center gap-1 overflow-x-auto rounded-2xl border border-line bg-white p-1"
+      >
+        {tabs.map((t) => {
+          const isActive = t.key === active;
+          const badge = t.badge || 0;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              data-deal-room-tab={t.key}
+              data-badge-count={badge}
+              onClick={() => onSelect?.(t.key)}
+              className={`inline-flex min-h-[36px] flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1.5 text-xs font-semibold transition sm:px-3 sm:text-sm ${
+                isActive ? 'bg-ink text-white shadow-sm' : 'text-ink-soft hover:text-ink'
+              }`}
+            >
+              <span>{t.label}</span>
+              {badge > 0 && (
+                <span className={`inline-flex min-w-[18px] items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                  isActive ? 'bg-warm text-ink' : 'bg-ink text-white'
+                }`}>
+                  {badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <div role="tabpanel" aria-label={tabs.find((t) => t.key === active)?.label || 'Deal room'}>
+        {children}
+      </div>
+    </div>
+  );
+}

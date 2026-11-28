@@ -7,13 +7,13 @@ import { setDealNames, buyerName } from '../src/lib/people.js';
 
 const src = (p) => readFileSync(p, 'utf8');
 
-test('seller page: short cover with PhotoViewer, no intro line, 2 focused tabs', () => {
+test('seller page: short cover with PhotoViewer, no intro line, 3 focused tabs', () => {
   const s = src('src/views/Seller.jsx');
   assert.match(s, /<Cover items=\{gallery\.items\} compact flatGrid open=\{photoViewerOpen\} onOpenChange=\{setPhotoViewerOpen\} \/>/);
   assert.doesNotMatch(s, /c\.intro/);
   assert.doesNotMatch(s, /Photos from our visit/);
-  assert.match(s, /role="tablist"/);
-  assert.match(s, /\['offer', 'The offer'\],\s*\['loan', 'Your loan'\]/);
+  assert.match(s, /<JumpNav/);
+  assert.match(s, /\['offer', 'The offer'\],\s*\['loan', 'Your loan'\],\s*\['deal-room', 'Deal room'\]/);
   const p = src('src/components/Photos.jsx');
   assert.match(p, /compact \? 'h-20 w-full object-cover sm:h-24'/);
 });

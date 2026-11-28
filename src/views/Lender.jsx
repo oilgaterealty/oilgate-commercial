@@ -2,6 +2,7 @@ import { buyerName } from '../lib/people.js';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { evaluate, money, moneyCents, valueSummary } from '../lib/dealmath.js';
+import { GLOSSARY, abbrLines } from '../lib/glossary.js';
 
 const pickCanonicalObj = (...items) => items.find((x) => x && typeof x === 'object' && Object.keys(x).length > 0) || null;
 import { computePrivateReturn, buildFallbackRentValue, buildLenderPackage, LENDER_LENSES, parseLenderProtections } from '../lib/lenderModel.js';
@@ -10,7 +11,7 @@ import { SITE_KIND, canAccessCityRecords } from '../lib/site.js';
 import { useDealModel } from '../lib/useDealModel.js';
 import { useUploads, FileList } from '../components/Files.jsx';
 import { Cover, useDealGallery } from '../components/Photos.jsx';
-import { InPagePanel, OverviewActionButtons } from '../components/OverlaySheet.jsx';
+import { DealRoomPanel, InPagePanel } from '../components/OverlaySheet.jsx';
 import { useSheetBadges } from '../lib/sheetBadges.js';
 import UnitGallery from '../components/UnitGallery.jsx';
 import CostSummary from '../components/CostSummary.jsx';
@@ -65,12 +66,12 @@ function LedgerRows({ rows }) {
                   type="button"
                   aria-expanded={isOpen}
                   onClick={() => toggle(row.key)}
-                  className="flex min-h-[40px] min-w-0 flex-1 items-center gap-1.5 rounded-lg px-1 -mx-1 text-left transition hover:bg-warm-soft/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink"
+                  className="flex min-h-[36px] min-w-0 flex-1 items-center gap-1.5 rounded-lg px-1 -mx-1 text-left transition hover:bg-warm-soft/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink"
                 >
                   <span aria-hidden="true" className="shrink-0 text-xs text-ink-soft">{isOpen ? '▴' : '▾'}</span>
                   <span className={`min-w-0 text-sm ${isTotal || isAccent ? 'font-semibold text-ink' : 'font-medium text-ink'}`}>{row.label}</span>
                 </button>
-                <dd className={`shrink-0 whitespace-nowrap tabular-nums text-right ${isTotal ? 'font-display text-xl font-semibold' : 'text-sm font-semibold'} ${valCls}`}>
+                <dd className={`shrink-0 whitespace-nowrap tabular-nums text-right ${isTotal ? 'font-display text-lg font-semibold sm:text-xl' : 'text-sm font-semibold'} ${valCls}`}>
                   <OverlayTrigger lines={row.overlay} className={valCls}>{row.display}</OverlayTrigger>
                 </dd>
               </div>
@@ -96,12 +97,12 @@ function LedgerRows({ rows }) {
               isLong
                 ? 'flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4'
                 : 'flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5'
-            } py-2.5 first:pt-0 last:pb-0 ${
-              isTotal ? 'border-t-2 border-ink/20 pt-3 font-semibold' : isAccent ? 'rounded-xl bg-warm-soft/70 px-3 py-2.5 my-1 font-semibold' : ''
+            } py-1.5 first:pt-0 last:pb-0 ${
+              isTotal ? 'border-t-2 border-ink/20 pt-2 font-semibold' : isAccent ? 'rounded-xl bg-warm-soft/70 px-3 py-2 my-1 font-semibold' : ''
             }`}
           >
             <dt className={`min-w-0 text-sm ${isTotal || isAccent ? 'font-semibold text-ink' : 'text-ink-soft'}`}>{row.label}</dt>
-            <dd className={`min-w-0 max-w-full break-words tabular-nums ${isLong ? 'text-left sm:text-right' : 'text-right'} ${isTotal ? 'font-display text-xl font-semibold' : 'text-sm font-semibold'} ${valCls}`}>
+            <dd className={`min-w-0 max-w-full break-words tabular-nums ${isLong ? 'text-left sm:text-right' : 'text-right'} ${isTotal ? 'font-display text-lg font-semibold sm:text-xl' : 'text-sm font-semibold'} ${valCls}`}>
               <OverlayTrigger lines={row.overlay} className={valCls}>{row.display}</OverlayTrigger>
             </dd>
           </div>
@@ -242,39 +243,45 @@ const SECTIONS = [
   ['overview', 'Overview'],
   ['terms', 'Your terms'],
   ['plan', 'The plan'],
+  ['deal-room', 'Deal room'],
 ];
 
 const PANEL_ALIASES = {
   photos: 'photos',
+};
+const PANEL_TITLES = {
+  photos: 'Photos by unit',
+};
+const DEAL_ROOM_ALIASES = {
+  'deal-room': 'documents',
   documents: 'documents',
   files: 'documents',
   messages: 'messages',
   'city-records': 'city-records',
 };
-const PANEL_TITLES = {
-  photos: 'Photos by unit',
-  documents: 'Supporting documents',
-  messages: 'Messages',
-  'city-records': 'City records',
-};
 
 const LENS_DRIVEN_SECTIONS = new Set(['overview', 'terms', 'plan']);
 
-// Consolidated 3-tab lender workspace (Overview, Your terms, The plan) across Bridge, Private, and DSCR.
+// Consolidated 4-tab lender workspace (Overview, Your terms, The plan, Deal room) across Bridge, Private, and DSCR.
 export default function Lender({ deal, me, member = null, preview, tab, initialLens = 'bridge', urlLens = '', privateProtections = null }) {
   const root = preview ? `#/d/${deal.slug}/view/lender` : `#/d/${deal.slug}`;
   const [panel, setPanel] = useState(() => PANEL_ALIASES[tab] || null);
+  const [dealRoomTab, setDealRoomTab] = useState(() => DEAL_ROOM_ALIASES[tab] || 'documents');
   const { activeSection, jumpTo: scrollJumpTo } = useSectionScroll(tab, SECTIONS, {
     offers: 'terms',
     'what-if': 'terms',
-    ...Object.fromEntries(Object.keys(PANEL_ALIASES).map((k) => [k, 'overview'])),
+    documents: 'deal-room',
+    files: 'deal-room',
+    messages: 'deal-room',
+    'city-records': 'deal-room',
+    photos: 'overview',
   });
   const [lenderLens, setLenderLens] = useState(() => (LENDER_LENSES[initialLens] ? initialLens : 'bridge'));
   const [rows] = useUploads(deal);
   const gallery = useDealGallery(deal, 'lender', preview, { externalRows: rows });
   const visible = preview ? seenBy('lender', rows) : rows || [];
   const docs = visible.filter((r) => r.kind === 'document');
-  const { docBadge, msgBadge } = useSheetBadges({ deal, me, role: 'lender', preview, docs });
+  const { docBadge, msgBadge, markDocsSeen, markMsgsSeen } = useSheetBadges({ deal, me, role: 'lender', preview, docs });
   const { offers, base, error, liveGuide } = useDealModel(deal, { owner: false, onlyShared: preview ? 'lender' : undefined });
   const [leadGuide, setLeadGuide] = useState(null);
   const [loadedProtections, setLoadedProtections] = useState([]);
@@ -293,6 +300,12 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
 
   useEffect(() => {
     setPanel(PANEL_ALIASES[tab] || null);
+    if (DEAL_ROOM_ALIASES[tab]) {
+      const sub = DEAL_ROOM_ALIASES[tab];
+      setDealRoomTab(sub);
+      if (sub === 'documents') markDocsSeen();
+      if (sub === 'messages') markMsgsSeen();
+    }
   }, [tab]);
 
   useEffect(() => {
@@ -323,10 +336,26 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
 
   const jumpTo = (k, basePath) => {
     setPanel(null);
+    if (k === 'deal-room') {
+      if (dealRoomTab === 'documents') markDocsSeen();
+      if (dealRoomTab === 'messages') markMsgsSeen();
+    }
     scrollJumpTo(k, basePath);
   };
 
+  const selectDealRoom = (sub) => {
+    setDealRoomTab(sub);
+    if (sub === 'documents') markDocsSeen();
+    if (sub === 'messages') markMsgsSeen();
+  };
+
   const openPanel = (kind) => {
+    if (DEAL_ROOM_ALIASES[kind]) {
+      setPanel(null);
+      selectDealRoom(DEAL_ROOM_ALIASES[kind]);
+      scrollJumpTo('deal-room', root);
+      return;
+    }
     const clean = PANEL_ALIASES[kind] || kind;
     setPanel(clean);
     const next = `${root}/${clean}`;
@@ -494,35 +523,39 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
   ];
 
   const navActive = panel ? 'overview' : activeSection;
+  const lenderSections = SECTIONS.map(([k, label]) => (
+    k === 'deal-room' ? [k, label, docBadge + msgBadge] : [k, label]
+  ));
+  const showRecords = canAccessCityRecords(SITE_KIND, 'lender', preview);
+  const dealRoomTabs = [
+    { key: 'documents', label: 'Docs', badge: docBadge },
+    { key: 'messages', label: 'Messages', badge: msgBadge },
+    ...(showRecords ? [{ key: 'city-records', label: 'Records' }] : []),
+  ];
 
   return (
-    <div className="space-y-3 pb-4" data-active-tab={lenderLens}>
-      <JumpNav sections={SECTIONS} active={navActive} onJump={jumpTo} base={root} preview={preview} />
+    <div className="space-y-2.5 pb-4" data-active-tab={lenderLens}>
+      <JumpNav sections={lenderSections} active={navActive} onJump={jumpTo} base={root} preview={preview} />
 
       {!panel && LENS_DRIVEN_SECTIONS.has(activeSection) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-ink/15 bg-white p-2.5 shadow-sm">
-          <div role="tablist" aria-label="Lender type" className="inline-flex flex-wrap gap-1 rounded-xl bg-paper p-1">
-            {Object.values(LENDER_LENSES).map((item) => {
-              const active = item.key === lenderLens;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setLenderLens(item.key)}
-                  className={`min-h-[44px] rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
-                    active ? 'bg-ink text-white shadow-sm' : 'text-ink-soft hover:text-ink'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </div>
-          <span className="rounded-full bg-paper px-3 py-1 text-xs font-medium text-ink">
-            {pkg.units} units · {pkg.lens.title}
-          </span>
+        <div role="tablist" aria-label="Lender type" className="grid grid-cols-3 gap-1 rounded-xl border border-line bg-white p-1">
+          {Object.values(LENDER_LENSES).map((item) => {
+            const active = item.key === lenderLens;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setLenderLens(item.key)}
+                className={`min-h-[36px] rounded-lg px-2 py-1 text-xs font-semibold transition sm:text-sm ${
+                  active ? 'bg-ink text-white shadow-sm' : 'text-ink-soft hover:text-ink'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -530,67 +563,52 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
         {panel === 'photos' && (
           <UnitGallery deal={deal} me={me} role="lender" preview={preview} unitSummaries={effectiveGuide?.rentValue?.units} />
         )}
-        {panel === 'documents' && (
-          <Card>
-            <CardTitle>Supporting documents</CardTitle>
-            {rows === null ? <Empty>Loading…</Empty> : docs.length ? <FileList rows={docs} canShare={false} owner={false} /> : <Empty>No supporting documents shared yet.</Empty>}
-          </Card>
-        )}
-        {panel === 'messages' && (
-          <Messages deal={deal} me={me} role="lender" preview={preview} />
-        )}
-        {panel === 'city-records' && canAccessCityRecords(SITE_KIND, 'lender', preview) && (
-          <Suspense fallback={<Empty>Loading…</Empty>}>
-            <CityRecords deal={deal} role="lender" preview={preview} />
-          </Suspense>
-        )}
       </InPagePanel>
 
       {!panel && (
         <>
-          <section id="sec-overview" data-section="overview" className="scroll-mt-20 space-y-3">
+          <section id="sec-overview" data-section="overview" className="scroll-mt-20 space-y-2.5">
             <Cover items={gallery.items} compact initialGrid onOpenUnitGallery={() => openPanel('photos')} />
             {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
             {offers === null ? <Empty>Loading…</Empty> : !plan ? <Card><Empty>{buyerName()} will share the plan here.</Empty></Card> : (
               <>
-                {/* 1. Top card ask for the selected lender tab */}
-                <section data-wb="hero" className="rounded-2xl border border-ink border-t-2 border-t-warm bg-ink p-4 text-white sm:p-6">
-                  <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-end">
-                    <div className="min-w-0">
-                      <h2 className="font-display text-2xl font-semibold tracking-tight text-white sm:text-4xl">
-                        {pkg.lens.title}
-                      </h2>
-                    </div>
-
-                    <div className="min-w-0 border-t border-white/15 pt-3 lg:border-t-0 lg:border-l lg:pl-6 lg:pt-0">
-                      <div className="text-xs uppercase tracking-[0.14em] text-warm-soft/80">{pkg.lens.heroLabel}</div>
-                      <div className="mt-1 font-display text-3xl font-semibold tracking-tight tabular-nums text-white sm:text-5xl">
+                {/* 1. Compact hero ask for the selected lender tab */}
+                <section data-wb="hero" className="rounded-2xl border border-ink border-t-2 border-t-warm bg-ink p-3 text-white sm:p-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                    <h2 className="font-display text-lg font-semibold tracking-tight text-white sm:text-2xl">
+                      {pkg.lens.title}
+                    </h2>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-[11px] uppercase tracking-[0.1em] text-warm-soft/80">{pkg.lens.heroLabel}</span>
+                      <span className="font-display text-2xl font-semibold tracking-tight tabular-nums text-white sm:text-3xl">
                         <OverlayTrigger lines={heroOverlay} className="text-white">{heroFigure}</OverlayTrigger>
-                      </div>
+                      </span>
                     </div>
                   </div>
 
                   {lenderLens === 'private' ? (
-                    <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-white/15 pt-3 tabular-nums">
+                    <dl className="mt-2.5 grid grid-cols-3 gap-2 border-t border-white/15 pt-2.5 tabular-nums">
                       <div>
-                        <dt className="text-xs text-white/65">Rate</dt>
-                        <dd className="mt-0.5 whitespace-nowrap font-display text-base font-semibold text-white sm:text-2xl">
-                          <OverlayTrigger lines={pkg.privatePoolRows.find((r) => r.key === 'rateAndMin')?.items?.[0]?.overlay || pkg.privatePoolRows[0]?.overlay || []} className="text-white whitespace-nowrap">
-                            {pkg.privatePool.ratePct}%
+                        <dt className="text-[11px] text-white/65">
+                          Rate (<OverlayTrigger label={GLOSSARY.IO.full} lines={abbrLines('IO')} className="text-white/80 underline decoration-dotted underline-offset-2">IO</OverlayTrigger>)
+                        </dt>
+                        <dd className="mt-0.5 whitespace-nowrap font-display text-sm font-semibold text-white sm:text-lg">
+                          <OverlayTrigger lines={abbrLines('IO', pkg.privatePoolRows.find((r) => r.key === 'rateAndMin')?.items?.[0]?.overlay || pkg.privatePoolRows[0]?.overlay || [])} className="text-white whitespace-nowrap">
+                            {pkg.privatePool.ratePct}% IO
                           </OverlayTrigger>
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-xs text-white/65">Minimum share</dt>
-                        <dd className="mt-0.5 whitespace-nowrap font-display text-base font-semibold text-white sm:text-2xl">
+                        <dt className="text-[11px] text-white/65">Min share</dt>
+                        <dd className="mt-0.5 whitespace-nowrap font-display text-sm font-semibold text-white sm:text-lg">
                           <OverlayTrigger lines={pkg.privatePoolRows.find((r) => r.key === 'rateAndMin')?.items?.[1]?.overlay || pkg.privatePoolRows[0]?.overlay || []} className="text-white whitespace-nowrap">
                             {money(pkg.minParticipation)}
                           </OverlayTrigger>
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-xs text-white/65">Monthly income (min)</dt>
-                        <dd className="mt-0.5 whitespace-nowrap font-display text-base font-semibold text-white sm:text-2xl">
+                        <dt className="text-[11px] text-white/65">Min /mo</dt>
+                        <dd className="mt-0.5 whitespace-nowrap font-display text-sm font-semibold text-white sm:text-lg">
                           <OverlayTrigger lines={pkg.privatePoolRows.find((r) => r.key === 'rateAndMin')?.items?.[1]?.overlay || []} className="text-white whitespace-nowrap">
                             {fmtCents(pkg.privatePool.minMonthlyReturn)}/mo
                           </OverlayTrigger>
@@ -598,49 +616,53 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                       </div>
                     </dl>
                   ) : lenderLens === 'dscr' ? (
-                    <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-white/15 pt-3 tabular-nums">
+                    <dl className="mt-2.5 grid grid-cols-3 gap-2 border-t border-white/15 pt-2.5 tabular-nums">
                       <div>
-                        <dt className="text-xs text-white/65">Stabilized value</dt>
-                        <dd className="mt-0.5 whitespace-nowrap font-display text-base font-semibold text-white sm:text-2xl">
-                          <OverlayTrigger lines={pkg.dscrLoanRows.find((r) => r.key === 'loan')?.items?.[0]?.overlay || pkg.dscrLoanRows[0]?.overlay || []} className="text-white whitespace-nowrap">
+                        <dt className="text-[11px] text-white/65">
+                          <OverlayTrigger label={GLOSSARY.ARV.full} lines={abbrLines('ARV')} className="text-white/80 underline decoration-dotted underline-offset-2">ARV</OverlayTrigger>
+                        </dt>
+                        <dd className="mt-0.5 whitespace-nowrap font-display text-sm font-semibold text-white sm:text-lg">
+                          <OverlayTrigger lines={abbrLines('ARV', pkg.dscrLoanRows.find((r) => r.key === 'loan')?.items?.[0]?.overlay || pkg.dscrLoanRows[0]?.overlay || [])} className="text-white whitespace-nowrap">
                             {money(pkg.value)}
                           </OverlayTrigger>
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-xs text-white/65">Rate &amp; term</dt>
-                        <dd className="mt-0.5 whitespace-nowrap font-display text-base font-semibold text-white sm:text-2xl">
+                        <dt className="text-[11px] text-white/65">Rate &amp; term</dt>
+                        <dd className="mt-0.5 whitespace-nowrap font-display text-sm font-semibold text-white sm:text-lg">
                           <OverlayTrigger lines={pkg.dscrLoanRows.find((r) => r.key === 'rateAmort')?.overlay || []} className="text-white whitespace-nowrap">
                             {pkg.refiCheck.refiRate}% · {pkg.refiCheck.refiYears}-yr
                           </OverlayTrigger>
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-xs text-white/65">Minimum DSCR</dt>
-                        <dd className="mt-0.5 whitespace-nowrap font-display text-base font-semibold text-white sm:text-2xl">
-                          <OverlayTrigger lines={pkg.dscrLoanRows[5]?.overlay || []} className="text-white whitespace-nowrap">
+                        <dt className="text-[11px] text-white/65">
+                          Min <OverlayTrigger label={GLOSSARY.DSCR.full} lines={abbrLines('DSCR')} className="text-white/80 underline decoration-dotted underline-offset-2">DSCR</OverlayTrigger>
+                        </dt>
+                        <dd className="mt-0.5 whitespace-nowrap font-display text-sm font-semibold text-white sm:text-lg">
+                          <OverlayTrigger lines={abbrLines('DSCR', pkg.dscrLoanRows[5]?.overlay || [])} className="text-white whitespace-nowrap">
                             {pkg.refiCheck.refiDscr}x
                           </OverlayTrigger>
                         </dd>
                       </div>
                     </dl>
                   ) : (
-                    <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-white/15 pt-3 tabular-nums">
+                    <dl className="mt-2.5 grid grid-cols-3 gap-2 border-t border-white/15 pt-2.5 tabular-nums">
                       <div>
-                        <dt className="text-xs text-white/65">Cash down</dt>
-                        <dd className="mt-0.5 whitespace-nowrap font-display text-base font-semibold text-white sm:text-2xl">{money(pkg.downPayment)}</dd>
+                        <dt className="text-[11px] text-white/65">Cash down</dt>
+                        <dd className="mt-0.5 whitespace-nowrap font-display text-sm font-semibold text-white sm:text-lg">{money(pkg.downPayment)}</dd>
                       </div>
                       <div>
-                        <dt className="text-xs text-white/65">Rate (non-Dutch)</dt>
-                        <dd className="mt-0.5 whitespace-nowrap font-display text-base font-semibold text-white sm:text-2xl">
-                          <OverlayTrigger lines={pkg.loanAskRows.find((r) => r.key === 'interest')?.overlay || []} className="text-white whitespace-nowrap">
+                        <dt className="text-[11px] text-white/65">Rate (non-Dutch)</dt>
+                        <dd className="mt-0.5 whitespace-nowrap font-display text-sm font-semibold text-white sm:text-lg">
+                          <OverlayTrigger lines={abbrLines('IO', pkg.loanAskRows.find((r) => r.key === 'interest')?.overlay || [])} className="text-white whitespace-nowrap">
                             {pkg.ratePct}% IO
                           </OverlayTrigger>
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-xs text-white/65">Term</dt>
-                        <dd className="mt-0.5 whitespace-nowrap font-display text-base font-semibold text-white sm:text-2xl">
+                        <dt className="text-[11px] text-white/65">Term</dt>
+                        <dd className="mt-0.5 whitespace-nowrap font-display text-sm font-semibold text-white sm:text-lg">
                           <OverlayTrigger lines={pkg.bridgeTermsRows.find((r) => r.key === 'term')?.overlay || []} className="text-white whitespace-nowrap">
                             {pkg.termMonths} months
                           </OverlayTrigger>
@@ -649,44 +671,34 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                     </dl>
                   )}
 
-                  <div className="mt-4 flex flex-wrap gap-2.5 text-sm">
+                  <div className="mt-2.5 flex flex-nowrap items-center gap-2 text-xs sm:text-sm">
                     <a
                       href={`${root}/terms`}
                       onClick={(ev) => { ev.preventDefault(); jumpTo('terms', root); }}
-                      className="inline-flex min-h-[40px] items-center rounded-xl bg-warm px-3.5 py-1.5 font-medium text-ink transition hover:bg-warm-soft"
+                      className="inline-flex min-h-[36px] items-center rounded-xl bg-warm px-3 py-1 font-medium text-ink transition hover:bg-warm-soft"
                     >
                       {pkg.lens.ctaLabel}
                     </a>
                     <a
                       href={`${root}/plan`}
                       onClick={(ev) => { ev.preventDefault(); jumpTo('plan', root); }}
-                      className="inline-flex min-h-[40px] items-center rounded-xl border border-white/25 px-3.5 py-1.5 font-medium text-white transition hover:border-white/50"
+                      className="inline-flex min-h-[36px] items-center rounded-xl border border-white/25 px-3 py-1 font-medium text-white transition hover:border-white/50"
                     >
                       Open the plan
                     </a>
                   </div>
                 </section>
-                <OverviewActionButtons
-                  showDocuments
-                  showMessages
-                  showCityRecords={canAccessCityRecords(SITE_KIND, 'lender', preview)}
-                  docCount={docBadge}
-                  msgCount={msgBadge}
-                  onOpenDocuments={() => openPanel('documents')}
-                  onOpenMessages={() => openPanel('messages')}
-                  onOpenCityRecords={() => openPanel('city-records')}
-                />
 
                 {/* 2. Tab-specific two-card breakdown */}
                 {lenderLens === 'private' ? (
-                  <div className="grid gap-3.5 lg:grid-cols-2">
-                    <Card data-wb="loan-ask">
+                  <div className="grid gap-3 lg:grid-cols-2">
+                    <Card data-wb="loan-ask" className="!p-3 sm:!p-4">
                       <CardTitle
                         aside={
                           <a
                             href={`${root}/terms`}
                             onClick={(ev) => { ev.preventDefault(); jumpTo('terms', root); }}
-                            className="inline-flex min-h-[40px] items-center text-sm font-medium text-ink underline underline-offset-4 hover:text-ink-soft"
+                            className="inline-flex min-h-[36px] items-center text-sm font-medium text-ink underline underline-offset-4 hover:text-ink-soft"
                           >
                             Counter in Your terms
                           </a>
@@ -699,7 +711,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                       </div>
                     </Card>
 
-                    <Card data-wb="private-pool">
+                    <Card data-wb="private-pool" className="!p-3 sm:!p-4">
                       <CardTitle
                         aside={
                           <OverlayTrigger lines={pkg.privatePoolRows.find((r) => r.key === 'rateAndMin')?.overlay || []} className="text-sm font-medium text-ink-soft">
@@ -715,14 +727,14 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                     </Card>
                   </div>
                 ) : lenderLens === 'dscr' ? (
-                  <div className="grid gap-3.5 lg:grid-cols-2">
-                    <Card data-wb="dscr-ask">
+                  <div className="grid gap-3 lg:grid-cols-2">
+                    <Card data-wb="dscr-ask" className="!p-3 sm:!p-4">
                       <CardTitle
                         aside={
                           <a
                             href={`${root}/terms`}
                             onClick={(ev) => { ev.preventDefault(); jumpTo('terms', root); }}
-                            className="inline-flex min-h-[40px] items-center text-sm font-medium text-ink underline underline-offset-4 hover:text-ink-soft"
+                            className="inline-flex min-h-[36px] items-center text-sm font-medium text-ink underline underline-offset-4 hover:text-ink-soft"
                           >
                             Counter in Your terms
                           </a>
@@ -735,11 +747,11 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                       </div>
                     </Card>
 
-                    <Card data-wb="refi-check">
+                    <Card data-wb="refi-check" className="!p-3 sm:!p-4">
                       <CardTitle
                         aside={
-                          <OverlayTrigger lines={pkg.refiCheckRows[0]?.overlay || []} className="text-sm font-medium text-ink-soft">
-                            Value {money(pkg.value)}
+                          <OverlayTrigger lines={abbrLines('ARV', pkg.refiCheckRows[0]?.overlay || [])} className="text-sm font-medium text-ink-soft">
+                            ARV {money(pkg.value)}
                           </OverlayTrigger>
                         }
                       >
@@ -751,14 +763,14 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                     </Card>
                   </div>
                 ) : (
-                  <div className="grid gap-3.5 lg:grid-cols-2">
-                    <Card data-wb="loan-ask">
+                  <div className="grid gap-3 lg:grid-cols-2">
+                    <Card data-wb="loan-ask" className="!p-3 sm:!p-4">
                       <CardTitle
                         aside={
                           <a
                             href={`${root}/terms`}
                             onClick={(ev) => { ev.preventDefault(); jumpTo('terms', root); }}
-                            className="inline-flex min-h-[40px] items-center text-sm font-medium text-ink underline underline-offset-4 hover:text-ink-soft"
+                            className="inline-flex min-h-[36px] items-center text-sm font-medium text-ink underline underline-offset-4 hover:text-ink-soft"
                           >
                             Counter in Your terms
                           </a>
@@ -771,10 +783,10 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                       </div>
                     </Card>
 
-                    <Card data-wb="bridge-terms">
+                    <Card data-wb="bridge-terms" className="!p-3 sm:!p-4">
                       <CardTitle
                         aside={
-                          <OverlayTrigger lines={pkg.bridgeTermsRows.find((r) => r.key === 'rateAndDraws')?.overlay || []} className="text-sm font-medium text-ink-soft">
+                          <OverlayTrigger lines={abbrLines('LTC', pkg.bridgeTermsRows.find((r) => r.key === 'rateAndDraws')?.overlay || [])} className="text-sm font-medium text-ink-soft">
                             {pkg.ltcPct}% LTC · $0 down
                           </OverlayTrigger>
                         }
@@ -1041,6 +1053,24 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                 />
               </>
             )}
+          </section>
+          <section id="sec-deal-room" data-section="deal-room" className="scroll-mt-20">
+            <DealRoomPanel tabs={dealRoomTabs} active={dealRoomTab} onSelect={selectDealRoom}>
+              {dealRoomTab === 'documents' && (
+                <Card>
+                  <CardTitle>Supporting documents</CardTitle>
+                  {rows === null ? <Empty>Loading…</Empty> : docs.length ? <FileList rows={docs} canShare={false} owner={false} /> : <Empty>No supporting documents shared yet.</Empty>}
+                </Card>
+              )}
+              {dealRoomTab === 'messages' && (
+                <Messages deal={deal} me={me} role="lender" preview={preview} />
+              )}
+              {dealRoomTab === 'city-records' && showRecords && (
+                <Suspense fallback={<Empty>Loading…</Empty>}>
+                  <CityRecords deal={deal} role="lender" preview={preview} />
+                </Suspense>
+              )}
+            </DealRoomPanel>
           </section>
         </>
       )}

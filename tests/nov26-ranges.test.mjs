@@ -39,10 +39,10 @@ test('market range shows for lender and owner, not the reviewer', () => {
   assert.match(mig, /'noteWaits', t->'noteWaits'/);
 });
 
-test('realtor overview: short phone-first overview with cover, address, units, repair budget, lead offer and next step', () => {
+test('realtor overview: short phone-first overview with cover, lead offer, units, repair budget, status and next step (no repeated address)', () => {
   const r = read('src/views/Realtor.jsx');
   assert.match(r, /<Cover items=\{gallery\.items\} compact/);
-  assert.match(r, />Address</);
+  assert.doesNotMatch(r.slice(r.indexOf('function RealtorOverview'), r.indexOf('export default function Realtor')), />Address</);
   assert.match(r, />Units</);
   assert.match(r, />Repair budget</);
   assert.match(r, />Lead offer</);

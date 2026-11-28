@@ -12,12 +12,15 @@ const read = (p) => readFileSync(join(root, p), 'utf8');
 test('owner renders 5 consolidated tabs plus Settings gear and InPagePanel drawers; Overview by default', () => {
   const src = read('src/views/Owner.jsx');
   assert.match(src, /const active = panel \? 'overview' : \(SECTIONS\.some\(\(\[k\]\) => k === mappedTab\) \? mappedTab : 'overview'\);/);
-  assert.match(src, /<JumpNav sections=\{SECTIONS\} active=\{active\}/);
-  for (const k of ['overview', 'offers', 'walkthrough', 'tenants']) {
+  assert.match(src, /<JumpNav sections=\{ownerSections\} active=\{active\}/);
+  for (const k of ['overview', 'offers', 'walkthrough', 'tenants', 'deal-room']) {
     assert.match(src, new RegExp(`\\['${k}',`), k);
   }
-  for (const k of ['photos', 'documents', 'messages', 'city-records', 'comps', 'activity', 'settings']) {
+  for (const k of ['photos', 'activity', 'settings']) {
     assert.match(src, new RegExp(`panel === '${k}'`), k);
+  }
+  for (const k of ['documents', 'messages', 'city-records', 'comps']) {
+    assert.match(src, new RegExp(`dealRoomTab === '${k}'`), k);
   }
   assert.doesNotMatch(src, /useSectionScroll\(/);
 });

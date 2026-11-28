@@ -21,6 +21,7 @@ import {
 import { ALLOWED_FACT_KEYS, OPEN_VIEWER_FACTS } from '../src/lib/openViewerFacts.js';
 import { VIEWER_REQUEST_ROLES } from '../src/lib/requestRoles.js';
 import { parseHash } from '../src/lib/useHashRoute.js';
+import * as glossaryLib from '../src/lib/glossary.js';
 import {
   GUEST_SITE,
   isOpenViewerToken,
@@ -597,6 +598,7 @@ test('Signed-in viewer mode uses PropertyFacts, removes bare property card, and 
     './Offers.jsx': { __esModule: true, default: () => null },
     '../lib/supabase.js': { supabase: { rpc: async () => ({ data: null, error: null }) } },
     '../lib/dealmath.js': { evaluate: () => ({}), operating: () => ({ b: { rent: 0, value: 0, rehab: 0, refiRate: 0, refiYears: 0 }, noi: 0, capRate: 0 }), money: (v) => String(v), pct: (v) => String(v), valueSummary: () => ({}) },
+    '../lib/glossary.js': glossaryLib,
     '../lib/useDealModel.js': { useDealModel: () => ({ base: {} }) },
     '../lib/site.js': { SITE_KIND: '', canAccessCityRecords: () => false },
     '../components/Shell.jsx': {
@@ -615,6 +617,7 @@ test('Signed-in viewer mode uses PropertyFacts, removes bare property card, and 
     '../components/Photos.jsx': { Cover: () => null, photosOf: () => [], useDealGallery: () => ({ items: [] }) },
     '../components/OverlaySheet.jsx': {
       InPagePanel: () => null,
+      DealRoomPanel: () => null,
       OverviewActionButtons: () => null,
     },
     '../lib/sheetBadges.js': { useSheetBadges: () => ({ docBadge: 0, msgBadge: 0, markDocsSeen: () => {}, markMsgsSeen: () => {} }) },

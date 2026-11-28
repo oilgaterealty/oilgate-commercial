@@ -23,6 +23,7 @@ import {
 } from '../src/lib/dealmath.js';
 import { computeOpex } from '../src/lib/opex.js';
 import * as opexLib from '../src/lib/opex.js';
+import * as glossaryLib from '../src/lib/glossary.js';
 import { buildLeadGuide, overallRepairBudget } from '../src/lib/dealplan.js';
 import { defaultMarketRent, effectiveMarketRange, operatingBreakdownFor, rangeSummary, rangeValue, whatIfGrid, whatIfViews } from '../src/lib/rangeValue.js';
 import { LENDER_LENSES, buildFallbackRentValue, buildLenderPackage, computePrivateReturn, computeTermsOutcome, parseLenderProtections } from '../src/lib/lenderModel.js';
@@ -299,6 +300,7 @@ test('Lender, Realtor WhatIfNumbers, and Owner Dashboard render consistent opex 
   const CostSummaryMod = loadJsx('src/components/CostSummary.jsx', { './Shell.jsx': SHELL_STUB });
   const LenderWhatIfMod = loadJsx('src/components/LenderWhatIf.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
+    '../lib/glossary.js': glossaryLib,
     '../lib/dealmath.js': { money, moneyCents },
     '../lib/lenderModel.js': { buildLenderPackage, computePrivateReturn },
     './Messages.jsx': { sendToOwner: async () => null },
@@ -321,6 +323,7 @@ test('Lender, Realtor WhatIfNumbers, and Owner Dashboard render consistent opex 
   });
   const LenderMod = loadJsx('src/views/Lender.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
+    '../lib/glossary.js': glossaryLib,
     '../lib/supabase.js': { supabase: { from: () => noopQuery, rpc: () => ({ then: () => {} }) } },
     '../lib/dealmath.js': { evaluate, money, moneyCents, valueSummary },
     '../lib/lenderModel.js': { buildFallbackRentValue, buildLenderPackage, computePrivateReturn, LENDER_LENSES, parseLenderProtections },
@@ -337,6 +340,7 @@ test('Lender, Realtor WhatIfNumbers, and Owner Dashboard render consistent opex 
     '../components/Photos.jsx': { Cover: () => null, photosOf: () => [], useDealGallery: () => ({ items: [] }) },
     '../components/OverlaySheet.jsx': {
       InPagePanel: ({ open, children }) => (open ? React.createElement('div', null, children) : null),
+      DealRoomPanel: ({ children }) => React.createElement('div', { 'data-deal-room': 'true' }, children),
       OverviewActionButtons: () => null,
     },
     '../lib/sheetBadges.js': { useSheetBadges: () => ({ docBadge: 0, msgBadge: 0, markDocsSeen: () => {}, markMsgsSeen: () => {} }) },
@@ -379,6 +383,7 @@ test('Lender, Realtor WhatIfNumbers, and Owner Dashboard render consistent opex 
   // Check Realtor WhatIfNumbers renders opex NOI ($63,066) and opex Value ($700,733)
   const SwitchesMod = loadJsx('src/components/Switches.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
+    '../lib/glossary.js': glossaryLib,
     '../lib/dealmath.js': { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, evaluate, money, operating, pct, syncOpexOverride, valueSummary },
     '../lib/useDealModel.js': {
       useDealModel: () => ({
@@ -406,6 +411,7 @@ test('Lender, Realtor WhatIfNumbers, and Owner Dashboard render consistent opex 
   // Check Owner Dashboard renders opex Value ($700,733), NOT stale $806,000
   const DashboardMod = loadJsx('src/views/Dashboard.jsx', {
     '../lib/dealmath.js': { evaluate, money, valueSummary },
+    '../lib/glossary.js': glossaryLib,
     '../lib/supabase.js': { supabase: { from: () => noopQuery } },
     '../lib/site.js': { SITE_KIND: '', canAccessCityRecords: () => true },
     '../lib/useDealModel.js': {

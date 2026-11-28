@@ -18,6 +18,7 @@ import { buildFallbackRentValue, buildLenderPackage, LENDER_LENSES } from '../sr
 import { effectiveMarketRange } from '../src/lib/rangeValue.js';
 import { plain } from '../src/lib/plain.js';
 import { breakEvenCount } from '../src/lib/occupancy.js';
+import * as glossaryLib from '../src/lib/glossary.js';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
@@ -143,6 +144,7 @@ test('reviewer and lender render Offers and SendWhatIf on one page without savin
     './Offers.jsx': offersMod,
     '../lib/supabase.js': { supabase: supabaseStub },
     '../lib/dealmath.js': { evaluate, operating, money, pct, valueSummary },
+    '../lib/glossary.js': glossaryLib,
     '../lib/useDealModel.js': { useDealModel: () => ({ offers: SAMPLE_OFFERS, base: SAMPLE_BASE }) },
     '../lib/site.js': { SITE_KIND: '', canAccessCityRecords: () => true },
     '../components/Shell.jsx': SHELL_MOCK,
@@ -156,6 +158,7 @@ test('reviewer and lender render Offers and SendWhatIf on one page without savin
     '../components/Photos.jsx': { Cover: () => React.createElement('div', { 'data-mock': 'Cover' }), photosOf: () => [], useDealGallery: () => ({ items: [] }) },
     '../components/OverlaySheet.jsx': {
       InPagePanel: ({ open, children }) => (open ? React.createElement('div', { 'data-mock': 'InPagePanel' }, children) : null),
+      DealRoomPanel: ({ tabs = [], children }) => React.createElement('div', { 'data-mock': 'DealRoomPanel' }, tabs.map((t) => React.createElement('span', { key: t.key }, t.label)), children),
       OverviewActionButtons: () => React.createElement('div', { 'data-mock': 'OverviewActionButtons' }),
     },
     '../lib/sheetBadges.js': { useSheetBadges: () => ({ docBadge: 0, msgBadge: 0, markDocsSeen: () => {}, markMsgsSeen: () => {} }) },
@@ -171,13 +174,14 @@ test('reviewer and lender render Offers and SendWhatIf on one page without savin
   assert.match(revHtml, /data-section="overview"/);
   assert.match(revHtml, /data-section="offers"/);
   assert.match(revHtml, /data-section="comps"/);
-  assert.match(revHtml, /data-mock="OverviewActionButtons"/);
-  assert.match(revHtml, /Send to Buyer/);
-  assert.match(revHtml, /Quick opinion/);
+  assert.match(revHtml, /data-section="deal-room"/);
+  assert.match(revHtml, /data-mock="DealRoomPanel"/);
+  assert.match(revHtml, /data-quick-opinion/);
+  assert.match(revHtml, /data-quick-opinion-note-toggle/);
   assert.match(revHtml, /Building numbers/);
-  assert.match(revHtml, /Yearly profit before payments/);
-  assert.match(revHtml, /Value after repairs/);
-  assert.match(revHtml, /Yearly return on value/);
+  assert.match(revHtml, /NOI/);
+  assert.match(revHtml, /ARV/);
+  assert.match(revHtml, /Cap rate/);
   assert.match(revHtml, /Repair budget/);
   assert.match(revHtml, /Refinance/);
   assert.match(revHtml, /data-mock="Comps"/);
@@ -210,6 +214,7 @@ test('reviewer and lender render Offers and SendWhatIf on one page without savin
     '../lib/people.js': { buyerName: () => 'Buyer' },
     '../lib/supabase.js': { supabase: supabaseStub },
     '../lib/dealmath.js': { evaluate, money, valueSummary },
+    '../lib/glossary.js': glossaryLib,
     '../lib/lenderModel.js': { buildFallbackRentValue, buildLenderPackage, LENDER_LENSES },
     '../lib/rangeValue.js': { effectiveMarketRange },
     '../lib/site.js': { SITE_KIND: '', canAccessCityRecords: () => true },
@@ -219,6 +224,7 @@ test('reviewer and lender render Offers and SendWhatIf on one page without savin
     '../components/Photos.jsx': { Cover: () => React.createElement('div', { 'data-mock': 'Cover' }), photosOf: () => [], useDealGallery: () => ({ items: [] }) },
     '../components/OverlaySheet.jsx': {
       InPagePanel: ({ open, children }) => (open ? React.createElement('div', { 'data-mock': 'InPagePanel' }, children) : null),
+      DealRoomPanel: ({ tabs = [], children }) => React.createElement('div', { 'data-mock': 'DealRoomPanel' }, tabs.map((t) => React.createElement('span', { key: t.key }, t.label)), children),
       OverviewActionButtons: () => React.createElement('div', { 'data-mock': 'OverviewActionButtons' }),
     },
     '../lib/sheetBadges.js': { useSheetBadges: () => ({ docBadge: 0, msgBadge: 0, markDocsSeen: () => {}, markMsgsSeen: () => {} }) },
@@ -278,6 +284,7 @@ test('realtor renders WorkBoard, SellerPulse, Latest, SellerOffer, and WhatIfNum
     },
     '../components/OverlaySheet.jsx': {
       InPagePanel: ({ open, children }) => (open ? React.createElement('div', { 'data-mock': 'InPagePanel' }, children) : null),
+      DealRoomPanel: ({ tabs = [], children }) => React.createElement('div', { 'data-mock': 'DealRoomPanel' }, tabs.map((t) => React.createElement('span', { key: t.key }, t.label)), children),
       OverviewActionButtons: () => React.createElement('div', { 'data-mock': 'OverviewActionButtons' }),
     },
     '../lib/sheetBadges.js': { useSheetBadges: () => ({ docBadge: 0, msgBadge: 0, markDocsSeen: () => {}, markMsgsSeen: () => {} }) },
@@ -303,7 +310,8 @@ test('realtor renders WorkBoard, SellerPulse, Latest, SellerOffer, and WhatIfNum
   const html = renderToStaticMarkup(React.createElement(realtorMod.default, { deal: DEAL, me: ME, preview: false }));
   assert.match(html, /data-mock="WorkBoard"/);
   assert.match(html, /data-mock="Activity"/);
-  assert.match(html, /data-mock="OverviewActionButtons"/);
+  assert.match(html, /data-mock="DealRoomPanel"/);
+  assert.match(html, /data-section="deal-room"/);
   assert.match(html, /data-mock="SellerOffer"/);
   assert.match(html, /What-if numbers/);
   assert.match(html, /data-mock="Walkthrough"/);
@@ -387,7 +395,7 @@ test('what-ifs never call a save on commercial_models or commercial_offers', asy
 });
 
 test('phone-first 390px tap targets and forbidden wording guards pass across updated files', () => {
-  assert.match(read('src/components/Shell.jsx'), /min-h-\[40px\][\s\S]*aria-current=\{active === k \? 'location' : undefined\}/);
+  assert.match(read('src/components/Shell.jsx'), /min-h-\[36px\][\s\S]*aria-current=\{active === k \? 'location' : undefined\}/);
   assert.match(read('src/components/DealWorkspace.jsx'), /<label className="inline-flex min-h-\[40px\] min-w-\[40px\][^"]*">[\s\S]*type="checkbox"/);
   assert.match(read('src/views/Offers.jsx'), /h-10 w-10/);
   assert.match(read('src/views/Offers.jsx'), /min-h-\[40px\][^"]*items-center gap-2"><input type="checkbox"/);

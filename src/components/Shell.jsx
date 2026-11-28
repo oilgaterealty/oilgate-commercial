@@ -4,15 +4,15 @@ import { buyerTag, sellerTag, viewingRole } from '../lib/people.js';
 import { supabase } from '../lib/supabase.js';
 import { DictatedField } from './Dictation.jsx';
 
-// One top row: the page's own heading on the left, who is signed in on the right. No brand bar.
+// One compact top row: street + city/state on the left, gear/role + sign out on the right. No brand bar.
 export default function Shell({ children, session, head, role, wide, headerAction = null }) {
   return (
     <div className="min-h-screen overflow-x-clip">
-      <main className={`mx-auto ${wide ? 'max-w-7xl' : 'max-w-6xl'} px-4 pb-10 pt-4`}>
-        <div className="mb-2.5 flex items-start justify-between gap-2 sm:items-center sm:gap-3">
+      <main className={`mx-auto ${wide ? 'max-w-7xl' : 'max-w-6xl'} px-3 pb-8 pt-2.5 sm:px-4 sm:pt-3`}>
+        <div className="mb-1.5 flex flex-nowrap items-center justify-between gap-1.5 sm:gap-3">
           <div className="min-w-0 flex-1">{head}</div>
           {(headerAction || session) && (
-            <div className="flex shrink-0 flex-nowrap items-center gap-1.5 sm:gap-3">
+            <div className="flex shrink-0 flex-nowrap items-center gap-1 sm:gap-2">
               {headerAction}
               {session && <Account session={session} role={role} />}
             </div>
@@ -26,10 +26,10 @@ export default function Shell({ children, session, head, role, wide, headerActio
 
 export function Account({ session, role }) {
   return (
-    <div className="flex flex-nowrap items-center gap-2 sm:gap-3 text-sm text-ink-soft">
-      {role && <span className="shrink-0 rounded-full bg-warm-soft px-2.5 py-0.5 text-xs font-medium text-ink">{role}</span>}
-      <span className="hidden sm:inline">{session.user.email}</span>
-      <button className="inline-flex min-h-[40px] shrink-0 items-center whitespace-nowrap underline-offset-4 hover:underline" onClick={() => supabase.auth.signOut()}>Sign out</button>
+    <div className="flex flex-nowrap items-center gap-1.5 text-xs text-ink-soft sm:gap-2.5 sm:text-sm">
+      {role && <span className="shrink-0 rounded-full bg-warm-soft px-2 py-0.5 text-[11px] font-medium text-ink sm:text-xs">{role}</span>}
+      <span className="hidden max-w-[200px] truncate md:inline">{session.user.email}</span>
+      <button className="inline-flex min-h-[36px] shrink-0 items-center whitespace-nowrap underline-offset-4 hover:underline" onClick={() => supabase.auth.signOut()}>Sign out</button>
     </div>
   );
 }
@@ -37,18 +37,18 @@ export function Account({ session, role }) {
 const HEADER_PARTIES_ROLES = new Set(['owner', 'realtor', 'seller', 'lender', 'reviewer']);
 export const showHeaderParties = (role = viewingRole()) => HEADER_PARTIES_ROLES.has(role);
 
-// Property name with the city beside it, wrapping cleanly on narrow screens.
+// Property name with city/state on the exact same line, compact at 390px and full width on desktop.
 export function PropertyHead({ deal, role }) {
   const city = (deal.address || '').split(',').slice(1).join(',').trim();
   const activeRole = role ?? viewingRole();
   const showParties = showHeaderParties(activeRole);
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+    <div className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden sm:gap-2.5">
       {showParties && (
         <span className="shrink-0 self-center"><InfoTip label="Buyer and seller" lines={activeRole === 'seller' ? [sellerTag(deal)] : [buyerTag(deal), sellerTag(deal)]} /></span>
       )}
-      <a href={`#/d/${deal.slug}`} className="font-display text-2xl font-semibold tracking-tight break-words sm:text-4xl">{deal.title}</a>
-      {city && <span className="text-xs uppercase tracking-[0.16em] text-warm sm:text-sm sm:tracking-[0.18em]">{city}</span>}
+      <a href={`#/d/${deal.slug}`} className="shrink-0 whitespace-nowrap font-display text-[15px] font-semibold leading-tight tracking-tight sm:text-2xl">{deal.title}</a>
+      {city && <span className="min-w-0 truncate whitespace-nowrap text-[10px] font-medium uppercase tracking-[0.04em] text-warm sm:text-xs sm:tracking-[0.14em]">{city}</span>}
     </div>
   );
 }
@@ -89,29 +89,37 @@ export function JumpNav({ sections, active, onJump, base, preview }) {
     }
   }, [active]);
 
+  const defaultKey = sections[0]?.[0] || 'overview';
   return (
-    <div className={`sticky ${preview ? 'top-8' : 'top-0'} z-20 -mx-4 mb-4 border-b border-line/80 bg-paper/95 px-4 py-2 backdrop-blur`}>
+    <div className={`sticky ${preview ? 'top-8' : 'top-0'} z-20 -mx-3 mb-2.5 border-b border-line/80 bg-paper/95 px-3 py-1.5 backdrop-blur sm:-mx-4 sm:px-4`}>
       {/* Only the chosen section shows; the rest stay one tap away on this bar. */}
       <style>{`[data-section]:not([data-section="${active}"]){display:none!important}`}</style>
       <nav
         ref={navRef}
         aria-label="Deal sections"
-        className="nav-tabs flex w-full max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto"
+        className="nav-tabs flex w-full max-w-full flex-nowrap items-center gap-1 overflow-x-auto sm:gap-1.5"
       >
-        {sections.map(([k, label]) => (
+        {sections.map(([k, label, badge]) => (
           <a
             key={k}
-            href={k === 'overview' ? base : `${base}/${k}`}
+            href={k === defaultKey ? base : `${base}/${k}`}
             onClick={(e) => {
               e.preventDefault();
               onJump(k, base);
             }}
             aria-current={active === k ? 'location' : undefined}
-            className={`inline-flex min-h-[40px] shrink-0 items-center whitespace-nowrap rounded-full border px-3.5 py-2 text-sm font-medium transition ${
+            className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-medium transition sm:px-3 sm:text-sm ${
               active === k ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink-soft hover:border-ink hover:text-ink'
             }`}
           >
-            {label}
+            <span>{label}</span>
+            {badge > 0 && (
+              <span className={`inline-flex min-w-[16px] items-center justify-center rounded-full px-1.5 py-0.2 text-[10px] font-semibold tabular-nums ${
+                active === k ? 'bg-warm text-ink' : 'bg-ink text-white'
+              }`}>
+                {badge}
+              </span>
+            )}
           </a>
         ))}
       </nav>

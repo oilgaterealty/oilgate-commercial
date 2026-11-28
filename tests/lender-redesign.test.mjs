@@ -16,6 +16,7 @@ import { BASE_DEFAULTS, BASE_FIELDS, evaluate, money, moneyCents, operating, pct
 import { buildLenderPackage, computePrivateReturn, computeTermsOutcome, LENDER_DEFAULTS, LENDER_LENSES, parseLenderProtections } from '../src/lib/lenderModel.js';
 import { buildLeadGuide, monthlyPlan, overallRepairBudget, rentValue } from '../src/lib/dealplan.js';
 import { defaultMarketRent, effectiveMarketRange, operatingBreakdownFor, rangeValue, whatIfViews, whatIfGrid } from '../src/lib/rangeValue.js';
+import * as glossaryLib from '../src/lib/glossary.js';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
@@ -263,6 +264,7 @@ async function buildLenderMocks(guide) {
   });
   return loadJsx('src/views/Lender.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
+    '../lib/glossary.js': glossaryLib,
     '../lib/supabase.js': { supabase: { from: () => noopQuery, rpc: () => ({ then: () => {} }) } },
     '../lib/dealmath.js': { evaluate, money, moneyCents, valueSummary },
     '../lib/lenderModel.js': { buildFallbackRentValue: () => null, buildLenderPackage, computePrivateReturn, LENDER_LENSES, parseLenderProtections },
@@ -273,6 +275,7 @@ async function buildLenderMocks(guide) {
     '../components/Photos.jsx': { Cover: () => null, photosOf: () => [], useDealGallery: () => ({ items: [] }) },
     '../components/OverlaySheet.jsx': {
       InPagePanel: ({ open, children }) => (open ? React.createElement('div', null, children) : null),
+      DealRoomPanel: ({ children }) => React.createElement('div', { 'data-deal-room': 'true' }, children),
       OverviewActionButtons: () => null,
     },
     '../lib/sheetBadges.js': { useSheetBadges: () => ({ docBadge: 0, msgBadge: 0, markDocsSeen: () => {}, markMsgsSeen: () => {} }) },
@@ -363,7 +366,7 @@ test('Lender.jsx strictly isolates Bridge, Private, and DSCR across Overview, Yo
   assert.match(pSec.overview, /Private pooled loan/);
   assert.match(pSec.overview, /\$404,550/);
   assert.match(pSec.overview, /\$20,000/);
-  assert.match(pSec.overview, />8%</);
+  assert.match(pSec.overview, />8% IO</);
   assert.match(pSec.overview, /First-lien pooled/);
   assert.match(pSec.overview, /Your return/);
   assert.match(pSec.overview, /\$133\.33\/mo/);

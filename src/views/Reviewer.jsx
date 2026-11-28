@@ -4,6 +4,7 @@ import Offers from './Offers.jsx';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { evaluate, operating, money, pct, valueSummary } from '../lib/dealmath.js';
+import { GLOSSARY, abbrLines } from '../lib/glossary.js';
 import { useDealModel } from '../lib/useDealModel.js';
 import { SITE_KIND, canAccessCityRecords } from '../lib/site.js';
 import { Button, Card, CardTitle, Empty, Field, JumpNav, OverlayTrigger, useSectionScroll } from '../components/Shell.jsx';
@@ -11,7 +12,7 @@ import { DictatedField } from '../components/Dictation.jsx';
 import Messages, { sendToOwner } from '../components/Messages.jsx';
 import { useUploads, Uploader, FileList } from '../components/Files.jsx';
 import { Cover, useDealGallery } from '../components/Photos.jsx';
-import { InPagePanel, OverviewActionButtons } from '../components/OverlaySheet.jsx';
+import { DealRoomPanel, InPagePanel } from '../components/OverlaySheet.jsx';
 import { useSheetBadges } from '../lib/sheetBadges.js';
 import PropertyFacts from '../components/PropertyFacts.jsx';
 import UnitGallery from '../components/UnitGallery.jsx';
@@ -73,9 +74,9 @@ function ViewerAccessRequest({ deal, me, member, preview }) {
   };
 
   return (
-    <Card>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-xl font-semibold">Request access</h2>
+    <Card className="!p-3 sm:!p-4">
+      <div className="flex flex-nowrap items-center justify-between gap-2">
+        <h2 className="font-display text-lg font-semibold sm:text-xl">Request access</h2>
         <Button
           type="button"
           kind={open ? 'secondary' : 'primary'}
@@ -180,6 +181,7 @@ function ViewerAccessRequest({ deal, me, member, preview }) {
 function QuickOpinion({ deal, me, role, preview }) {
   const [pick, setPick] = useState('');
   const [note, setNote] = useState('');
+  const [noteOpen, setNoteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
 
@@ -192,7 +194,7 @@ function QuickOpinion({ deal, me, role, preview }) {
     try {
       const error = await sendToOwner(deal, me, role, parts.join('\n'), 'Quick opinion');
       setStatus(error ? 'Could not send. Try again.' : `Sent to ${buyerName()}.`);
-      if (!error) { setPick(''); setNote(''); }
+      if (!error) { setPick(''); setNote(''); setNoteOpen(false); }
     } catch {
       setStatus('Could not send. Try again.');
     } finally {
@@ -201,30 +203,65 @@ function QuickOpinion({ deal, me, role, preview }) {
   };
 
   return (
-    <Card>
-      <CardTitle>Quick opinion</CardTitle>
-      <form onSubmit={send} className="space-y-3">
-        <div className="flex flex-wrap gap-2">
+    <section data-quick-opinion className="rounded-2xl border border-line bg-white px-2.5 py-2 shadow-[0_1px_0_rgba(20,33,61,0.04)]">
+      <form onSubmit={send} className="space-y-2">
+        <div className="flex flex-nowrap items-center gap-1 text-[11px] sm:gap-1.5 sm:text-xs" role="group" aria-label="Quick opinion">
           {OPINIONS.map((label) => (
-            <button key={label} type="button" aria-pressed={pick === label} onClick={() => setPick((cur) => (cur === label ? '' : label))}
-              className={`min-h-[40px] rounded-full border px-3.5 py-1.5 text-sm font-medium transition ${pick === label ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:border-ink'}`}>
+            <button
+              key={label}
+              type="button"
+              aria-pressed={pick === label}
+              onClick={() => setPick((cur) => (cur === label ? '' : label))}
+              className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-full border px-2 py-1 font-medium transition sm:px-3 ${
+                pick === label ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:border-ink'
+              }`}
+            >
               {label}
             </button>
           ))}
+          <button
+            type="button"
+            data-quick-opinion-note-toggle
+            aria-label="Add note"
+            aria-expanded={noteOpen}
+            title="Add note"
+            onClick={() => setNoteOpen((v) => !v)}
+            className={`inline-flex min-h-[32px] min-w-[32px] shrink-0 items-center justify-center rounded-full border transition ${
+              noteOpen || note.trim() ? 'border-ink bg-warm-soft text-ink' : 'border-line bg-white text-ink-soft hover:border-ink hover:text-ink'
+            }`}
+          >
+            <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M13.5 3.5a1.8 1.8 0 0 1 2.5 2.5L6.8 15.2l-3.3.8.8-3.3z" />
+            </svg>
+          </button>
+          <button
+            type="submit"
+            disabled={preview || busy || (!pick && !note.trim())}
+            className="ml-auto min-h-[32px] shrink-0 whitespace-nowrap rounded-full bg-ink px-2.5 py-1 font-medium text-white transition hover:bg-ink-soft disabled:opacity-40 sm:px-3"
+          >
+            {busy ? 'Sending…' : 'Send'}
+          </button>
         </div>
-        <DictatedField aria-label="Quick note" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)}
-          placeholder="Optional note…" />
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={preview || busy || (!pick && !note.trim())}>{busy ? 'Sending…' : 'Send'}</Button>
-          {status && <span role="status" className="text-sm text-ink-soft">{status}</span>}
-        </div>
+        {noteOpen && (
+          <DictatedField
+            aria-label="Quick note"
+            maxLength={1000}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Optional note…"
+          />
+        )}
+        {status && <p role="status" className="text-xs text-ink-soft">{status}</p>}
       </form>
-    </Card>
+    </section>
   );
 }
 
 const REVIEWER_PANELS = {
   photos: 'photos',
+};
+const DEAL_ROOM_ALIASES = {
+  'deal-room': 'documents',
   documents: 'documents',
   files: 'documents',
   messages: 'messages',
@@ -232,17 +269,15 @@ const REVIEWER_PANELS = {
 };
 const PANEL_TITLES = {
   photos: 'Photos by unit',
-  documents: 'Documents',
-  messages: 'Messages',
-  'city-records': 'City records',
 };
 
-// Reviewer (3 tabs: Overview, The offer, Comps) and Viewer (1 view: Overview).
+// Reviewer (4 tabs: Overview, The offer, Comps, Deal room) and Viewer (1 tab: Overview).
 export default function Reviewer({ deal, me, member, role, preview, tab }) {
   const [rows, load] = useUploads(deal);
   const [leadGuide, setLeadGuide] = useState(null);
   const viewer = role !== 'reviewer';
-  const [panel, setPanel] = useState(() => (tab === 'photos' ? 'photos' : (!viewer ? (REVIEWER_PANELS[tab] || null) : null)));
+  const [panel, setPanel] = useState(() => (tab === 'photos' ? 'photos' : null));
+  const [dealRoomTab, setDealRoomTab] = useState(() => (!viewer && DEAL_ROOM_ALIASES[tab]) || 'documents');
   const [rentValueOpen, setRentValueOpen] = useState(() => tab === 'rent-value');
   const model = useDealModel(deal, { owner: false, onlyShared: preview ? role : undefined });
   const { base } = model;
@@ -297,13 +332,12 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
 
   useEffect(() => {
     if (tab === 'photos') setPanel('photos');
-    else if (!viewer && REVIEWER_PANELS[tab]) {
-      const next = REVIEWER_PANELS[tab];
-      setPanel(next);
+    else setPanel(null);
+    if (!viewer && DEAL_ROOM_ALIASES[tab]) {
+      const next = DEAL_ROOM_ALIASES[tab];
+      setDealRoomTab(next);
       if (next === 'documents') markDocsSeen();
       if (next === 'messages') markMsgsSeen();
-    } else {
-      setPanel(null);
     }
     if (tab === 'rent-value') setRentValueOpen(true);
   }, [tab, viewer]);
@@ -314,22 +348,41 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
         ['overview', 'Overview'],
         ['offers', 'The offer'],
         ['comps', 'Comps'],
+        ['deal-room', 'Deal room'],
       ];
   const basePath = preview ? `#/d/${deal.slug}/view/${role}` : `#/d/${deal.slug}`;
   const { activeSection, jumpTo: scrollJumpTo } = useSectionScroll(tab, sections, {
     'rent-value': 'offers',
-    ...Object.fromEntries(Object.keys(REVIEWER_PANELS).map((k) => [k, 'overview'])),
+    documents: 'deal-room',
+    files: 'deal-room',
+    messages: 'deal-room',
+    'city-records': 'deal-room',
+    photos: 'overview',
   });
+
+  const selectDealRoom = (sub) => {
+    setDealRoomTab(sub);
+    if (sub === 'documents') markDocsSeen();
+    if (sub === 'messages') markMsgsSeen();
+  };
 
   const jumpTo = (k, root) => {
     setPanel(null);
+    if (k === 'deal-room') {
+      if (dealRoomTab === 'documents') markDocsSeen();
+      if (dealRoomTab === 'messages') markMsgsSeen();
+    }
     scrollJumpTo(k, root);
   };
 
   const openPanel = (kind) => {
+    if (!viewer && DEAL_ROOM_ALIASES[kind]) {
+      setPanel(null);
+      selectDealRoom(DEAL_ROOM_ALIASES[kind]);
+      scrollJumpTo('deal-room', basePath);
+      return;
+    }
     const clean = REVIEWER_PANELS[kind] || kind;
-    if (clean === 'documents') markDocsSeen();
-    if (clean === 'messages') markMsgsSeen();
     setPanel(clean);
     const next = `${basePath}/${clean}`;
     if (typeof window !== 'undefined' && window.location.hash !== next) {
@@ -368,42 +421,30 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
     : null;
 
   const navActive = panel ? 'overview' : activeSection;
+  const navSections = viewer
+    ? sections
+    : sections.map(([k, label]) => (k === 'deal-room' ? [k, label, docBadge + msgBadge] : [k, label]));
+  const showRecords = !viewer && canAccessCityRecords(SITE_KIND, 'reviewer', preview);
+  const dealRoomTabs = [
+    { key: 'documents', label: 'Docs', badge: docBadge },
+    { key: 'messages', label: 'Messages', badge: msgBadge },
+    ...(showRecords ? [{ key: 'city-records', label: 'Records' }] : []),
+  ];
 
   return (
-    <div className={viewer ? 'space-y-4' : 'space-y-4 pb-8'}>
-      {sections.length > 1 && <JumpNav sections={sections} active={navActive} onJump={jumpTo} base={basePath} preview={preview} />}
+    <div className={viewer ? 'space-y-2.5 pb-6' : 'space-y-2.5 pb-6'}>
+      <JumpNav sections={navSections} active={navActive} onJump={jumpTo} base={basePath} preview={preview} />
 
       <InPagePanel open={Boolean(panel)} kind={panel || 'panel'} title={PANEL_TITLES[panel] || ''} onClose={closePanel}>
         {panel === 'photos' && (
           <UnitGallery deal={deal} me={me} role={viewer ? 'viewer' : role} preview={preview} />
         )}
-        {!viewer && panel === 'documents' && (
-          <div className="space-y-5">
-            <Card>
-              <CardTitle>Documents</CardTitle>
-              {docs.length ? <FileList rows={docs} canShare={false} owner={false} /> : <Empty>Nothing shared with you yet.</Empty>}
-            </Card>
-            <Card>
-              <CardTitle>Send us files</CardTitle>
-              <Uploader deal={deal} role={role} me={me} onDone={load} label="Upload files" preview={preview} />
-              <div className="mt-4">{mine.length ? <FileList rows={mine} /> : <Empty>Nothing sent yet.</Empty>}</div>
-            </Card>
-          </div>
-        )}
-        {!viewer && panel === 'messages' && (
-          <Messages deal={deal} me={me} role={role} preview={preview} />
-        )}
-        {!viewer && panel === 'city-records' && canAccessCityRecords(SITE_KIND, 'reviewer', preview) && (
-          <Suspense fallback={<Empty>Loading…</Empty>}>
-            <CityRecords deal={deal} role="reviewer" preview={preview} />
-          </Suspense>
-        )}
       </InPagePanel>
 
       {!panel && (
         <>
-          <section id="sec-overview" data-section="overview" className={`scroll-mt-20 ${viewer ? 'space-y-4' : 'space-y-3'}`}>
-            <Cover items={gallery.items} compact={!viewer} initialGrid={!viewer} onOpenUnitGallery={() => openPanel('photos')} />
+          <section id="sec-overview" data-section="overview" className={`scroll-mt-20 ${viewer ? 'space-y-2.5' : 'space-y-2.5'}`}>
+            <Cover items={gallery.items} compact initialGrid={!viewer} onOpenUnitGallery={() => openPanel('photos')} />
             {viewer ? (
               <>
                 <PropertyFacts slug={deal.slug} />
@@ -411,15 +452,21 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
               </>
             ) : (
               <>
-                <Card>
-                  <CardTitle>The property</CardTitle>
-                  <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm sm:grid-cols-4">
-                    <div className="col-span-2 sm:col-span-2"><dt className="text-ink-soft">Address</dt><dd className="font-semibold">{deal.address || deal.title}</dd></div>
-                    <div><dt className="text-ink-soft">Units</dt><dd className="font-semibold">10</dd></div>
-                    {base.askPrice ? <div><dt className="text-ink-soft">Current offer (seller’s number)</dt><dd className="font-semibold">{money(+base.askPrice)}</dd></div> : null}
-                    <div>
-                      <dt className="text-ink-soft">Rent</dt>
-                      <dd className="font-semibold">
+                <Card className="!p-3 sm:!p-4">
+                  <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+                    <div className="rounded-xl bg-ink p-2 text-white sm:p-2.5">
+                      <dt className="truncate text-[11px] leading-tight text-warm">Seller’s latest offer</dt>
+                      <dd className="mt-0.5 font-display text-sm font-semibold leading-tight tabular-nums sm:text-base">
+                        {base.askPrice ? money(+base.askPrice) : '—'}
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-paper p-2 sm:p-2.5">
+                      <dt className="truncate text-[11px] leading-tight text-ink-soft">Units</dt>
+                      <dd className="mt-0.5 font-display text-sm font-semibold leading-tight tabular-nums sm:text-base">10</dd>
+                    </div>
+                    <div className="rounded-xl bg-paper p-2 sm:p-2.5">
+                      <dt className="truncate text-[11px] leading-tight text-ink-soft">Rent</dt>
+                      <dd className="mt-0.5 font-display text-sm font-semibold leading-tight tabular-nums sm:text-base">
                         {(o.opexCalc?.wifiRentAddPerUnit || 0) > 0 ? (
                           <OverlayTrigger lines={[`${money(o.b.rent)} base + ${money(o.opexCalc.wifiRentAddPerUnit)} Wi-Fi = ${money(o.b.rent + o.opexCalc.wifiRentAddPerUnit)}/unit/mo`]}>
                             {money(o.b.rent + o.opexCalc.wifiRentAddPerUnit)}/unit/mo
@@ -429,24 +476,42 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
                         )}
                       </dd>
                     </div>
-                    <div><dt className="text-ink-soft">Yearly profit before payments</dt><dd className="font-semibold">{money(o.noi)}/yr</dd></div>
-                    <div><dt className="text-ink-soft">Value after repairs</dt><dd className="font-semibold"><OverlayTrigger lines={refiGuide?.estimatedValueOverlay || val.incomeOverlay}>{money(shownValue)}</OverlayTrigger></dd></div>
-                    <div><dt className="text-ink-soft">Yearly return on value</dt><dd className="font-semibold">{pct(o.capRate, 1)}</dd></div>
-                    <div><dt className="text-ink-soft">Repair budget</dt><dd className="font-semibold"><OverlayTrigger lines={activeGuide?.costHeadingOverlay || []}>{money(shownRepair)}</OverlayTrigger></dd></div>
-                    <div><dt className="text-ink-soft">Refinance</dt><dd className="font-semibold">{o.b.refiRate}%, {o.b.refiYears} yrs</dd></div>
+                    <div className="rounded-xl bg-paper p-2 sm:p-2.5">
+                      <dt className="truncate text-[11px] leading-tight text-ink-soft">
+                        <OverlayTrigger label={GLOSSARY.NOI.full} lines={abbrLines('NOI')} className="underline decoration-dotted underline-offset-2">NOI</OverlayTrigger>
+                      </dt>
+                      <dd className="mt-0.5 font-display text-sm font-semibold leading-tight tabular-nums sm:text-base">
+                        <OverlayTrigger lines={abbrLines('NOI')}>{money(o.noi)}/yr</OverlayTrigger>
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-paper p-2 sm:p-2.5">
+                      <dt className="truncate text-[11px] leading-tight text-ink-soft">
+                        <OverlayTrigger label={GLOSSARY.ARV.full} lines={abbrLines('ARV')} className="underline decoration-dotted underline-offset-2">ARV</OverlayTrigger>
+                      </dt>
+                      <dd className="mt-0.5 font-display text-sm font-semibold leading-tight tabular-nums sm:text-base">
+                        <OverlayTrigger lines={abbrLines('ARV', refiGuide?.estimatedValueOverlay || val.incomeOverlay)}>{money(shownValue)}</OverlayTrigger>
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-paper p-2 sm:p-2.5">
+                      <dt className="truncate text-[11px] leading-tight text-ink-soft">
+                        <OverlayTrigger label={GLOSSARY.Cap.full} lines={abbrLines('Cap')} className="underline decoration-dotted underline-offset-2">Cap rate</OverlayTrigger>
+                      </dt>
+                      <dd className="mt-0.5 font-display text-sm font-semibold leading-tight tabular-nums sm:text-base">
+                        <OverlayTrigger lines={abbrLines('Cap')}>{pct(o.capRate, 1)}</OverlayTrigger>
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-paper p-2 sm:p-2.5">
+                      <dt className="truncate text-[11px] leading-tight text-ink-soft">Repair budget</dt>
+                      <dd className="mt-0.5 font-display text-sm font-semibold leading-tight tabular-nums sm:text-base">
+                        <OverlayTrigger lines={activeGuide?.costHeadingOverlay || []}>{money(shownRepair)}</OverlayTrigger>
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-paper p-2 sm:p-2.5">
+                      <dt className="truncate text-[11px] leading-tight text-ink-soft">Refinance</dt>
+                      <dd className="mt-0.5 font-display text-sm font-semibold leading-tight tabular-nums sm:text-base">{o.b.refiRate}%, {o.b.refiYears} yrs</dd>
+                    </div>
                   </dl>
                 </Card>
-
-                <OverviewActionButtons
-                  showDocuments
-                  showMessages
-                  showCityRecords={canAccessCityRecords(SITE_KIND, 'reviewer', preview)}
-                  docCount={docBadge}
-                  msgCount={msgBadge}
-                  onOpenDocuments={() => openPanel('documents')}
-                  onOpenMessages={() => openPanel('messages')}
-                  onOpenCityRecords={() => openPanel('city-records')}
-                />
 
                 <QuickOpinion deal={deal} me={me} role={role} preview={preview} />
               </>
@@ -482,6 +547,34 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
           {!viewer && (
             <section id="sec-comps" data-section="comps" className="scroll-mt-20">
               <Comps deal={deal} me={me} role={role} preview={preview} />
+            </section>
+          )}
+
+          {!viewer && (
+            <section id="sec-deal-room" data-section="deal-room" className="scroll-mt-20">
+              <DealRoomPanel tabs={dealRoomTabs} active={dealRoomTab} onSelect={selectDealRoom}>
+                {dealRoomTab === 'documents' && (
+                  <div className="space-y-4">
+                    <Card>
+                      <CardTitle>Documents</CardTitle>
+                      {docs.length ? <FileList rows={docs} canShare={false} owner={false} /> : <Empty>Nothing shared with you yet.</Empty>}
+                    </Card>
+                    <Card>
+                      <CardTitle>Send us files</CardTitle>
+                      <Uploader deal={deal} role={role} me={me} onDone={load} label="Upload files" preview={preview} />
+                      <div className="mt-4">{mine.length ? <FileList rows={mine} /> : <Empty>Nothing sent yet.</Empty>}</div>
+                    </Card>
+                  </div>
+                )}
+                {dealRoomTab === 'messages' && (
+                  <Messages deal={deal} me={me} role={role} preview={preview} />
+                )}
+                {dealRoomTab === 'city-records' && showRecords && (
+                  <Suspense fallback={<Empty>Loading…</Empty>}>
+                    <CityRecords deal={deal} role="reviewer" preview={preview} />
+                  </Suspense>
+                )}
+              </DealRoomPanel>
             </section>
           )}
         </>

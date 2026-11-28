@@ -190,13 +190,12 @@ test('A, B, C, D, E, F, H, J structural & UI guards across all role views', () =
   assert.ok(shell.indexOf('InfoTip') < shell.indexOf('{deal.title}'));
   assert.match(dealRoom, /state\.role === 'owner' \? null : roleLabel\[state\.role\]/);
   assert.match(read('src/components/Photos.jsx'), /compact \? 'h-20 w-full object-cover sm:h-24' : 'h-40 w-full object-cover sm:h-52'/);
-  assert.match(read('src/views/OpenViewer.jsx'), /h-40 w-full object-cover sm:h-52/);
+  assert.match(read('src/views/OpenViewer.jsx'), /h-20 w-full object-cover sm:h-24/);
 
-  // B: Compact single row Docs/Messages/Records/Comps after Overview card
-  assert.match(sheet, /flex flex-nowrap items-center/);
-  assert.match(sheet, />Docs</);
-  assert.match(sheet, />Records</);
-  assert.ok(dashboard.indexOf('Deal at a glance') < dashboard.indexOf('<OverviewActionButtons'));
+  // B: DealRoomPanel replaces OverviewActionButtons row across Overviews
+  assert.match(sheet, /export function DealRoomPanel/);
+  assert.match(owner, /<DealRoomPanel/);
+  assert.doesNotMatch(dashboard, /<OverviewActionButtons/);
   assert.doesNotMatch(dashboard, /data-open-numbers="true"/);
 
   // C: Owner 4 tabs, Plans/Numbers merged into Offers (1A & 1B only)

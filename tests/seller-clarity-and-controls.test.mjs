@@ -280,9 +280,9 @@ test('Sections 4 & 5: Paperwork $6,800 collapsed breakdown + Week 1 Unit 3 ($2,7
   assert.doesNotMatch(collapsedHtml, /Diligence: title, inspections, records/);
 });
 
-test('Section 6: Seller renders 2 tabs (The offer, Your loan) without Photos tab and LoanPosition open on Tab 2', () => {
+test('Section 6: Seller renders 3 tabs (The offer, Your loan, Deal room) without Photos tab and LoanPosition open on Tab 2', () => {
   const sellerSrc = read('src/views/Seller.jsx');
-  assert.match(sellerSrc, /\[\s*\['offer', 'The offer'\],\s*\['loan', 'Your loan'\],?\s*\]/);
+  assert.match(sellerSrc, /\[\s*\['offer', 'The offer'\],\s*\['loan', 'Your loan'\],\s*\['deal-room', 'Deal room'\],?\s*\]/);
   assert.match(sellerSrc, /collapsedByDefault=\{false\}/);
   assert.doesNotMatch(sellerSrc, /dealplan|commercial_offers|commercial_models|deal_private|Upside/i);
 });

@@ -112,7 +112,7 @@ export default function DealRoom({ slug, tab, sub, session, urlLens = '' }) {
       aria-pressed={settingsActive}
       data-settings-gear="true"
       title="Settings"
-      className={`inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-full border transition ${
+      className={`inline-flex h-9 min-h-[36px] w-9 min-w-[36px] shrink-0 items-center justify-center rounded-full border transition ${
         settingsActive
           ? 'border-ink bg-ink text-white'
           : 'border-line bg-white text-ink hover:border-ink'

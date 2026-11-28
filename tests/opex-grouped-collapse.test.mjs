@@ -8,6 +8,7 @@ import * as JsxRuntime from 'react/jsx-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import * as opexLib from '../src/lib/opex.js';
+import * as glossaryLib from '../src/lib/glossary.js';
 import { computeOpex, groupOpexCalc } from '../src/lib/opex.js';
 import {
   BASE_DEFAULTS,
@@ -305,6 +306,7 @@ test('every role uses grouped collapsed-by-default opex, CostSummary, and Execut
   });
   const LenderMod = loadJsx('src/views/Lender.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
+    '../lib/glossary.js': glossaryLib,
     '../lib/supabase.js': { supabase: { from: () => noopQuery, rpc: () => ({ then: () => {} }) } },
     '../lib/dealmath.js': { evaluate, money, moneyCents, valueSummary },
     '../lib/lenderModel.js': { buildFallbackRentValue, buildLenderPackage, computePrivateReturn, LENDER_LENSES, parseLenderProtections },
@@ -321,6 +323,7 @@ test('every role uses grouped collapsed-by-default opex, CostSummary, and Execut
     '../components/Photos.jsx': { Cover: () => null, photosOf: () => [], useDealGallery: () => ({ items: [] }) },
     '../components/OverlaySheet.jsx': {
       InPagePanel: ({ open, children }) => (open ? React.createElement('div', null, children) : null),
+      DealRoomPanel: ({ children }) => React.createElement('div', { 'data-deal-room': 'true' }, children),
       OverviewActionButtons: () => null,
     },
     '../lib/sheetBadges.js': { useSheetBadges: () => ({ docBadge: 0, msgBadge: 0, markDocsSeen: () => {}, markMsgsSeen: () => {} }) },

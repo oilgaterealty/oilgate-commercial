@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
-import { Card, CardTitle, Empty } from '../components/Shell.jsx';
+import { Card, CardTitle, Empty, JumpNav, useSectionScroll } from '../components/Shell.jsx';
 import Messages, { sendToOwner, useSellerMessagesTo } from '../components/Messages.jsx';
 import { useUploads, Uploader, FileList } from '../components/Files.jsx';
 import { Cover, useDealGallery } from '../components/Photos.jsx';
-import OverlaySheet, { OverviewActionButtons } from '../components/OverlaySheet.jsx';
+import { DealRoomPanel } from '../components/OverlaySheet.jsx';
 import { useSheetBadges } from '../lib/sheetBadges.js';
 import LoanPosition from '../components/LoanPosition.jsx';
 import { ExecutionPlanCard, LeadOfferCard, SellerProtectionsCard } from '../components/LeadOfferCard.jsx';
@@ -19,15 +19,21 @@ const LEVELS = [
   ['not_now', 'Not right now'],
 ];
 
+const SECTIONS = [
+  ['offer', 'The offer'],
+  ['loan', 'Your loan'],
+  ['deal-room', 'Deal room'],
+];
+
 export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
   const c = deal.seller_content || {};
+  const root = preview ? `#/d/${deal.slug}/view/seller` : `#/d/${deal.slug}`;
   const [rows, load] = useUploads(deal);
   const [level, setLevel] = useState(null);
   const [saveError, setSaveError] = useState('');
   const [sellerOffer, setSellerOffer] = useState(null);
   const [photoViewerOpen, setPhotoViewerOpen] = useState(null);
-  const [activeSheet, setActiveSheet] = useState(null);
-  const [sellerTab, setSellerTab] = useState(tab === 'loan' ? 'loan' : 'offer');
+  const [dealRoomTab, setDealRoomTab] = useState(tab === 'messages' ? 'messages' : 'documents');
   const sellerTo = useSellerMessagesTo(deal);
 
   const gallery = useDealGallery(deal, 'seller', preview, { includeVideos: true, externalRows: rows });
@@ -40,15 +46,20 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
     docs: mine,
   });
 
+  const { activeSection, jumpTo: scrollJumpTo } = useSectionScroll(tab, SECTIONS, {
+    'deal-room': 'deal-room',
+    documents: 'deal-room',
+    files: 'deal-room',
+    messages: 'deal-room',
+  });
+
   useEffect(() => {
-    if (tab === 'loan') setSellerTab('loan');
-    else if (tab === 'offer') setSellerTab('offer');
     if (tab === 'photos' && gallery.items.length > 0) setPhotoViewerOpen(0);
-    else if (tab === 'documents' || tab === 'files') {
-      setActiveSheet('documents');
+    else if (tab === 'documents' || tab === 'files' || tab === 'deal-room') {
+      setDealRoomTab('documents');
       markDocsSeen();
     } else if (tab === 'messages') {
-      setActiveSheet('messages');
+      setDealRoomTab('messages');
       markMsgsSeen();
     }
   }, [tab, gallery.items.length]);
@@ -102,13 +113,18 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
     if (!error) setLevel(l);
   };
 
-  const openDocs = () => {
-    markDocsSeen();
-    setActiveSheet('documents');
+  const selectDealRoom = (sub) => {
+    setDealRoomTab(sub);
+    if (sub === 'documents') markDocsSeen();
+    if (sub === 'messages') markMsgsSeen();
   };
-  const openMsgs = () => {
-    markMsgsSeen();
-    setActiveSheet('messages');
+
+  const jumpTo = (k, base) => {
+    if (k === 'deal-room') {
+      if (dealRoomTab === 'documents') markDocsSeen();
+      if (dealRoomTab === 'messages') markMsgsSeen();
+    }
+    scrollJumpTo(k, base);
   };
 
   const rawSummary = liveSummary || sellerOffer?.seller_summary;
@@ -116,105 +132,68 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
     ? rawSummary
     : null;
 
+  const sellerSections = SECTIONS.map(([k, label]) => (
+    k === 'deal-room' ? [k, label, docBadge + msgBadge] : [k, label]
+  ));
+  const dealRoomTabs = [
+    { key: 'documents', label: 'Docs', badge: docBadge },
+    { key: 'messages', label: 'Messages', badge: msgBadge },
+  ];
+
   return (
-    <div className="readable space-y-4">
-      <Cover items={gallery.items} compact flatGrid open={photoViewerOpen} onOpenChange={setPhotoViewerOpen} />
+    <div className="readable space-y-2.5 pb-6">
+      <JumpNav sections={sellerSections} active={activeSection} onJump={jumpTo} base={root} preview={preview} />
 
-      <div className="space-y-3 text-center">
-        <h1 className="mx-auto max-w-3xl font-display text-3xl font-semibold leading-tight tracking-tight sm:text-5xl">{c.headline || deal.title}</h1>
-        <div className="flex justify-center">
-          <OverviewActionButtons
-            showDocuments
-            showMessages
-            docCount={docBadge}
-            msgCount={msgBadge}
-            onOpenDocuments={openDocs}
-            onOpenMessages={openMsgs}
-          />
-        </div>
-      </div>
+      <section id="sec-offer" data-section="offer" className="scroll-mt-20 space-y-3">
+        <Cover items={gallery.items} compact flatGrid open={photoViewerOpen} onOpenChange={setPhotoViewerOpen} />
 
-      <div role="tablist" aria-label="Seller sections" className="grid grid-cols-2 gap-2 rounded-2xl bg-paper p-1">
-        {[
-          ['offer', 'The offer'],
-          ['loan', 'Your loan'],
-        ].map(([k, label]) => {
-          const active = sellerTab === k;
-          return (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              data-seller-tab={k}
-              onClick={() => setSellerTab(k)}
-              className={`min-h-[44px] rounded-xl px-4 py-2 text-sm font-semibold transition ${
-                active ? 'bg-ink text-white shadow-sm' : 'text-ink-soft hover:text-ink'
-              }`}
-            >
-              {label}
-            </button>
-          );
-        })}
-      </div>
+        <LeadOfferCard
+          deal={deal}
+          content={c}
+          summary={summary}
+          preview={preview}
+          sellerOnly
+          coveredLabel={coveredLabelOf(sellerOffer?.structure)}
+          onAsk={(q) => sendToOwner(deal, me, 'seller', q, 'Offer question')}
+        />
 
-      {sellerTab === 'offer' && (
-        <div role="tabpanel" aria-label="The offer" className="space-y-6">
-          <LeadOfferCard
-            deal={deal}
-            content={c}
-            summary={summary}
-            preview={preview}
-            sellerOnly
-            coveredLabel={coveredLabelOf(sellerOffer?.structure)}
-            onAsk={(q) => sendToOwner(deal, me, 'seller', q, 'Offer question')}
-          />
+        <SellerProtectionsCard content={c} defaultOpen />
 
-          <SellerProtectionsCard content={c} defaultOpen />
+        <ExecutionPlanCard content={c} summary={summary} sellerOnly />
+      </section>
 
-          <ExecutionPlanCard content={c} summary={summary} sellerOnly />
-        </div>
-      )}
+      <section id="sec-loan" data-section="loan" className="scroll-mt-20 space-y-4">
+        <LoanPosition deal={deal} role="seller" preview={preview} me={me} sendTo={sellerTo} collapsedByDefault={false} />
 
-      {sellerTab === 'loan' && (
-        <div role="tabpanel" aria-label="Your loan" className="space-y-6">
-          <LoanPosition deal={deal} role="seller" preview={preview} me={me} sendTo={sellerTo} collapsedByDefault={false} />
-
-          <Card>
-            <CardTitle>How do you feel about it?</CardTitle>
-            {saveError && <p role="alert" className="mb-3 text-sm text-red-700">{saveError}</p>}
-            <div className="flex flex-wrap gap-2">
-              {LEVELS.map(([k, label]) => (
-                <button key={k} type="button" onClick={() => save(k)} disabled={preview}
-                  className={`min-h-[44px] rounded-full border px-4 py-2 text-sm transition ${level === k ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:border-ink'}`}>
-                  {label}
-                </button>
-              ))}
-            </div>
-            {level && <p role="status" className="mt-3 text-sm text-ink">Saved. We’ll follow your pace.</p>}
-          </Card>
-
-          <Messages deal={deal} me={me} role="seller" preview={preview} sellerTo={sellerTo} />
-
-          <Card>
-            <CardTitle>Share documents</CardTitle>
-            <Uploader deal={deal} role="seller" me={me} onDone={load} label="Choose files" accept={DOCS} preview={preview} />
-            <div className="mt-4">{mine.length ? <FileList rows={mine} /> : <Empty>No files shared yet.</Empty>}</div>
-          </Card>
-        </div>
-      )}
-
-      <OverlaySheet open={activeSheet === 'documents'} kind="documents" title="Documents" onClose={() => setActiveSheet(null)}>
         <Card>
-          <CardTitle>Share documents</CardTitle>
-          <Uploader deal={deal} role="seller" me={me} onDone={load} label="Choose files" accept={DOCS} preview={preview} />
-          <div className="mt-4">{mine.length ? <FileList rows={mine} /> : <Empty>No files shared yet.</Empty>}</div>
+          <CardTitle>How do you feel about it?</CardTitle>
+          {saveError && <p role="alert" className="mb-3 text-sm text-red-700">{saveError}</p>}
+          <div className="flex flex-wrap gap-2">
+            {LEVELS.map(([k, label]) => (
+              <button key={k} type="button" onClick={() => save(k)} disabled={preview}
+                className={`min-h-[44px] rounded-full border px-4 py-2 text-sm transition ${level === k ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:border-ink'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {level && <p role="status" className="mt-3 text-sm text-ink">Saved. We’ll follow your pace.</p>}
         </Card>
-      </OverlaySheet>
+      </section>
 
-      <OverlaySheet open={activeSheet === 'messages'} kind="messages" title="Messages" onClose={() => setActiveSheet(null)}>
-        <Messages deal={deal} me={me} role="seller" preview={preview} sellerTo={sellerTo} />
-      </OverlaySheet>
+      <section id="sec-deal-room" data-section="deal-room" className="scroll-mt-20">
+        <DealRoomPanel tabs={dealRoomTabs} active={dealRoomTab} onSelect={selectDealRoom}>
+          {dealRoomTab === 'documents' && (
+            <Card>
+              <CardTitle>Share documents</CardTitle>
+              <Uploader deal={deal} role="seller" me={me} onDone={load} label="Choose files" accept={DOCS} preview={preview} />
+              <div className="mt-4">{mine.length ? <FileList rows={mine} /> : <Empty>No files shared yet.</Empty>}</div>
+            </Card>
+          )}
+          {dealRoomTab === 'messages' && (
+            <Messages deal={deal} me={me} role="seller" preview={preview} sellerTo={sellerTo} />
+          )}
+        </DealRoomPanel>
+      </section>
     </div>
   );
 }

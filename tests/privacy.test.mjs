@@ -145,7 +145,7 @@ test('v5 comps tab and tables are hidden from lender, seller and viewer', () => 
   }
   const rev = readFileSync(new URL('../src/views/Reviewer.jsx', import.meta.url), 'utf8');
   // Reviewer gets Overview, The offer (collapsed Rent & value), Comps; viewer gets Overview only; Ideas removed.
-  assert.match(rev, /const sections = viewer\s*\?\s*\[\['overview', 'Overview'\]\]\s*:\s*\[\s*\['overview', 'Overview'\],\s*\['offers', 'The offer'\],\s*\['comps', 'Comps'\],?\s*\];/);
+  assert.match(rev, /const sections = viewer\s*\?\s*\[\['overview', 'Overview'\]\]\s*:\s*\[\s*\['overview', 'Overview'\],\s*\['offers', 'The offer'\],\s*\['comps', 'Comps'\],\s*\['deal-room', 'Deal room'\],?\s*\];/);
   assert.match(rev, /!viewer &&[\s\S]*?<Comps /);
   assert.doesNotMatch(rev, /StrategyIdeas|sec-ideas|data-section="ideas"/);
 });

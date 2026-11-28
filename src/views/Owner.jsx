@@ -20,9 +20,10 @@ import { SITE_KIND, canAccessCityRecords, memberPageUrl, openViewerUrl } from '.
 import { LENDER_LENS_LABELS, LENDER_LENS_OPTIONS, normalizeLenderLens } from '../lib/lenderLens.js';
 import { summarizeOpenViews } from '../lib/openViewer.js';
 import { Card, CardTitle, Button, Field, Empty, InfoTip, JumpNav, OverlayTrigger } from '../components/Shell.jsx';
-import { InPagePanel } from '../components/OverlaySheet.jsx';
+import { DealRoomPanel, InPagePanel } from '../components/OverlaySheet.jsx';
+import { useSheetBadges } from '../lib/sheetBadges.js';
 import Messages from '../components/Messages.jsx';
-import Files from '../components/Files.jsx';
+import Files, { useUploads } from '../components/Files.jsx';
 import Photos from '../components/Photos.jsx';
 import Offers from './Offers.jsx';
 import { AlertsCard } from '../components/Pulse.jsx';
@@ -41,28 +42,28 @@ const BASE_SECTIONS = [
   ['offers', 'Offers'],
   ['walkthrough', 'Walkthrough'],
   ['tenants', 'Tenants'],
+  ['deal-room', 'Deal room'],
 ];
 const SECTIONS = BASE_SECTIONS;
 
 const PANEL_ALIASES = {
   photos: 'photos',
-  files: 'documents',
-  documents: 'documents',
-  messages: 'messages',
-  'city-records': 'city-records',
-  comps: 'comps',
   activity: 'activity',
   settings: 'settings',
   people: 'settings',
 };
 const PANEL_TITLES = {
   photos: 'Photos by unit',
-  documents: 'Documents',
-  messages: 'Messages',
-  'city-records': 'City records',
-  comps: 'Comps',
   activity: 'Recent activity',
   settings: 'Settings',
+};
+const DEAL_ROOM_ALIASES = {
+  'deal-room': 'documents',
+  files: 'documents',
+  documents: 'documents',
+  messages: 'messages',
+  'city-records': 'city-records',
+  comps: 'comps',
 };
 
 const ALERTED = ['realtor', 'reviewer', 'lender'];
@@ -446,22 +447,52 @@ export default function Owner({ deal: initial, me, tab }) {
   const root = `#/d/${deal.slug}`;
   const routePanel = PANEL_ALIASES[tab] || null;
   const [panel, setPanel] = useState(routePanel);
+  const [dealRoomTab, setDealRoomTab] = useState(() => DEAL_ROOM_ALIASES[tab] || 'documents');
   const [offersExtra, setOffersExtra] = useState(() => ({
     rentValue: tab === 'rent-value',
     lenders: tab === 'lenders',
   }));
+  const [rows] = useUploads(deal);
+  const docs = (rows || []).filter((r) => r.kind === 'document');
+  const { docBadge, msgBadge, markDocsSeen, markMsgsSeen } = useSheetBadges({ deal, me, role: 'owner', preview: false, docs });
 
   useEffect(() => {
     setPanel(PANEL_ALIASES[tab] || null);
+    if (DEAL_ROOM_ALIASES[tab]) {
+      const sub = DEAL_ROOM_ALIASES[tab];
+      setDealRoomTab(sub);
+      if (sub === 'documents') markDocsSeen();
+      if (sub === 'messages') markMsgsSeen();
+    }
     if (tab === 'rent-value') setOffersExtra((p) => ({ ...p, rentValue: true }));
     if (tab === 'lenders') setOffersExtra((p) => ({ ...p, lenders: true }));
   }, [tab]);
 
-  const mappedTab = (tab === 'plans' || tab === 'numbers' || tab === 'rent-value' || tab === 'lenders') ? 'offers' : tab;
+  const mappedTab = (tab === 'plans' || tab === 'numbers' || tab === 'rent-value' || tab === 'lenders')
+    ? 'offers'
+    : (DEAL_ROOM_ALIASES[tab] ? 'deal-room' : tab);
   const active = panel ? 'overview' : (SECTIONS.some(([k]) => k === mappedTab) ? mappedTab : 'overview');
   const show = (k) => !panel && active === k;
 
+  const openDealRoom = (sub = 'documents') => {
+    setPanel(null);
+    setDealRoomTab(sub);
+    if (sub === 'documents') markDocsSeen();
+    if (sub === 'messages') markMsgsSeen();
+    const next = sub === 'documents' ? `${root}/deal-room` : `${root}/${sub}`;
+    if (typeof window !== 'undefined' && window.location.hash !== next) window.location.hash = next;
+    try { window.scrollTo({ top: 0 }); } catch {}
+  };
+
   const jumpTo = (k) => {
+    if (k === 'deal-room') {
+      openDealRoom(dealRoomTab);
+      return;
+    }
+    if (DEAL_ROOM_ALIASES[k]) {
+      openDealRoom(DEAL_ROOM_ALIASES[k]);
+      return;
+    }
     if (PANEL_ALIASES[k]) {
       openPanel(PANEL_ALIASES[k]);
       return;
@@ -473,9 +504,13 @@ export default function Owner({ deal: initial, me, tab }) {
   };
 
   const openPanel = (kind) => {
+    if (DEAL_ROOM_ALIASES[kind]) {
+      openDealRoom(DEAL_ROOM_ALIASES[kind]);
+      return;
+    }
     const clean = PANEL_ALIASES[kind] || kind;
     setPanel(clean);
-    const next = `${root}/${clean === 'documents' ? 'files' : clean}`;
+    const next = `${root}/${clean}`;
     if (typeof window !== 'undefined' && window.location.hash !== next) {
       window.location.hash = next;
     }
@@ -492,9 +527,20 @@ export default function Owner({ deal: initial, me, tab }) {
 
   useEffect(() => { try { window.scrollTo({ top: 0 }); } catch {} }, [active, panel]);
 
+  const ownerSections = SECTIONS.map(([k, label]) => (
+    k === 'deal-room' ? [k, label, docBadge + msgBadge] : [k, label]
+  ));
+  const showRecords = Boolean(CityRecords && canAccessCityRecords(SITE_KIND, 'owner', false));
+  const dealRoomTabs = [
+    { key: 'documents', label: 'Docs', badge: docBadge },
+    { key: 'messages', label: 'Messages', badge: msgBadge },
+    ...(showRecords ? [{ key: 'city-records', label: 'Records' }] : []),
+    { key: 'comps', label: 'Comps' },
+  ];
+
   return (
-    <div className="space-y-4">
-      <JumpNav sections={SECTIONS} active={active} onJump={jumpTo} base={root} />
+    <div className="space-y-3">
+      <JumpNav sections={ownerSections} active={active} onJump={jumpTo} base={root} />
 
       <InPagePanel open={Boolean(panel)} kind={panel || 'panel'} title={PANEL_TITLES[panel] || ''} onClose={closePanel}>
         {panel === 'photos' && (
@@ -502,20 +548,6 @@ export default function Owner({ deal: initial, me, tab }) {
             <UnitGallery deal={deal} me={me} role="owner" />
             <Photos deal={deal} role="owner" me={me} />
           </div>
-        )}
-        {panel === 'documents' && (
-          <Files deal={deal} role="owner" me={me} title="Every upload" canShare allowShare />
-        )}
-        {panel === 'messages' && (
-          <Messages deal={deal} me={me} role="owner" />
-        )}
-        {panel === 'city-records' && CityRecords && canAccessCityRecords(SITE_KIND, 'owner', false) && (
-          <Suspense fallback={<Empty>Loading…</Empty>}>
-            <CityRecords deal={deal} role="owner" />
-          </Suspense>
-        )}
-        {panel === 'comps' && (
-          <Comps deal={deal} me={me} role="owner" />
         )}
         {panel === 'activity' && (
           <Activity deal={deal} title="Recent activity" hideTitle />
@@ -593,6 +625,27 @@ export default function Owner({ deal: initial, me, tab }) {
       {show('tenants') && (
         <section id="sec-tenants" data-section="tenants" className="scroll-mt-20">
           <Tenants deal={deal} me={me} role="owner" />
+        </section>
+      )}
+
+      {show('deal-room') && (
+        <section id="sec-deal-room" data-section="deal-room" className="scroll-mt-20">
+          <DealRoomPanel tabs={dealRoomTabs} active={dealRoomTab} onSelect={openDealRoom}>
+            {dealRoomTab === 'documents' && (
+              <Files deal={deal} role="owner" me={me} title="Every upload" canShare allowShare />
+            )}
+            {dealRoomTab === 'messages' && (
+              <Messages deal={deal} me={me} role="owner" />
+            )}
+            {dealRoomTab === 'city-records' && showRecords && (
+              <Suspense fallback={<Empty>Loading…</Empty>}>
+                <CityRecords deal={deal} role="owner" />
+              </Suspense>
+            )}
+            {dealRoomTab === 'comps' && (
+              <Comps deal={deal} me={me} role="owner" />
+            )}
+          </DealRoomPanel>
         </section>
       )}
     </div>

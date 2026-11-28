@@ -169,7 +169,7 @@ export function Cover({ rows, items = null, empty, compact, open: controlledOpen
   if (!hero) return empty ? <p className="rounded-2xl bg-warm-soft/60 px-5 py-4 text-base text-ink-soft">{empty}</p> : null;
   const count = gallery.length;
   return (
-    <div className="overflow-hidden rounded-3xl bg-ink">
+    <div className={`overflow-hidden bg-ink ${compact ? 'rounded-2xl' : 'rounded-3xl'}`}>
       <button
         type="button"
         data-hero-photo
@@ -181,7 +181,7 @@ export function Cover({ rows, items = null, empty, compact, open: controlledOpen
         {count > 0 && (
           <span
             data-photo-count-badge
-            className="absolute bottom-2.5 right-3 inline-flex items-center gap-1.5 rounded-full bg-ink/80 px-2.5 py-1 text-xs font-semibold tabular-nums text-white shadow backdrop-blur"
+            className="absolute bottom-2 right-2.5 inline-flex items-center gap-1 rounded-full bg-ink/80 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white shadow backdrop-blur"
           >
             <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8">
               <rect x="2.5" y="4" width="15" height="12" rx="2" />

@@ -376,16 +376,16 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
   };
 
   return (
-    <Card className="border-2 border-ink">
+    <Card className="border-2 border-ink !p-3 sm:!p-4">
       <CardTitle center={sellerOnly}>{cleanTitle ? `The offer: ${cleanTitle}` : 'The offer'}</CardTitle>
       {hasSellerTable ? (
-        <div className="space-y-3.5">
+        <div className="space-y-3">
           {hasSummary && rows.length > 0 && (
-            <dl className={`grid grid-cols-2 gap-2 ${gridCols}`}>
+            <dl className={`grid grid-cols-2 gap-1.5 sm:gap-2 ${gridCols}`}>
               {rows.map((row) => (
-                <div key={row.label} className="rounded-2xl bg-paper p-2.5 text-center">
-                  <dt className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{row.label}</dt>
-                  <dd className="mt-1 text-sm font-semibold leading-snug text-ink">
+                <div key={row.label} className="rounded-xl bg-paper p-2 text-center">
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{row.label}</dt>
+                  <dd className="mt-0.5 text-xs font-semibold leading-snug text-ink sm:text-sm">
                     {row.overlay.length > 0 && OverlayTrigger
                       ? <OverlayTrigger lines={row.overlay}>{row.value}</OverlayTrigger>
                       : row.value}

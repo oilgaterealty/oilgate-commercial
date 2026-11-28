@@ -1,11 +1,9 @@
 import { evaluate, money, valueSummary } from '../lib/dealmath.js';
+import { GLOSSARY, abbrLines } from '../lib/glossary.js';
 import { useDealModel } from '../lib/useDealModel.js';
-import { SITE_KIND, canAccessCityRecords } from '../lib/site.js';
-import { Card, CardTitle } from '../components/Shell.jsx';
+import { Card, OverlayTrigger } from '../components/Shell.jsx';
 import { useUploads } from '../components/Files.jsx';
 import { Cover, useDealGallery } from '../components/Photos.jsx';
-import { OverviewActionButtons } from '../components/OverlaySheet.jsx';
-import { useSheetBadges } from '../lib/sheetBadges.js';
 import { WorkBoard } from '../components/DealWorkspace.jsx';
 import Activity from '../components/Activity.jsx';
 
@@ -14,9 +12,9 @@ const PREVIEWS = [['seller', 'Seller'], ['realtor', 'Realtor'], ['reviewer', 'Re
 
 function Tile({ label, children, strong }) {
   return (
-    <div className={`rounded-2xl p-3 ${strong ? 'bg-ink text-white' : 'bg-paper'}`}>
-      <dt className={`text-xs ${strong ? 'text-warm' : 'text-ink-soft'}`}>{label}</dt>
-      <dd className="mt-1 font-display text-xl font-semibold leading-tight">{children}</dd>
+    <div className={`rounded-xl p-2 sm:p-2.5 ${strong ? 'bg-ink text-white' : 'bg-paper'}`}>
+      <dt className={`text-[11px] leading-tight ${strong ? 'text-warm' : 'text-ink-soft'}`}>{label}</dt>
+      <dd className="mt-0.5 font-display text-base font-semibold leading-tight tabular-nums sm:text-lg">{children}</dd>
     </div>
   );
 }
@@ -27,25 +25,32 @@ function CurrentOffer({ base, setBase, owner, field = 'askPrice', label = 'Selle
   const v = base[field];
   if (!owner) return <Tile label={label} strong>{v ? money(+v) : 'Not set yet'}</Tile>;
   return (
-    <div className="rounded-2xl bg-ink p-3 text-white">
-      <label htmlFor={`offer-${field}`} className="text-xs text-warm">{label}</label>
-      <div className="relative mt-1">
-        <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-display text-xl text-white/60">$</span>
-        <input id={`offer-${field}`} type="number" inputMode="decimal" min={0} step={5000} value={v ?? ''} placeholder="Type it" onChange={(e) => setBase({ ...base, [field]: e.target.value === '' ? '' : +e.target.value })}
-          className="w-full rounded-lg border border-white/20 bg-white/10 py-1 pl-6 pr-2 font-display text-xl font-semibold text-white outline-none focus:border-warm" />
+    <div className="rounded-xl bg-ink p-2 text-white sm:p-2.5">
+      <label htmlFor={`offer-${field}`} className="block text-[11px] leading-tight text-warm">{label}</label>
+      <div className="relative mt-0.5">
+        <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 font-display text-base text-white/60 sm:text-lg">$</span>
+        <input
+          id={`offer-${field}`}
+          type="number"
+          inputMode="decimal"
+          min={0}
+          step={5000}
+          value={v ?? ''}
+          placeholder="Type it"
+          onChange={(e) => setBase({ ...base, [field]: e.target.value === '' ? '' : +e.target.value })}
+          className="w-full rounded-lg border border-white/20 bg-white/10 py-0.5 pl-5 pr-1.5 font-display text-base font-semibold text-white outline-none focus:border-warm sm:text-lg"
+        />
       </div>
     </div>
   );
 }
 
-// Short phone-first overview for the owner.
-export default function Dashboard({ deal, me, role = 'owner', preview, onJump, onOpenPanel, onOpenNumbers }) {
+// Compact phone-first overview for the owner.
+export default function Dashboard({ deal, me, role = 'owner', preview, onJump, onOpenPanel }) {
   const owner = role === 'owner' && !preview;
   const root = preview ? `#/d/${deal.slug}/view/${role}` : `#/d/${deal.slug}`;
   const [rows] = useUploads(deal);
   const gallery = useDealGallery(deal, role, preview, { externalRows: rows });
-  const docs = (rows || []).filter((r) => r.kind === 'document');
-  const { docBadge, msgBadge } = useSheetBadges({ deal, me, role, preview, docs });
   const model = useDealModel(deal, { owner, onlyShared: role === 'owner' ? undefined : role });
   const { offers, base, setBase, plan } = model;
   const effectiveBase = {
@@ -57,27 +62,45 @@ export default function Dashboard({ deal, me, role = 'owner', preview, onJump, o
   const evals = (offers || []).map((x) => ({ x, e: evaluate(x.structure, x.inputs, effectiveBase) }));
   const best = evals.reduce((a, b) => (!a || b.e.keepMonthly > a.e.keepMonthly ? b : a), null);
   const o = evaluate('cash', {}, effectiveBase).operating;
+  const val = valueSummary({ base: { ...o.b, ...effectiveBase }, noi: o.noi, units: o.b.units });
   const shownValue = Boolean(effectiveBase?.opex)
-    ? (valueSummary({ base: { ...o.b, ...effectiveBase }, noi: o.noi, units: o.b.units }).income ?? o.b.value)
+    ? (val.income ?? o.b.value)
     : o.b.value;
   const ready = offers !== null;
   const openPanel = (kind) => (onOpenPanel ? onOpenPanel(kind) : onJump?.(kind, root));
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       {model.error && <p role="alert" className="text-sm text-red-700">{model.error}</p>}
       {gallery.items.length > 0 && (
         <Cover items={gallery.items} compact onOpenUnitGallery={() => openPanel('photos')} />
       )}
-      <Card>
-        <CardTitle aside={<a className="inline-flex min-h-[36px] items-center text-sm underline" href={`${root}/offers`} onClick={onJump ? (e) => { e.preventDefault(); onJump('offers', root); } : undefined}>Compare the offers</a>}>Deal at a glance</CardTitle>
-        <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+      <Card className="!p-3 sm:!p-4">
+        <div className="mb-2 flex flex-nowrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <h2 className="truncate font-display text-base font-semibold sm:text-xl">Deal at a glance</h2>
+            <span className="hidden shrink-0 rounded-full bg-paper px-2 py-0.5 text-[11px] font-medium text-ink-soft sm:inline-flex">
+              {o.b.units} units · {cap(deal.status)}
+            </span>
+          </div>
+          <a
+            className="inline-flex min-h-[32px] shrink-0 items-center whitespace-nowrap text-xs font-medium underline underline-offset-2 sm:text-sm"
+            href={`${root}/offers`}
+            onClick={onJump ? (e) => { e.preventDefault(); onJump('offers', root); } : undefined}
+          >
+            Compare the offers
+          </a>
+        </div>
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {OFFER_TILES.map(([f, l]) => <CurrentOffer key={f} field={f} label={l} base={base} setBase={setBase} owner={owner} />)}
           <Tile label="Best cash flow" strong>{ready ? (best ? `${money(best.e.keepMonthly)}/mo` : 'No offers yet') : '…'}</Tile>
-          <Tile label="Value after repairs">{money(shownValue)}</Tile>
-          <Tile label="Repair budget">{money(o.b.rehab)}</Tile>
-          <Tile label="Units">{o.b.units}</Tile>
-          <Tile label="Status">{cap(deal.status)}</Tile>
+          <Tile label={<OverlayTrigger label={GLOSSARY.ARV.full} lines={abbrLines('ARV')} className="underline decoration-dotted underline-offset-2">ARV</OverlayTrigger>}>
+            <OverlayTrigger lines={abbrLines('ARV', val?.incomeOverlay)}>{money(shownValue)}</OverlayTrigger>
+          </Tile>
+          <Tile label={<OverlayTrigger label={GLOSSARY.NOI.full} lines={abbrLines('NOI')} className="underline decoration-dotted underline-offset-2">NOI</OverlayTrigger>}>
+            <OverlayTrigger lines={abbrLines('NOI')}>{money(o.noi)}/yr</OverlayTrigger>
+          </Tile>
+          <Tile label="Repairs">{money(o.b.rehab)}</Tile>
         </dl>
         {owner && model.saved && model.saved !== 'Saved' && (
           <div role="status" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink">
@@ -98,22 +121,18 @@ export default function Dashboard({ deal, me, role = 'owner', preview, onJump, o
           </div>
         )}
       </Card>
-      <OverviewActionButtons
-        showDocuments
-        showMessages
-        showCityRecords={canAccessCityRecords(SITE_KIND, role, preview)}
-        showComps
-        docCount={docBadge}
-        msgCount={msgBadge}
-        onOpenDocuments={() => openPanel('documents')}
-        onOpenMessages={() => openPanel('messages')}
-        onOpenCityRecords={() => openPanel('city-records')}
-        onOpenComps={() => openPanel('comps')}
-      />
       {owner && (
-        <div className="flex flex-wrap items-center gap-1.5 text-sm">
-          <span className="mr-1 text-ink-soft">See as</span>
-          {PREVIEWS.map(([k, l]) => <a key={k} href={`#/d/${deal.slug}/view/${k}`} className="inline-flex min-h-[36px] shrink-0 items-center whitespace-nowrap rounded-full border border-line bg-white px-2.5 py-1 text-xs font-medium hover:border-ink sm:text-sm">{l}</a>)}
+        <div className="flex flex-nowrap items-center gap-1 overflow-x-auto text-xs">
+          <span className="mr-0.5 shrink-0 text-ink-soft">See as</span>
+          {PREVIEWS.map(([k, l]) => (
+            <a
+              key={k}
+              href={`#/d/${deal.slug}/view/${k}`}
+              className="inline-flex min-h-[32px] shrink-0 items-center whitespace-nowrap rounded-full border border-line bg-white px-2 py-1 text-[11px] font-medium hover:border-ink sm:px-2.5 sm:text-xs"
+            >
+              {l}
+            </a>
+          ))}
         </div>
       )}
       <WorkBoard deal={deal} me={me} role={role} preview={preview} compactLimit={3} />

@@ -110,7 +110,7 @@ test('lead_guest role is removed from UI; viewer gets photos + property facts on
   assert.doesNotMatch(dealRoomSrc, /lead_guest|LeadGuest/);
 
   const reviewerSrc = read('src/views/Reviewer.jsx');
-  assert.match(reviewerSrc, /The property/);
+  assert.match(reviewerSrc, /Seller’s latest offer/);
   assert.match(reviewerSrc, /<PropertyFacts\b/);
   assert.doesNotMatch(reviewerSrc, /10-unit residential property/);
   assert.doesNotMatch(reviewerSrc, /lead_guest/);
@@ -133,8 +133,8 @@ test('0018 scopes lender City Records to city_records prefix/folder and updates 
   assert.match(termsReadPol, /lender_uid = auth\.uid\(\)/);
 
   const lenderSrc = read('src/views/Lender.jsx');
-  assert.match(lenderSrc, /showDocuments/);
-  assert.match(lenderSrc, /showCityRecords=\{canAccessCityRecords/);
+  assert.match(lenderSrc, /key:\s*'documents',\s*label:\s*'Docs'/);
+  assert.match(lenderSrc, /const showRecords = canAccessCityRecords/);
   assert.match(lenderSrc, /<CityRecords /);
 
   const formatMod = await import('../src/lib/format.js');

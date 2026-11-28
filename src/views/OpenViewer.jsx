@@ -189,65 +189,63 @@ export default function OpenViewer({ slug, token, tab }) {
   };
 
   return (
-    <Shell>
-      <div className="space-y-6">
+    <Shell
+      head={(
+        <div className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden sm:gap-2.5">
+          <h1 className="shrink-0 whitespace-nowrap font-display text-[15px] font-semibold leading-tight tracking-tight sm:text-2xl">
+            {deal.title || deal.address}
+          </h1>
+          {city && (
+            <span className="min-w-0 truncate whitespace-nowrap text-[10px] font-medium uppercase tracking-[0.04em] text-warm sm:text-xs sm:tracking-[0.14em]">
+              {city}
+            </span>
+          )}
+        </div>
+      )}
+    >
+      <div className="space-y-3">
         <InPagePanel open={unitGalleryOpen} kind="photos" title="Photos by unit" backLabel="Overview" onClose={() => setUnitGalleryOpen(false)}>
           <UnitGallery deal={deal} role="viewer" preview snapshotPhotos={walkthroughPhotos} />
         </InPagePanel>
 
         {!unitGalleryOpen && (
           <>
-            <section aria-label="Property hero" className="overflow-hidden rounded-3xl border border-line bg-ink text-white shadow-[0_1px_0_rgba(20,33,61,0.04)]">
-              {featuredPhoto && (
-                <>
-                  <button
-                    type="button"
-                    data-hero-photo
-                    onClick={() => setHeroOpen(0)}
-                    aria-label={galleryItems.length > 1 ? `Open all ${galleryItems.length} photos` : 'Open featured photo'}
-                    className="relative block w-full cursor-zoom-in bg-ink"
-                  >
-                    <img
-                      src={featuredPhoto.url}
-                      alt={featuredPhoto.alt}
-                      className="h-40 w-full object-cover sm:h-52"
-                    />
-                    {galleryItems.length > 0 && (
-                      <span
-                        data-photo-count-badge
-                        className="absolute bottom-2.5 right-3 inline-flex items-center gap-1.5 rounded-full bg-ink/80 px-2.5 py-1 text-xs font-semibold tabular-nums text-white shadow backdrop-blur"
-                      >
-                        <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8">
-                          <rect x="2.5" y="4" width="15" height="12" rx="2" />
-                          <circle cx="7.5" cy="8.5" r="1.25" fill="currentColor" stroke="none" />
-                          <path d="M3.5 14l4.5-4 3 2.5 2.5-2 3 3.5" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                        <span>{galleryItems.length === 1 ? '1 photo' : `${galleryItems.length} photos`}</span>
-                      </span>
-                    )}
-                  </button>
-                  <PhotoViewer
-                    items={galleryItems}
-                    index={heroOpen}
-                    onIndex={setHeroOpen}
-                    onOpenUnitGallery={walkthroughPhotos.length > 0 ? () => setUnitGalleryOpen(true) : undefined}
+            {featuredPhoto && (
+              <section aria-label="Property hero" className="overflow-hidden rounded-2xl bg-ink text-white">
+                <button
+                  type="button"
+                  data-hero-photo
+                  onClick={() => setHeroOpen(0)}
+                  aria-label={galleryItems.length > 1 ? `Open all ${galleryItems.length} photos` : 'Open featured photo'}
+                  className="relative block w-full cursor-zoom-in bg-ink"
+                >
+                  <img
+                    src={featuredPhoto.url}
+                    alt={featuredPhoto.alt}
+                    className="h-20 w-full object-cover sm:h-24"
                   />
-                </>
-              )}
-              <div className="p-5 sm:p-8">
-                {city && (
-                  <p className="text-xs font-medium uppercase tracking-[0.18em] text-warm sm:text-sm">
-                    {city}
-                  </p>
-                )}
-                <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight break-words sm:text-5xl">
-                  {deal.title || deal.address}
-                </h1>
-                {deal.address && deal.address !== deal.title && !city && (
-                  <p className="mt-1 text-sm font-medium text-white/85">{deal.address}</p>
-                )}
-              </div>
-            </section>
+                  {galleryItems.length > 0 && (
+                    <span
+                      data-photo-count-badge
+                      className="absolute bottom-2 right-2.5 inline-flex items-center gap-1 rounded-full bg-ink/80 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white shadow backdrop-blur"
+                    >
+                      <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8">
+                        <rect x="2.5" y="4" width="15" height="12" rx="2" />
+                        <circle cx="7.5" cy="8.5" r="1.25" fill="currentColor" stroke="none" />
+                        <path d="M3.5 14l4.5-4 3 2.5 2.5-2 3 3.5" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                      <span>{galleryItems.length === 1 ? '1 photo' : `${galleryItems.length} photos`}</span>
+                    </span>
+                  )}
+                </button>
+                <PhotoViewer
+                  items={galleryItems}
+                  index={heroOpen}
+                  onIndex={setHeroOpen}
+                  onOpenUnitGallery={walkthroughPhotos.length > 0 ? () => setUnitGalleryOpen(true) : undefined}
+                />
+              </section>
+            )}
 
             {facts ? (
               <PropertyFacts slug={deal.slug} />
