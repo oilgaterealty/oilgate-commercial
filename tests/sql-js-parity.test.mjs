@@ -15,13 +15,11 @@ const near = (a, b, tol = 1) => assert.ok(Math.abs(a - b) <= tol, `${a} not with
 
 const fmtMoney = (v) => (v === null || v === undefined ? '—' : `${v < 0 ? '−' : ''}$${Math.round(Math.abs(v)).toLocaleString('en-US')}`);
 
-// Pure reference simulator matching SQL functions in supabase/migrations/0042_charlotte_layout_cleanup.sql.
+// Pure reference simulator matching SQL functions in supabase/migrations/0044_seller_ledger_canonical_noi.sql.
 function runSqlFormulaMirror({ base, plan, offer }) {
   const opex = base?.opex && Object.keys(base.opex).length ? base.opex : plan.opex;
   const laundry = base?.laundry || plan?.laundry;
   const rent = Math.max(0, Number(base.rent) || 0);
-  const wifiAdd = Math.max(0, Number(opex?.wifiRentAddPerUnit) || 0);
-  const effRent = rent > 0 ? rent + wifiAdd : 0;
   const calc = computeOpex({ opex, laundry, units: 10, rentedUnits: 10, grossRentMonthly: 10 * rent, applyVacancy: true, capRate: base.valueCapRate || 9 });
   const closing = Math.max(0, Number(offer.inputs?.closing) || 0);
   const renoFromSeller = Boolean(offer.inputs?.renoFromSeller);
@@ -51,8 +49,8 @@ function runSqlFormulaMirror({ base, plan, offer }) {
   const endMonth = Math.max(1, plan.refiMonth || 12, maxStartMonth);
   for (let m = 1; m <= endMonth; m++) {
     const rented = unitStarts.filter((s) => s <= m).length;
-    const rowOpex = computeOpex({ opex, laundry, units: 10, rentedUnits: rented, grossRentMonthly: rented * rent, applyVacancy: false, capRate: base.valueCapRate || 9 });
-    let rem = rented * effRent + (rowOpex.waterBillBackMonthly || 0);
+    const rowOpex = computeOpex({ opex, laundry, units: 10, rentedUnits: rented, grossRentMonthly: rented * rent, applyVacancy: true, capRate: base.valueCapRate || 9 });
+    let rem = Math.max(0, (rowOpex.effectiveRentMonthly || 0) + (rowOpex.waterBillBackMonthly || 0) + (rowOpex.laundryNetMonthly || 0));
     const bills = rowOpex.totalExpensesMonthly + (10 - rented) * emptyMo;
     if (offer.inputs?.billsFromRent) {
       const bp = Math.min(rem, bills);

@@ -24,6 +24,10 @@ const loadLenderLib =
   import.meta.env.VITE_SITE_KIND === 'public' || import.meta.env.VITE_SITE_KIND === 'seller'
     ? null
     : () => import('../lib/lenderModel.js');
+const loadCompareLib =
+  import.meta.env.VITE_SITE_KIND === 'public' || import.meta.env.VITE_SITE_KIND === 'seller'
+    ? null
+    : () => import('../lib/offerCompare.js');
 
 const stepFor = (unit, label) => (unit === '%' ? 0.25 : unit === 'x' ? 0.05 : unit === 'n' ? 1 : /\/ mo/.test(label) ? 25 : 1000);
 
@@ -485,6 +489,8 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
   const [leadErr, setLeadErr] = useState('');
   const [planLib, setPlanLib] = useState(null);
   const [lenderLib, setLenderLib] = useState(null);
+  const [compareLib, setCompareLib] = useState(null);
+  const [compareContUsed, setCompareContUsed] = useState(false);
   const [fetchedComps, setFetchedComps] = useState([]);
   const [fetchedLeadGuide, setFetchedLeadGuide] = useState(null);
   const canPlan = Boolean(owner && !onlyShared && canAccessDealPlan(SITE_KIND, role, preview) && loadPlanLib);
@@ -495,9 +501,13 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
     let alive = true;
     if (!owner || !loadLenderLib) {
       setLenderLib(null);
+      setCompareLib(null);
       return () => { alive = false; };
     }
     loadLenderLib().then((lib) => { if (alive) setLenderLib(lib); }).catch(() => { if (alive) setLenderLib(null); });
+    if (loadCompareLib) {
+      loadCompareLib().then((lib) => { if (alive) setCompareLib(lib); }).catch(() => { if (alive) setCompareLib(null); });
+    }
     return () => { alive = false; };
   }, [owner]);
 
@@ -619,14 +629,29 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
       || sortedOffers[0]
       || null;
     const sellerStory = sellerOffer ? stories[sellerOffer.id] : null;
+    const contingencyTotal = Math.max(0, Number(sharedPlan?.contingency ?? effectiveBase?.contingency ?? 0) || 0);
+    const activeContUsed = compareContUsed ? contingencyTotal : 0;
+    const cmp = compareLib?.compareSellerVsBridge && sellerOffer
+      ? compareLib.compareSellerVsBridge({
+          deal,
+          base: effectiveBase,
+          plan: sharedPlan || {},
+          offer: sellerOffer,
+          guide: sellerStory?.unitsGuide || effectiveLeadGuide || null,
+          comps,
+          contingencyUsed: activeContUsed,
+        })
+      : null;
     const bridgePkg = lenderLib?.buildLenderPackage
       ? lenderLib.buildLenderPackage({
           deal,
           plan: sharedPlan || {},
           base: effectiveBase,
+          offer: sellerOffer,
           guide: sellerStory?.unitsGuide || effectiveLeadGuide || null,
           comps,
           lens: 'bridge',
+          contingencyUsed: activeContUsed,
         })
       : null;
     const bridgeCashLeft = bridgePkg?.refiCheck
@@ -646,6 +671,74 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
               </button>
             )}
           </div>
+        )}
+
+        {cmp && (
+          <section data-owner-compare="1a-vs-1b" className="space-y-3 rounded-3xl border border-line bg-white p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-display text-lg font-semibold text-ink sm:text-xl">1A vs 1B</h3>
+                <span className="rounded-full bg-warm-soft px-2.5 py-0.5 text-xs font-semibold text-ink">
+                  {cmp.refiLtv}% LTV
+                </span>
+              </div>
+              {cmp.contingencyTotal > 0 && (
+                <div className="inline-flex rounded-full border border-line bg-paper p-0.5 text-xs" role="group" aria-label="Contingency treatment">
+                  <button
+                    type="button"
+                    onClick={() => setCompareContUsed(false)}
+                    aria-pressed={!compareContUsed}
+                    className={`rounded-full px-3 py-1 font-medium transition ${!compareContUsed ? 'bg-ink text-white' : 'text-ink-soft hover:text-ink'}`}
+                  >
+                    Contingency unused
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCompareContUsed(true)}
+                    aria-pressed={compareContUsed}
+                    className={`rounded-full px-3 py-1 font-medium transition ${compareContUsed ? 'bg-ink text-white' : 'text-ink-soft hover:text-ink'}`}
+                  >
+                    Contingency used
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <div className="rounded-2xl bg-paper p-3 text-center">
+                <dt className="text-xs text-ink-soft">1A advantage ({cmp.horizonMonths} mo)</dt>
+                <dd className={`mt-1 font-display text-xl font-semibold ${cmp.selected.diff.advantageTotalCash >= 0 ? 'text-good' : 'text-red-700'}`}>
+                  <OverlayTrigger lines={cmp.overlays.advantage}>
+                    {cmp.signed(cmp.selected.diff.advantageTotalCash)}
+                  </OverlayTrigger>
+                </dd>
+              </div>
+              <div className="rounded-2xl bg-paper p-3 text-center">
+                <dt className="text-xs text-ink-soft">1A Seller ({cmp.horizonMonths} mo)</dt>
+                <dd className="mt-1 font-display text-xl font-semibold text-ink">
+                  <OverlayTrigger lines={cmp.overlays.seller}>
+                    {money(cmp.selected.seller.totalCash)}
+                  </OverlayTrigger>
+                </dd>
+              </div>
+              <div className="rounded-2xl bg-paper p-3 text-center">
+                <dt className="text-xs text-ink-soft">1B Bridge ({cmp.horizonMonths} mo)</dt>
+                <dd className="mt-1 font-display text-xl font-semibold text-ink">
+                  <OverlayTrigger lines={cmp.overlays.bridge}>
+                    {money(cmp.selected.bridge.totalCash)}
+                  </OverlayTrigger>
+                </dd>
+              </div>
+              <div className="rounded-2xl bg-paper p-3 text-center">
+                <dt className="text-xs text-ink-soft">Refi cash gap (full ask)</dt>
+                <dd className={`mt-1 font-display text-xl font-semibold ${cmp.selected.diff.commitmentRefiGap >= 0 ? 'text-ink' : 'text-red-700'}`}>
+                  <OverlayTrigger lines={cmp.overlays.refiGap}>
+                    {cmp.signed(cmp.selected.diff.commitmentRefiGap)}
+                  </OverlayTrigger>
+                </dd>
+              </div>
+            </dl>
+          </section>
         )}
 
         <div className="grid items-start gap-4 lg:grid-cols-2">
@@ -721,12 +814,25 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
               <dl className="grid grid-cols-2 gap-2.5">
                 <div className="rounded-2xl bg-paper p-3 text-center">
                   <dt className="text-xs text-ink-soft">Bridge loan ask</dt>
-                  <dd className="mt-1 font-display text-xl font-semibold text-ink">{money(bridgePkg.totalLoan)}</dd>
+                  <dd className="mt-1 font-display text-xl font-semibold text-ink">
+                    <OverlayTrigger lines={[
+                      `Total commitment: ${money(bridgePkg.commitment)}.`,
+                      `Actual advanced principal: ${money(bridgePkg.actualAdvancedPrincipal)} (${money(bridgePkg.undrawnCommitment)} undrawn contingency excluded from payoff).`,
+                      `Origination (${bridgePkg.pointsPct}% on full commitment): ${money(bridgePkg.points)}.`,
+                    ]}>
+                      {money(bridgePkg.totalLoan)}
+                    </OverlayTrigger>
+                  </dd>
                 </div>
                 <div className="rounded-2xl bg-paper p-3 text-center">
                   <dt className="text-xs text-ink-soft">Refinance takeout</dt>
                   <dd className={`mt-1 font-display text-xl font-semibold ${bridgeCashLeft >= 0 ? 'text-good' : 'text-ink'}`}>
-                    {money(bridgePkg.refiCheck?.newLoan ?? bridgePkg.refiCheck?.loan ?? 0)}
+                    <OverlayTrigger lines={[
+                      `${bridgePkg.refiCheck?.refiLtv}% LTV · Value ${money(bridgePkg.value)} · Loan ${money(bridgePkg.refiCheck?.newLoan ?? 0)}.`,
+                      `Net proceeds after ${money(bridgePkg.refiCheck?.refiFeesTotal ?? 0)} refi fees: ${money(bridgePkg.refiCheck?.netProceeds ?? 0)}.`,
+                    ]}>
+                      {money(bridgePkg.refiCheck?.newLoan ?? bridgePkg.refiCheck?.loan ?? 0)}
+                    </OverlayTrigger>
                   </dd>
                 </div>
                 <div className="rounded-2xl bg-paper p-3 text-center">
@@ -736,7 +842,13 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
                 <div className="rounded-2xl bg-paper p-3 text-center">
                   <dt className="text-xs text-ink-soft">{bridgeCashLeft >= 0 ? 'Cash out at refi' : 'Cash needed at refi'}</dt>
                   <dd className={`mt-1 font-display text-lg font-semibold ${bridgeCashLeft >= 0 ? 'text-good' : 'text-red-700'}`}>
-                    {money(Math.abs(bridgeCashLeft))}
+                    <OverlayTrigger lines={[
+                      `Net refi proceeds: ${money(bridgePkg.refiCheck?.netProceeds ?? 0)}.`,
+                      `Actual-draws payoff: ${money(bridgePkg.bridgePayoff)} (${money(bridgePkg.actualAdvancedPrincipal)} advanced + ${money(bridgePkg.deferredInterest)} draw-based deferred interest).`,
+                      `12-month total interest (${bridgePkg.timingBasis === 'beginning_of_month' ? 'beginning-of-month draws' : 'initial balance'}): ${money(bridgePkg.totalHoldInterest)} (${money(bridgePkg.paidInterest)} paid during hold).`,
+                    ]}>
+                      {money(Math.abs(bridgeCashLeft))}
+                    </OverlayTrigger>
                   </dd>
                 </div>
               </dl>

@@ -14,6 +14,7 @@ import {
   resolveCanonicalOpex,
   resolveCanonicalUpside,
 } from './opex.js';
+import { overallRepairBudget, planMonthlyWorkDraws } from './dealplan.js';
 export { moneyCents };
 
 // Pure lender package derivation for three separate tabs: Bridge, Private, DSCR.
@@ -123,7 +124,7 @@ const firstText = (...vals) => {
   return '';
 };
 
-export function buildLenderPackage({ base = {}, offer = null, guide = null, valSummary = null, lens = 'bridge' } = {}) {
+export function buildLenderPackage({ deal = null, plan = null, base = {}, offer = null, guide = null, valSummary = null, lens = 'bridge', contingencyUsed = null } = {}) {
   const baseLens = LENDER_LENSES[lens] || LENDER_LENSES.bridge;
   const x = offer?.inputs && typeof offer.inputs === 'object' ? offer.inputs : {};
   const rf = guide?.refi || {};
@@ -140,9 +141,11 @@ export function buildLenderPackage({ base = {}, offer = null, guide = null, valS
     rf.sellerNotePrincipal,
     rf.sellerPayoff,
   );
+  const planRepairsTotal = plan ? overallRepairBudget(plan) : 0;
   const repairs = pos(
     guide?.costSummary?.total,
     gb.repairs,
+    planRepairsTotal,
     base?.rehab,
     base?.bridgeRepairs,
   );
@@ -187,12 +190,78 @@ export function buildLenderPackage({ base = {}, offer = null, guide = null, valS
   const initialMonthlyInterest = (initialDrawn * ratePct) / 100 / 12;
   const fullMonthlyInterest = (totalLoan * ratePct) / 100 / 12;
   const monthlyInterest = initialMonthlyInterest;
-  const deferredInterest = initialMonthlyInterest * deferredMonths;
+
+  const contingency = Math.max(0, num(plan?.contingency, num(guide?.contingency, num(base?.contingency, 0))));
+  const hasPlanSchedule = Boolean(plan && ((Array.isArray(plan.units) && plan.units.length > 0) || (Array.isArray(plan.costs) && plan.costs.length > 0)));
+  const effectiveContingencyUsed = contingencyUsed !== null && contingencyUsed !== undefined
+    ? Math.max(0, Math.min(contingency, num(contingencyUsed, 0)))
+    : contingency;
+  const drawInfo = hasPlanSchedule
+    ? planMonthlyWorkDraws(base, plan, termMonths, { contingencyUsed: effectiveContingencyUsed })
+    : null;
+  const drawScale = fundedRepairs > 0 && rehabMode !== 'no_rehab'
+    ? (drawInfo && drawInfo.workBudget + contingency > 0 ? Math.min(1, fundedRepairs / (drawInfo.workBudget + contingency)) : 1)
+    : 0;
+  const scaledDraws = drawInfo ? drawInfo.draws.map((d) => d * drawScale) : [];
+  const drawnRepairAmount = drawInfo
+    ? Math.min(fundedRepairs, scaledDraws.reduce((s, v) => s + v, 0))
+    : (contingencyUsed !== null && contingencyUsed !== undefined && fundedRepairs >= contingency
+      ? Math.max(0, fundedRepairs - (contingency - effectiveContingencyUsed))
+      : fundedRepairs);
+  const undrawnCommitment = contingencyUsed !== null && contingencyUsed !== undefined
+    ? Math.max(0, fundedRepairs - drawnRepairAmount)
+    : 0;
+  const actualAdvancedPrincipal = Math.max(0, totalLoan - undrawnCommitment);
+
+  const computeHoldInterestSchedule = (basis) => {
+    const monthlyRate = ratePct / 100 / 12;
+    let deferred = 0;
+    let paid = 0;
+    let total = 0;
+    if (rehabMode === 'draws_dutch' || rehabMode === 'at_closing') {
+      const mInt = totalLoan * monthlyRate;
+      const defM = Math.min(termMonths, Math.max(0, deferredMonths));
+      deferred = mInt * defM;
+      paid = mInt * Math.max(0, termMonths - defM);
+      total = deferred + paid;
+      return { deferred, paid, total };
+    }
+    if (rehabMode === 'no_rehab' || !drawInfo || drawInfo.totalDraws <= 0) {
+      const mInt = initialDrawn * monthlyRate;
+      const defM = Math.min(termMonths, Math.max(0, deferredMonths));
+      deferred = mInt * defM;
+      paid = mInt * Math.max(0, termMonths - defM);
+      total = deferred + paid;
+      return { deferred, paid, total };
+    }
+    let bal = initialDrawn;
+    for (let m = 1; m <= termMonths; m++) {
+      const monthDraw = scaledDraws[m - 1] || 0;
+      if (basis === 'month_end') bal = Math.min(actualAdvancedPrincipal, bal + monthDraw);
+      const intM = bal * monthlyRate;
+      total += intM;
+      if (m <= deferredMonths) deferred += intM;
+      else paid += intM;
+      if (basis !== 'month_end') bal = Math.min(actualAdvancedPrincipal, bal + monthDraw);
+    }
+    return { deferred, paid, total };
+  };
+
+  const bomInterest = computeHoldInterestSchedule('beginning_of_month');
+  const meInterest = computeHoldInterestSchedule('month_end');
+  const deferredInterest = bomInterest.deferred;
+  const paidInterest = bomInterest.paid;
+  const totalHoldInterest = bomInterest.total;
+  const monthEndDeferredInterest = meInterest.deferred;
+  const monthEndTotalInterest = meInterest.total;
+
   const isDrawsMode = rehabMode === 'draws_non_dutch' || rehabMode === 'draws_dutch';
   const drawCount = fundedRepairs > 0 && isDrawsMode ? (firstSet(base?.bridgeDrawCount) ?? 4) : 0;
   const drawFeesTotal = drawFee * drawCount;
   const bridgePrepayInfo = parsePrepayPenalty(prepayment, totalLoan);
-  const bridgePayoff = totalLoan + deferredInterest + drawFeesTotal + (bridgePrepayInfo.modeled ? bridgePrepayInfo.amount : 0);
+  const prepayAmt = bridgePrepayInfo.modeled ? bridgePrepayInfo.amount : 0;
+  const bridgePayoff = actualAdvancedPrincipal + deferredInterest + drawFeesTotal + prepayAmt;
+  const fullCommitmentPayoff = totalLoan + deferredInterest + drawFeesTotal + prepayAmt;
   const feesTotal = closing + processing + points + deferredInterest + drawFeesTotal;
 
   // 2. Private (individuals pooling: 8%, no processing, $20,000 minimum)
@@ -893,11 +962,23 @@ export function buildLenderPackage({ base = {}, offer = null, guide = null, valS
     feesTotal,
     subtotal,
     totalLoan,
+    commitment: totalLoan,
+    contingency,
+    contingencyUsed: effectiveContingencyUsed,
+    undrawnCommitment,
+    actualAdvancedPrincipal,
     initialDrawn,
     initialMonthlyInterest,
     fullMonthlyInterest,
     monthlyInterest,
+    paidInterest,
+    totalHoldInterest,
+    monthEndDeferredInterest,
+    monthEndTotalInterest,
+    drawSchedule: scaledDraws,
+    timingBasis: drawInfo && rehabMode === 'draws_non_dutch' ? 'beginning_of_month' : 'initial_balance',
     bridgePayoff,
+    fullCommitmentPayoff,
     downPayment,
     ltcPct,
     rehabMode,

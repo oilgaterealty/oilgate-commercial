@@ -81,6 +81,45 @@ export function spread(cost, start, end) {
   return out;
 }
 
+// Monthly repair/cost draw schedule derived from the canonical week-by-week plan schedule.
+export function planMonthlyWorkDraws(baseIn = {}, planIn = {}, months = 12, { contingencyUsed = 0 } = {}) {
+  const plan = normalizePlan(planIn);
+  const units = unitSchedule(baseIn, plan);
+  const totalMonths = Math.max(1, Math.round(num(months, 12)));
+  const draws = Array.from({ length: totalMonths }, () => 0);
+  const addMonth = (m, amt) => {
+    const idx = Math.max(0, Math.min(totalMonths - 1, Math.round(num(m, 1)) - 1));
+    draws[idx] += amt;
+  };
+  for (const c of plan.costs) {
+    const amt = num(c.cost);
+    if (!amt) continue;
+    for (const [m, v] of Object.entries(spread(amt, c.start, c.end))) addMonth(m, v);
+  }
+  for (const u of units) {
+    const amt = num(u.rehab);
+    if (!amt) continue;
+    for (const [m, v] of Object.entries(spread(amt, Math.min(plan.rehabStartWeek, u.ready), u.ready))) addMonth(m, v);
+  }
+  const workBudget = draws.reduce((s, v) => s + v, 0);
+  const cont = Math.max(0, Math.min(plan.contingency, num(contingencyUsed, 0)));
+  if (cont > 0) {
+    if (workBudget > 0) {
+      for (let i = 0; i < totalMonths; i++) {
+        draws[i] += (cont * draws[i]) / workBudget;
+      }
+    } else {
+      draws[0] += cont;
+    }
+  }
+  return {
+    draws,
+    workBudget,
+    contingencyUsed: cont,
+    totalDraws: workBudget + cont,
+  };
+}
+
 export function normalizePlan(raw) {
   let p = raw;
   if (typeof p === 'string') { try { p = JSON.parse(p); } catch { p = {}; } }
@@ -540,13 +579,16 @@ export function monthlyPlan(structure, inputsIn = {}, baseIn = {}, planIn = {}) 
       if (structure === 'wrap' && x.billsFromRent && !refied) {
         const wrapIntAccrued = wrapPrincipalBal * (x.rate / 100 / 12);
         const fullNoteMo = x.amortYears > 0 ? Math.min(pmt(x.rate, x.amortYears, x.note), wrapPrincipalBal + wrapIntAccrued) : wrapIntAccrued;
+        const receiptsMo = mOpex
+          ? Math.max(0, mOpex.effectiveRentMonthly + mOpex.waterBillBackMonthly + mOpex.laundryNetMonthly)
+          : collected;
         const holdingBaseMo = mOpex
-          ? (mOpex.taxesAnnual + mOpex.insuranceAnnual + mOpex.waterSewerTrashAnnual) / 12
-          : (b.taxes + b.insurance) / 12 + (num(b.waterMo, 0) > 0 ? num(b.waterMo, 0) : b.utilities / 12);
+          ? mOpex.totalExpensesMonthly
+          : (b.taxes + b.insurance) / 12 + (num(b.waterMo, 0) > 0 ? num(b.waterMo, 0) : b.utilities / 12) + (b.admin + b.turns) / 12 + mgmt + reserves;
         const holdingBillsMo = holdingBaseMo + Math.max(0, total - renting.length) * num(b.emptyUnitUtilMo, 0);
-        const billsPaid = Math.min(collected, holdingBillsMo);
+        const billsPaid = Math.min(receiptsMo, holdingBillsMo);
         const billsCarried = Math.max(0, holdingBillsMo - billsPaid);
-        const rentAfterBills = Math.max(0, collected - billsPaid);
+        const rentAfterBills = Math.max(0, receiptsMo - billsPaid);
         seller = Math.min(rentAfterBills, fullNoteMo);
         const intPaid = Math.min(seller, wrapIntAccrued);
         const unpaidInt = Math.max(0, wrapIntAccrued - intPaid);
@@ -554,12 +596,15 @@ export function monthlyPlan(structure, inputsIn = {}, baseIn = {}, planIn = {}) 
         wrapPrincipalBal = Math.max(0, wrapPrincipalBal - prinPaid);
         wrapTotalPrincipalPaid += prinPaid;
         wrapUnpaidInterest += unpaidInt;
-        // Bills and note interest rent does not cover yet wait and are paid at the refinance.
-        carriedBillsAcc += billsCarried + unpaidInt;
-        const otherOperatingMo = mOpex
-          ? (mOpex.totalExpensesMonthly - mOpex.laundryNetMonthly - holdingBaseMo)
-          : (b.admin + b.turns) / 12 + mgmt + reserves;
-        const leftAfterBillsAndNote = Math.max(0, collected - holdingBillsMo - fullNoteMo) - otherOperatingMo;
+        const renoBase = renoFromSeller
+          ? (plan.costs.reduce((s, c) => s + num(c.cost), 0) + units.reduce((s, u) => s + num(u.rehab), 0) + Math.max(0, num(x.closing, 0)))
+          : 0;
+        const renoMo = renoFromSeller ? (renoBase * Math.max(0, num(x.renoRate, 8))) / 100 / 12 : 0;
+        const renoPaid = Math.min(Math.max(0, rentAfterBills - seller), renoMo);
+        const renoCarried = Math.max(0, renoMo - renoPaid);
+        // Bills, purchase interest, and renovation interest rent does not cover yet wait and are paid at the refinance.
+        carriedBillsAcc += billsCarried + unpaidInt + renoCarried;
+        const leftAfterBillsAndNote = Math.max(0, rentAfterBills - seller - renoPaid);
         net = leftAfterBillsAndNote - bank - interest - costTotal;
       } else {
         if (refied) bank = refiPayment;
@@ -1189,6 +1234,7 @@ function repairLoanNumbers(baseIn = {}, planIn = {}, offerIn = {}) {
 
 // Period-by-period seller note ledger: tracks accrued interest, actual rent-funded payment, principal reduction,
 // remaining principal balance, and genuine unpaid obligations (bills, purchase-note interest, renovation-note interest).
+// Aligned on canonical NOI receipts (with vacancy & laundry) and explicit contingencyUsed.
 export function simulateSellerNoteLedger(baseIn = {}, planIn = {}, offerIn = {}, opts = {}) {
   const plan = normalizePlan(planIn);
   const noteInfo = sellerNote(offerIn, plan);
@@ -1200,6 +1246,14 @@ export function simulateSellerNoteLedger(baseIn = {}, planIn = {}, offerIn = {},
       totalPrincipalPaid: 0,
       totalInterestAccrued: 0,
       totalInterestPaid: 0,
+      renoPrincipal: 0,
+      contingencyUsed: 0,
+      totalRenoInterestAccrued: 0,
+      totalRenoInterestPaid: 0,
+      totalOperatingReceipts: 0,
+      totalOperatingExpenses: 0,
+      totalNoi: 0,
+      netOwnerCash: 0,
       bills: 0,
       purchaseNote: 0,
       renoNote: 0,
@@ -1209,12 +1263,16 @@ export function simulateSellerNoteLedger(baseIn = {}, planIn = {}, offerIn = {},
   }
   const x = offerIn?.inputs && typeof offerIn.inputs === 'object' ? offerIn.inputs : {};
   const loanInfo = repairLoanNumbers(baseIn, plan, offerIn);
-  const renoMo = loanInfo.fromSeller ? loanInfo.interestUnused : 0;
+  const contingencyUsed = Math.max(0, Math.min(loanInfo.contingency, num(opts.contingencyUsed, 0)));
+  const renoPrincipal = loanInfo.fromSeller ? (loanInfo.drawnUnused + contingencyUsed) : 0;
+  const renoMo = loanInfo.fromSeller ? (renoPrincipal * (loanInfo.lenderRate / 100)) / 12 : 0;
 
   const rent = Math.max(0, num(baseIn?.rent, 0));
   const opex = resolveOpex(baseIn, plan);
+  const laundry = resolveLaundry(baseIn, plan);
   const wifiAdd = Math.max(0, num(opex?.wifiRentAddPerUnit, 0));
-  const unitRent = rent > 0 ? rent + wifiAdd : 0;
+  const vacancyPct = opex ? num(opex.vacancyPct, BASE_DEFAULTS.vacancyPct) : num(baseIn?.vacancyPct, BASE_DEFAULTS.vacancyPct);
+  const unitRent = rent > 0 ? (rent + wifiAdd) * (1 - vacancyPct / 100) : 0;
   const taxesMo = opex ? opex.taxesAnnual / 12 : Math.max(0, num(baseIn?.taxes, 0)) / 12;
   const insuranceMo = opex ? opex.insuranceAnnual / 12 : Math.max(0, num(baseIn?.insurance, 0)) / 12;
   const waterMo = opex ? opex.waterSewerTrashAnnual / 12 : Math.max(0, num(baseIn?.waterMo, 0));
@@ -1230,6 +1288,12 @@ export function simulateSellerNoteLedger(baseIn = {}, planIn = {}, offerIn = {},
   let totalPrincipalPaid = 0;
   let totalInterestAccrued = 0;
   let totalInterestPaid = 0;
+  let totalRenoInterestAccrued = 0;
+  let totalRenoInterestPaid = 0;
+  let totalOperatingReceipts = 0;
+  let totalOperatingExpenses = 0;
+  let totalNoi = 0;
+  let netOwnerCash = 0;
   let bills = 0;
   let unpaidPurchaseInterest = 0;
   let renoNote = 0;
@@ -1241,13 +1305,16 @@ export function simulateSellerNoteLedger(baseIn = {}, planIn = {}, offerIn = {},
       : units.filter((u) => u.startMonth <= m).length;
     const empty = Math.max(0, totalUnits - rented);
     const rowOpex = opex
-      ? computeOpex({ opex, units: totalUnits, rentedUnits: rented, grossRentMonthly: rented * rent, applyVacancy: false })
+      ? computeOpex({ opex, laundry, units: totalUnits, rentedUnits: rented, grossRentMonthly: rented * rent, applyVacancy: true })
       : null;
-    const rentIn = rowOpex ? (unitRent * rented + rowOpex.waterBillBackMonthly) : (unitRent * rented);
+    const rentIn = rowOpex
+      ? Math.max(0, rowOpex.effectiveRentMonthly + rowOpex.waterBillBackMonthly + rowOpex.laundryNetMonthly)
+      : (unitRent * rented);
     let rentLeft = rentIn;
 
     const baseBillsMo = rowOpex ? rowOpex.totalExpensesMonthly : (taxesMo + insuranceMo + waterMo);
-    const billsMo = noteInfo.billsFromRent ? (baseBillsMo + empty * emptyUnitUtilMo) : 0;
+    const totalBillsMo = baseBillsMo + empty * emptyUnitUtilMo;
+    const billsMo = noteInfo.billsFromRent ? totalBillsMo : 0;
     const billsPaid = noteInfo.billsFromRent ? Math.min(rentLeft, billsMo) : 0;
     const billsShort = Math.max(0, billsMo - billsPaid);
     rentLeft -= billsPaid;
@@ -1271,11 +1338,18 @@ export function simulateSellerNoteLedger(baseIn = {}, planIn = {}, offerIn = {},
     const renoShort = Math.max(0, renoMo - renoPaid);
     rentLeft -= renoPaid;
 
+    const ownerCash = noteInfo.billsFromRent ? rentLeft : (rentLeft - totalBillsMo);
     unpaidPurchaseInterest += unpaidInterest;
     renoNote += renoShort;
     totalPrincipalPaid += principalPaid;
     totalInterestAccrued += interestAccrued;
     totalInterestPaid += interestPaid;
+    totalRenoInterestAccrued += renoMo;
+    totalRenoInterestPaid += renoPaid;
+    totalOperatingReceipts += rentIn;
+    totalOperatingExpenses += totalBillsMo;
+    totalNoi += rentIn - totalBillsMo;
+    netOwnerCash += ownerCash;
 
     periods.push({
       month: m,
@@ -1294,6 +1368,7 @@ export function simulateSellerNoteLedger(baseIn = {}, planIn = {}, offerIn = {},
       renoMo,
       renoPaid,
       renoShort,
+      ownerCash,
     });
   }
 
@@ -1308,6 +1383,14 @@ export function simulateSellerNoteLedger(baseIn = {}, planIn = {}, offerIn = {},
     totalPrincipalPaid,
     totalInterestAccrued,
     totalInterestPaid,
+    renoPrincipal,
+    contingencyUsed,
+    totalRenoInterestAccrued,
+    totalRenoInterestPaid,
+    totalOperatingReceipts,
+    totalOperatingExpenses,
+    totalNoi,
+    netOwnerCash,
     bills,
     purchaseNote: unpaidPurchaseInterest,
     renoNote,
@@ -1318,8 +1401,8 @@ export function simulateSellerNoteLedger(baseIn = {}, planIn = {}, offerIn = {},
 
 // What waits until the refinance during lease-up: holding bills rent does not cover yet, then unpaid purchase-note
 // interest, then unpaid seller renovation-note interest. Everything that waits is paid to the seller at the refinance.
-export function deferredAtRefi(baseIn = {}, planIn = {}, offerIn = {}) {
-  const ledger = simulateSellerNoteLedger(baseIn, planIn, offerIn);
+export function deferredAtRefi(baseIn = {}, planIn = {}, offerIn = {}, opts = {}) {
+  const ledger = simulateSellerNoteLedger(baseIn, planIn, offerIn, opts);
   if (!ledger.isNote) return { bills: 0, purchaseNote: 0, renoNote: 0, total: 0, remainingPrincipal: 0, totalPrincipalPaid: 0, originalPrincipal: 0, ledger };
   return {
     bills: ledger.bills,
@@ -1372,10 +1455,16 @@ export function refi(baseIn = {}, planIn = {}, offerIn = {}) {
   const noteInfo = sellerNote(offerIn, plan);
   const originalNotePrincipal = noteInfo.isNote ? noteInfo.note : Math.max(0, num(plan.sellerLoanBalance, 0));
   const deferred = deferredAtRefi(baseIn, plan, offerIn);
+  const deferredContUsed = (fromSeller && contingency > 0)
+    ? deferredAtRefi(baseIn, plan, offerIn, { contingencyUsed: contingency })
+    : deferred;
   const sellerNotePrincipal = noteInfo.isNote ? deferred.remainingPrincipal : originalNotePrincipal;
+  const sellerNotePrincipalContUsed = noteInfo.isNote ? deferredContUsed.remainingPrincipal : originalNotePrincipal;
   const principalPaidDown = noteInfo.isNote ? deferred.totalPrincipalPaid : 0;
   const sellerCarriedBills = deferred.total;
+  const sellerCarriedBillsContUsed = deferredContUsed.total;
   const sellerPayoff = sellerNotePrincipal + sellerCarriedBills;
+  const sellerPayoffContUsed = sellerNotePrincipalContUsed + sellerCarriedBillsContUsed;
   const sellerPayoffText = sellerLoanText(sellerPayoff, false);
   const repairLoanPayoff = drawnUnused + shortCarry;
   const repairLoanPayoffContUsed = drawnUsed + shortCarry;
@@ -1408,7 +1497,7 @@ export function refi(baseIn = {}, planIn = {}, offerIn = {}) {
   const inHand = takeout.netProceeds;
 
   const leftForYou = inHand - sellerPayoff - repairLoanPayoff - closing;
-  const leftForYouContUsed = inHand - sellerPayoff - repairLoanPayoffContUsed - closing;
+  const leftForYouContUsed = inHand - sellerPayoffContUsed - repairLoanPayoffContUsed - closing;
 
   const estimatedValueOverlay = [
     'Value by income',
@@ -1469,12 +1558,16 @@ export function refi(baseIn = {}, planIn = {}, offerIn = {}) {
   const closingOverlay = closing > 0 ? [`${noteInfo.isNote ? 'Closing costs' : 'Closing costs at refinance'}: ${money(closing)}.`] : [];
 
   const carriedPart = sellerCarriedBills > 0 ? ` − ${money(sellerCarriedBills)} deferred costs` : '';
+  const carriedPartContUsed = sellerCarriedBillsContUsed > 0 ? ` − ${money(sellerCarriedBillsContUsed)} deferred costs` : '';
   const leftForYouOverlay = [
     `${money(inHand)} in hand − ${money(sellerNotePrincipal)} seller${carriedPart} − ${money(repairLoanPayoff)} ${fromSeller ? 'seller renovation note' : 'repair loan (contingency unused)'}${closing > 0 ? ` − ${money(closing)} closing` : ''} = ${money(leftForYou)}.`,
+    ...(fromSeller && contingency > 0
+      ? [`All contingency used (${money(contingency)}): ${money(leftForYouContUsed)} left after resimulated renovation interest.`]
+      : []),
   ];
 
   const leftForYouContUsedOverlay = [
-    `${money(inHand)} in hand − ${money(sellerNotePrincipal)} seller${carriedPart} − ${money(repairLoanPayoffContUsed)} ${fromSeller ? 'seller renovation note' : 'repair loan (contingency used)'}${closing > 0 ? ` − ${money(closing)} closing` : ''} = ${money(leftForYouContUsed)}.`,
+    `${money(inHand)} in hand − ${money(sellerNotePrincipalContUsed)} seller${carriedPartContUsed} − ${money(repairLoanPayoffContUsed)} ${fromSeller ? 'seller renovation note' : 'repair loan (contingency used)'}${closing > 0 ? ` − ${money(closing)} closing` : ''} = ${money(leftForYouContUsed)}.`,
   ];
 
   return {
