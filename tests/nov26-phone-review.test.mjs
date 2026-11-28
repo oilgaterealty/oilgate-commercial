@@ -144,15 +144,17 @@ test('wrap billsFromRent: 0, 5, and 10 units rented pay bills first then note; b
   assert.equal(r10.covered, 'yes');
   near(r10.buyerNet, (10000 - 2000 - notePay) - tOn.repairLoan.interestUnused - (10 * 300) / 12);
 
-  // Refinance payoff adds deferred holding costs (bills and waited note payments) and UnitsRentedGuide shows them
+  // Refinance payoff tracks real principal paydown plus deferred holding costs (bills and unpaid interest)
   const refiOff = refi(WRAP_BASE, WRAP_PLAN, offerOff);
   const refiOn = refi(WRAP_BASE, WRAP_PLAN, offerOn);
   assert.equal(refiOff.deferred.bills, 0);
   assert.ok(refiOn.deferred.bills > 0);
   assert.ok(refiOn.sellerCarriedBills > 0);
-  near(refiOn.sellerPayoff, 360000 + refiOn.sellerCarriedBills);
-  near(refiOff.sellerPayoff, 360000 + refiOff.sellerCarriedBills);
-  near(refiOff.leftForYou - refiOn.leftForYou, refiOn.sellerCarriedBills - refiOff.sellerCarriedBills);
+  assert.ok(refiOn.principalPaidDown > 0 && refiOn.sellerNotePrincipal < 360000);
+  near(refiOn.sellerNotePrincipal + refiOn.principalPaidDown, 360000);
+  near(refiOn.sellerPayoff, refiOn.sellerNotePrincipal + refiOn.sellerCarriedBills);
+  near(refiOff.sellerPayoff, refiOff.sellerNotePrincipal + refiOff.sellerCarriedBills);
+  near(refiOff.leftForYou - refiOn.leftForYou, refiOn.sellerPayoff - refiOff.sellerPayoff);
 
   const planRes = monthlyPlan('wrap', offerOn.inputs, WRAP_BASE, WRAP_PLAN);
   assert.ok(planRes.exit.sellerCarriedBills > 0);

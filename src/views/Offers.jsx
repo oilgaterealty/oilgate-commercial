@@ -7,7 +7,7 @@ import { SendWhatIf } from '../components/Switches.jsx';
 import OperatingBreakdown from '../components/OperatingBreakdown.jsx';
 import CostSummary from '../components/CostSummary.jsx';
 import UnitsRentedGuide, { isUnitsGuide } from '../components/UnitsRentedGuide.jsx';
-import { BASE_DEFAULTS, BASE_FIELDS, DEFAULT_LAUNDRY, STRUCTURES, buildLeadStory, applyGuideRefi, sharedRefiStory, evaluate, grade, money, normalizeLaundry, pct, syncOpexOverride, valueSummary } from '../lib/dealmath.js';
+import { BASE_DEFAULTS, BASE_FIELDS, DEFAULT_LAUNDRY, STRUCTURES, buildLeadStory, applyGuideRefi, sharedRefiStory, evaluate, grade, money, normalizeLaundry, pct, syncOpexOverride, validateFieldValue, valueSummary } from '../lib/dealmath.js';
 import { Card, Button, Badge, Empty, InfoTip, OverlayTrigger } from '../components/Shell.jsx';
 import { plain } from '../lib/plain.js';
 import { breakEvenCount } from '../lib/occupancy.js';
@@ -21,7 +21,8 @@ const loadPlanLib =
 
 const stepFor = (unit, label) => (unit === '%' ? 0.25 : unit === 'x' ? 0.05 : unit === 'n' ? 1 : /\/ mo/.test(label) ? 25 : 1000);
 
-function NumberRow({ label, unit, value, onChange, changed, locked }) {
+function NumberRow({ field, label, unit, value, onChange, changed, locked }) {
+  const [err, setErr] = useState('');
   if (unit === 'bool') {
     const checked = Boolean(value);
     if (locked) {
@@ -50,21 +51,38 @@ function NumberRow({ label, unit, value, onChange, changed, locked }) {
       </div>
     );
   }
-  const bump = (d) => onChange(Math.round((+v + d * step) * 100) / 100);
+  const applyVal = (next) => {
+    if (next === '') {
+      setErr('');
+      onChange('');
+      return;
+    }
+    const check = typeof validateFieldValue === 'function' ? validateFieldValue(field, next) : { valid: Number.isFinite(+next), reason: 'Enter a valid number.' };
+    if (!check.valid) {
+      setErr(check.reason);
+      return;
+    }
+    setErr('');
+    onChange(check.value);
+  };
+  const bump = (d) => applyVal(Math.round((+v + d * step) * 100) / 100);
   return (
-    <label className="flex min-h-[40px] items-center justify-between gap-2 py-1.5">
-      <span className={`text-sm ${changed ? 'font-medium text-ink' : 'text-ink-soft'}`}>{label}</span>
-      <span className="flex shrink-0 items-center gap-1">
-        <button type="button" onClick={() => bump(-1)} className="h-10 w-10 rounded-lg border border-line text-ink-soft hover:bg-warm-soft">−</button>
-        <span className="relative">
-          {unit === '$' && <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-ink-soft">$</span>}
-          <input type="number" inputMode={unit === 'n' ? 'numeric' : 'decimal'} value={v} step={step} onChange={(e) => onChange(e.target.value === '' ? '' : +e.target.value)}
-            className={`h-10 w-24 rounded-lg border border-line bg-white text-right text-sm outline-none focus:border-ink sm:w-28 ${unit === '$' ? 'pl-5 pr-2' : 'px-2'}`} />
+    <div className="py-1.5">
+      <label className="flex min-h-[40px] items-center justify-between gap-2">
+        <span className={`text-sm ${changed ? 'font-medium text-ink' : 'text-ink-soft'}`}>{label}</span>
+        <span className="flex shrink-0 items-center gap-1">
+          <button type="button" onClick={() => bump(-1)} className="h-10 w-10 rounded-lg border border-line text-ink-soft hover:bg-warm-soft">−</button>
+          <span className="relative">
+            {unit === '$' && <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-ink-soft">$</span>}
+            <input type="number" inputMode={unit === 'n' ? 'numeric' : 'decimal'} value={v} step={step} onChange={(e) => applyVal(e.target.value === '' ? '' : +e.target.value)}
+              className={`h-10 w-24 rounded-lg border border-line bg-white text-right text-sm outline-none focus:border-ink sm:w-28 ${unit === '$' ? 'pl-5 pr-2' : 'px-2'}`} />
+          </span>
+          <span className="w-4 text-xs text-ink-soft">{unit === '%' ? '%' : unit === 'x' ? 'x' : ''}</span>
+          <button type="button" onClick={() => bump(1)} className="h-10 w-10 rounded-lg border border-line text-ink-soft hover:bg-warm-soft">+</button>
         </span>
-        <span className="w-4 text-xs text-ink-soft">{unit === '%' ? '%' : unit === 'x' ? 'x' : ''}</span>
-        <button type="button" onClick={() => bump(1)} className="h-10 w-10 rounded-lg border border-line text-ink-soft hover:bg-warm-soft">+</button>
-      </span>
-    </label>
+      </label>
+      {err && <div role="alert" className="mt-1 text-right text-xs text-red-700">{err}</div>}
+    </div>
   );
 }
 
@@ -538,13 +556,16 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
   const effectiveLeadGuide = liveGuide && isUnitsGuide(liveGuide) ? liveGuide : leadGuideProp;
   const guideOpex = (effectiveLeadGuide?.opex || fetchedLeadGuide?.opex || null);
   const guideLaundry = (effectiveLeadGuide?.laundry || fetchedLeadGuide?.laundry || null);
-  const resolvedOpex = planOpex || guideOpex || base?.opex || null;
+  const resolvedOpex = base?.opex || planOpex || guideOpex || null;
   const resolvedLaundry = base?.laundry || planLaundry || guideLaundry || resolvedOpex?.laundry || null;
+  const resolvedUpside = base?.upside || sharedPlan?.upside || effectiveLeadGuide?.upside || fetchedLeadGuide?.upside || resolvedOpex?.upside || null;
   const effectiveBase = {
     ...base,
     ...(planRehab > 0 ? { rehab: planRehab } : {}),
+    ...(base?.contingency === undefined && sharedPlan?.contingency !== undefined ? { contingency: sharedPlan.contingency } : {}),
     ...(resolvedOpex ? { opex: resolvedOpex } : {}),
     ...(resolvedLaundry ? { laundry: resolvedLaundry } : {}),
+    ...(resolvedUpside ? { upside: resolvedUpside } : {}),
   };
   const evals = useMemo(() => Object.fromEntries((sortedOffers || []).map((o) => [o.id, evaluate(o.structure, o.inputs, effectiveBase)])), [sortedOffers, effectiveBase]);
   const useStaticGuide = owner || !model.touched;
@@ -597,7 +618,16 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
             </select>
           </label>
         )}
-        {owner && saved && saved !== 'Saved' && <span role="status" className="ml-auto text-sm text-ink">{saved}</span>}
+        {owner && saved && saved !== 'Saved' && (
+          <span role="status" className="ml-auto flex items-center gap-2 text-sm text-ink">
+            <span>{saved}</span>
+            {model.failedWrites?.length > 0 && (
+              <button type="button" onClick={() => model.retryFailed?.()} className="rounded-lg border border-ink px-2.5 py-1 text-xs font-medium text-ink hover:bg-warm-soft">
+                Retry
+              </button>
+            )}
+          </span>
+        )}
       </div>
       {leadErr && <p role="alert" className="text-sm text-red-700">{leadErr}</p>}
       {!sortedOffers.length && <Card><Empty>{owner ? 'Add an offer to start.' : 'No lead offer has been shared with you yet.'}</Empty></Card>}
@@ -639,11 +669,11 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
                 {STRUCTURES[cur.structure].fields.map(([k, l, u]) => {
                   const d = STRUCTURES[cur.structure].defaults[k];
                   const v = cur.inputs?.[k];
-                  return <NumberRow key={k} label={l} unit={u} value={v ?? d} changed={v !== undefined && v !== d}
+                  return <NumberRow key={k} field={k} label={l} unit={u} value={v ?? d} changed={v !== undefined && v !== d}
                     onChange={(nv) => patch(cur.id, { inputs: { ...cur.inputs, [k]: nv } })} />;
                 })}
                 {owner && cur.structure !== 'cash' && !STRUCTURES[cur.structure].fields.some(([k]) => k === 'shortCarry') && (
-                  <NumberRow label="Short months paid by the repair loan ($)" unit="$"
+                  <NumberRow field="shortCarry" label="Short months paid by the repair loan ($)" unit="$"
                     value={cur.inputs?.shortCarry ?? 0} changed={Boolean(cur.inputs?.shortCarry)}
                     onChange={(nv) => patch(cur.id, { inputs: { ...cur.inputs, shortCarry: nv } })} />
                 )}

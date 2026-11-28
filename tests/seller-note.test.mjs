@@ -34,10 +34,12 @@ test('seller financing: shortfall below the note and bills is the owner’s; mas
   assert.ok(note.noteCoveredAt <= note.sellerCoveredAt);
 });
 
-test('refi pays off the note; closing is rolled into the repair loan', () => {
+test('refi pays off the remaining note principal plus deferred unpaid interest; closing is rolled into the repair loan', () => {
   const r = refi(BASE, PLAN, NOTE);
-  assert.equal(r.sellerNotePrincipal, 180000);
-  assert.ok(Math.abs(r.sellerPayoff - (180000 + r.sellerCarriedBills)) < 1e-6);
+  assert.equal(r.originalNotePrincipal, 180000);
+  assert.ok(r.principalPaidDown > 0);
+  assert.ok(Math.abs(r.sellerNotePrincipal + r.principalPaidDown - 180000) < 1e-6);
+  assert.ok(Math.abs(r.sellerPayoff - (r.sellerNotePrincipal + r.sellerCarriedBills)) < 1e-6);
   assert.equal(r.sellerPayoffLabel, 'Seller purchase note paid off');
   assert.equal(r.closing, 0);
   assert.equal(r.closingInLoan, 3000);

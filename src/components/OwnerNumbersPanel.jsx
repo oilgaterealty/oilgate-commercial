@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { BASE_DEFAULTS, DEFAULT_LAUNDRY, STRUCTURES, evaluate, money, normalizeLaundry, syncOpexOverride, valueSummary } from '../lib/dealmath.js';
+import { BASE_DEFAULTS, DEFAULT_LAUNDRY, STRUCTURES, evaluate, money, normalizeLaundry, syncOpexOverride, validateFieldValue, valueSummary } from '../lib/dealmath.js';
 import { useDealModel } from '../lib/useDealModel.js';
-import { Card, CardTitle, Empty } from './Shell.jsx';
+import { Card, CardTitle, Empty, OverlayTrigger } from './Shell.jsx';
 
 const GROUPS = [
   ['rent-units', 'Rent & units', 'Base rent, vacancy, cap rate, Wi-Fi add'],
@@ -14,7 +14,8 @@ const GROUPS = [
 
 const numVal = (v, fallback = 0) => (v === '' || v === null || v === undefined || Number.isNaN(+v) ? fallback : +v);
 
-function ControlRow({ label, unit = '$', value, step = 100, min = 0, max, onChange }) {
+function ControlRow({ field, label, unit = '$', value, step = 100, min = 0, max, onChange }) {
+  const [err, setErr] = useState('');
   if (unit === 'bool') {
     const checked = Boolean(value);
     return (
@@ -30,33 +31,58 @@ function ControlRow({ label, unit = '$', value, step = 100, min = 0, max, onChan
     );
   }
   const shown = value === undefined || value === null ? '' : value;
+  const applyVal = (next) => {
+    if (next === '') {
+      setErr('');
+      onChange('');
+      return;
+    }
+    const check = typeof validateFieldValue === 'function' ? validateFieldValue(field, next) : { valid: Number.isFinite(+next), value: +next, reason: 'Enter a valid number.' };
+    if (!check.valid) {
+      setErr(check.reason);
+      return;
+    }
+    if (min !== undefined && check.value < min) {
+      setErr(`${label} must be at least ${min}.`);
+      return;
+    }
+    if (max !== undefined && check.value > max) {
+      setErr(`${label} must be at most ${max}.`);
+      return;
+    }
+    setErr('');
+    onChange(check.value);
+  };
   const bump = (dir) => {
     const next = Math.round((numVal(shown, 0) + dir * step) * 100) / 100;
-    onChange(min !== undefined ? Math.max(min, next) : next);
+    applyVal(min !== undefined ? Math.max(min, next) : next);
   };
   return (
-    <label className="flex min-h-[44px] flex-wrap items-center justify-between gap-2 py-1.5">
-      <span className="text-sm text-ink">{label}</span>
-      <span className="flex shrink-0 items-center gap-1">
-        <button type="button" aria-label={`Decrease ${label}`} onClick={() => bump(-1)} className="h-9 w-9 rounded-lg border border-line text-ink-soft hover:bg-warm-soft">−</button>
-        <span className="relative">
-          {unit === '$' && <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-ink-soft">$</span>}
-          <input
-            type="number"
-            aria-label={label}
-            inputMode={unit === 'n' ? 'numeric' : 'decimal'}
-            min={min}
-            max={max}
-            step={step}
-            value={shown}
-            onChange={(e) => onChange(e.target.value === '' ? '' : +e.target.value)}
-            className={`h-9 w-24 rounded-lg border border-line bg-white text-right text-sm font-medium outline-none focus:border-ink sm:w-28 ${unit === '$' ? 'pl-5 pr-2' : 'px-2'}`}
-          />
+    <div className="py-1.5">
+      <label className="flex min-h-[44px] flex-wrap items-center justify-between gap-2">
+        <span className="text-sm text-ink">{label}</span>
+        <span className="flex shrink-0 items-center gap-1">
+          <button type="button" aria-label={`Decrease ${label}`} onClick={() => bump(-1)} className="h-9 w-9 rounded-lg border border-line text-ink-soft hover:bg-warm-soft">−</button>
+          <span className="relative">
+            {unit === '$' && <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-ink-soft">$</span>}
+            <input
+              type="number"
+              aria-label={label}
+              inputMode={unit === 'n' ? 'numeric' : 'decimal'}
+              min={min}
+              max={max}
+              step={step}
+              value={shown}
+              onChange={(e) => applyVal(e.target.value === '' ? '' : +e.target.value)}
+              className={`h-9 w-24 rounded-lg border border-line bg-white text-right text-sm font-medium outline-none focus:border-ink sm:w-28 ${unit === '$' ? 'pl-5 pr-2' : 'px-2'}`}
+            />
+          </span>
+          <span className="w-4 text-xs text-ink-soft">{unit === '%' ? '%' : unit === 'x' ? 'x' : ''}</span>
+          <button type="button" aria-label={`Increase ${label}`} onClick={() => bump(1)} className="h-9 w-9 rounded-lg border border-line text-ink-soft hover:bg-warm-soft">+</button>
         </span>
-        <span className="w-4 text-xs text-ink-soft">{unit === '%' ? '%' : unit === 'x' ? 'x' : ''}</span>
-        <button type="button" aria-label={`Increase ${label}`} onClick={() => bump(1)} className="h-9 w-9 rounded-lg border border-line text-ink-soft hover:bg-warm-soft">+</button>
-      </span>
-    </label>
+      </label>
+      {err && <div role="alert" className="mt-1 text-right text-xs text-red-700">{err}</div>}
+    </div>
   );
 }
 
@@ -64,8 +90,9 @@ export default function OwnerNumbersPanel({ deal }) {
   const model = useDealModel(deal, { owner: true });
   const [openGroups, setOpenGroups] = useState({});
   const [selectedOfferId, setSelectedOfferId] = useState(null);
+  const [rentErr, setRentErr] = useState('');
 
-  const { offers, base, setBase, plan, setPlan, patchOffer, saved, error } = model;
+  const { offers, base, setBase, plan, setPlan, patchOffer, saved, error, failedWrites, retryFailed, providerConflict, refresh } = model;
 
   useEffect(() => {
     if (!Array.isArray(offers) || offers.length === 0) return;
@@ -80,13 +107,17 @@ export default function OwnerNumbersPanel({ deal }) {
   const effectiveBase = {
     ...BASE_DEFAULTS,
     ...base,
+    ...(base?.contingency === undefined && plan?.contingency !== undefined ? { contingency: plan.contingency } : {}),
     ...(plan?.opex && !base?.opex ? { opex: plan.opex } : {}),
     ...(plan?.laundry && !base?.laundry ? { laundry: plan.laundry } : {}),
+    ...(plan?.upside && !base?.upside ? { upside: plan.upside } : {}),
   };
   const opexObj = effectiveBase.opex || {};
   const laundryObj = normalizeLaundry(effectiveBase.laundry || DEFAULT_LAUNDRY);
 
   const activeRent = Math.max(0, numVal(effectiveBase.rent, 1000));
+  const wifiAdd = Math.max(0, numVal(opexObj.wifiRentAddPerUnit, 0));
+  const allInRent = activeRent > 0 ? activeRent + wifiAdd : activeRent;
   const evalCash = evaluate('cash', {}, effectiveBase);
   const o = evalCash.operating;
   const shownValue = effectiveBase.opex
@@ -96,8 +127,18 @@ export default function OwnerNumbersPanel({ deal }) {
   const toggleGroup = (key) => setOpenGroups((prev) => ({ ...prev, [key]: !prev[key] }));
 
   const setRentValue = (nextRent) => {
-    const cleanRent = nextRent === '' ? '' : Math.max(0, +nextRent);
-    setBase({ ...effectiveBase, rent: cleanRent });
+    if (nextRent === '') {
+      setRentErr('');
+      setBase({ ...effectiveBase, rent: '' });
+      return;
+    }
+    const check = typeof validateFieldValue === 'function' ? validateFieldValue('rent', nextRent) : { valid: Number.isFinite(+nextRent) && +nextRent >= 0, value: +nextRent, reason: 'Enter a valid rent.' };
+    if (!check.valid) {
+      setRentErr(check.reason);
+      return;
+    }
+    setRentErr('');
+    setBase({ ...effectiveBase, rent: check.value });
   };
 
   const setOpexField = (key, value, baseMirror = {}) => {
@@ -141,15 +182,38 @@ export default function OwnerNumbersPanel({ deal }) {
             <p className="text-xs text-ink-soft">Any change here updates Overview, Offers, Plans, Rent &amp; value, and every See as preview right away.</p>
           </div>
           {saved && (
-            <span role="status" className={`rounded-full px-3 py-1 text-xs font-medium ${saved === 'Saved' ? 'bg-good/10 text-good' : 'bg-paper text-ink'}`}>
-              {saved}
+            <span role="status" className="flex flex-wrap items-center gap-2">
+              <span className={`rounded-full px-3 py-1 text-xs font-medium ${saved === 'Saved' ? 'bg-good/10 text-good' : 'bg-paper text-ink'}`}>
+                {saved}
+              </span>
+              {failedWrites?.length > 0 && (
+                <button type="button" onClick={() => retryFailed?.()} className="rounded-lg border border-ink px-2.5 py-1 text-xs font-medium text-ink hover:bg-warm-soft">
+                  Retry
+                </button>
+              )}
             </span>
           )}
         </div>
+        {providerConflict && (
+          <div role="status" className="mt-2 flex flex-wrap items-center gap-2 text-xs text-amber-800">
+            <span>Remote update arrived while editing.</span>
+            <button type="button" onClick={() => refresh?.()} className="rounded-lg border border-amber-800 px-2 py-0.5 font-medium text-amber-800 hover:bg-warm-soft">
+              Reload remote
+            </button>
+          </div>
+        )}
         <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
           <div className="rounded-xl bg-paper p-2.5">
             <dt className="text-[11px] uppercase tracking-wide text-ink-soft">Rent / unit</dt>
-            <dd className="mt-0.5 font-display text-lg font-semibold">{money(activeRent)}</dd>
+            <dd className="mt-0.5 font-display text-lg font-semibold">
+              {wifiAdd > 0 && activeRent > 0 ? (
+                <OverlayTrigger lines={[`${money(activeRent)} base + ${money(wifiAdd)} Wi-Fi = ${money(allInRent)}/unit/mo`]}>
+                  {money(allInRent)}
+                </OverlayTrigger>
+              ) : (
+                money(activeRent)
+              )}
+            </dd>
           </div>
           <div className="rounded-xl bg-paper p-2.5">
             <dt className="text-[11px] uppercase tracking-wide text-ink-soft">Gross / mo</dt>
@@ -195,11 +259,11 @@ export default function OwnerNumbersPanel({ deal }) {
                       <div className="rounded-xl bg-paper p-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <label htmlFor="owner-numbers-rent-slider" className="text-sm font-medium text-ink">
-                            Monthly rent per unit: {money(activeRent)}
+                            Base rent per unit: {money(activeRent)}
                           </label>
                           <input
                             type="number"
-                            aria-label="Rent per unit ($)"
+                            aria-label="Base rent per unit ($)"
                             min={400}
                             max={2500}
                             step={25}
@@ -208,6 +272,7 @@ export default function OwnerNumbersPanel({ deal }) {
                             className="h-9 w-24 rounded-lg border border-line bg-white px-2 text-right text-sm font-semibold text-ink outline-none focus:border-ink"
                           />
                         </div>
+                        {rentErr && <div role="alert" className="mt-1 text-right text-xs text-red-700">{rentErr}</div>}
                         <input
                           id="owner-numbers-rent-slider"
                           type="range"
@@ -219,9 +284,9 @@ export default function OwnerNumbersPanel({ deal }) {
                           className="mt-2 h-2 w-full cursor-pointer accent-ink"
                         />
                       </div>
-                      <ControlRow label="Vacancy (%)" unit="%" step={0.5} value={opexObj.vacancyPct ?? effectiveBase.vacancyPct}
+                      <ControlRow field="vacancyPct" label="Vacancy (%)" unit="%" step={0.5} value={opexObj.vacancyPct ?? effectiveBase.vacancyPct}
                         onChange={(v) => setOpexField('vacancyPct', v, { vacancyPct: v === '' ? 0 : +v })} />
-                      <ControlRow label="Value cap rate (%)" unit="%" step={0.25} value={effectiveBase.valueCapRate}
+                      <ControlRow field="valueCapRate" label="Value cap rate (%)" unit="%" step={0.25} min={0.1} value={effectiveBase.valueCapRate}
                         onChange={(v) => setBase({ ...effectiveBase, valueCapRate: v })} />
                       <ControlRow label="Wi-Fi included rent add / unit / mo ($)" unit="$" step={5} value={opexObj.wifiRentAddPerUnit ?? 0}
                         onChange={(v) => setOpexField('wifiRentAddPerUnit', v)} />
@@ -230,17 +295,17 @@ export default function OwnerNumbersPanel({ deal }) {
 
                   {key === 'operating-costs' && (
                     <div className="divide-y divide-line/60">
-                      <ControlRow label="Property tax / yr ($)" unit="$" step={250} value={opexObj.taxesAnnual ?? effectiveBase.taxes}
+                      <ControlRow field="taxes" label="Property tax / yr ($)" unit="$" step={250} value={opexObj.taxesAnnual ?? effectiveBase.taxes}
                         onChange={(v) => setOpexField('taxesAnnual', v, { taxes: v === '' ? 0 : +v })} />
-                      <ControlRow label="Insurance / yr ($)" unit="$" step={250} value={opexObj.insuranceAnnual ?? effectiveBase.insurance}
+                      <ControlRow field="insurance" label="Insurance / yr ($)" unit="$" step={250} value={opexObj.insuranceAnnual ?? effectiveBase.insurance}
                         onChange={(v) => setOpexField('insuranceAnnual', v, { insurance: v === '' ? 0 : +v })} />
                       <ControlRow label="Water, sewer & trash / yr ($)" unit="$" step={300} value={opexObj.waterSewerTrashAnnual ?? numVal(effectiveBase.waterMo, 0) * 12}
                         onChange={(v) => setOpexField('waterSewerTrashAnnual', v, { waterMo: v === '' ? 0 : Math.round(+v / 12) })} />
                       <ControlRow label="Common area utilities / yr ($)" unit="$" step={100} value={opexObj.commonAreaUtilitiesAnnual ?? 0}
                         onChange={(v) => setOpexField('commonAreaUtilitiesAnnual', v)} />
-                      <ControlRow label="Repairs & maintenance (% of gross)" unit="%" step={0.5} value={opexObj.repairsMaintPct ?? 0}
+                      <ControlRow field="repairsMaintPct" label="Repairs & maintenance (% of gross)" unit="%" step={0.5} value={opexObj.repairsMaintPct ?? 0}
                         onChange={(v) => setOpexField('repairsMaintPct', v)} />
-                      <ControlRow label="Reserves / unit / yr ($)" unit="$" step={25} value={opexObj.reservesPerUnitAnnual ?? effectiveBase.reservesPerUnit}
+                      <ControlRow field="reservesPerUnit" label="Reserves / unit / yr ($)" unit="$" step={25} value={opexObj.reservesPerUnitAnnual ?? effectiveBase.reservesPerUnit}
                         onChange={(v) => setOpexField('reservesPerUnitAnnual', v, { reservesPerUnit: v === '' ? 0 : +v })} />
                       <ControlRow label="Building internet (Spectrum) / yr ($)" unit="$" step={60} value={opexObj.wifiAnnual ?? 0}
                         onChange={(v) => setOpexField('wifiAnnual', v)} />
@@ -369,6 +434,7 @@ export default function OwnerNumbersPanel({ deal }) {
                             return (
                               <ControlRow
                                 key={k}
+                                field={k}
                                 label={l}
                                 unit={u}
                                 step={step}
@@ -401,33 +467,33 @@ export default function OwnerNumbersPanel({ deal }) {
                         onChange={(v) => setBase({ ...effectiveBase, bridgeClosing: v })} />
                       <ControlRow label="Bridge processing fee ($)" unit="$" step={50} value={effectiveBase.bridgeProcessing}
                         onChange={(v) => setBase({ ...effectiveBase, bridgeProcessing: v })} />
-                      <ControlRow label="Bridge points (%)" unit="%" step={0.25} value={effectiveBase.bridgePointsPct ?? plan?.bridgePoints}
+                      <ControlRow field="bridgePointsPct" label="Bridge points (%)" unit="%" step={0.25} value={effectiveBase.bridgePointsPct ?? plan?.bridgePoints}
                         onChange={(v) => setBase({ ...effectiveBase, bridgePointsPct: v })} />
-                      <ControlRow label="Bridge interest rate (%)" unit="%" step={0.25} value={effectiveBase.bridgeRate ?? plan?.bridgeRate}
+                      <ControlRow field="bridgeRate" label="Bridge interest rate (%)" unit="%" step={0.25} value={effectiveBase.bridgeRate ?? plan?.bridgeRate}
                         onChange={(v) => setBase({ ...effectiveBase, bridgeRate: v })} />
-                      <ControlRow label="Bridge deferred months" unit="n" step={1} value={effectiveBase.bridgeDeferredMonths ?? plan?.bridgeDeferredMonths}
+                      <ControlRow field="bridgeDeferredMonths" label="Bridge deferred months" unit="n" step={1} value={effectiveBase.bridgeDeferredMonths ?? plan?.bridgeDeferredMonths}
                         onChange={(v) => setBase({ ...effectiveBase, bridgeDeferredMonths: v })} />
-                      <ControlRow label="Bridge term (months)" unit="n" step={1} value={effectiveBase.bridgeTermMonths ?? plan?.bridgeTermMonths}
+                      <ControlRow field="bridgeTermMonths" label="Bridge term (months)" unit="n" step={1} min={1} value={effectiveBase.bridgeTermMonths ?? plan?.bridgeTermMonths}
                         onChange={(v) => setBase({ ...effectiveBase, bridgeTermMonths: v })} />
-                      <ControlRow label="Private lender rate (%)" unit="%" step={0.25} value={effectiveBase.privateRate ?? plan?.privateRate}
+                      <ControlRow field="privateRate" label="Private lender rate (%)" unit="%" step={0.25} value={effectiveBase.privateRate ?? plan?.privateRate}
                         onChange={(v) => setBase({ ...effectiveBase, privateRate: v })} />
-                      <ControlRow label="Private lender term (months)" unit="n" step={1} value={effectiveBase.privateTermMonths ?? plan?.privateTermMonths}
+                      <ControlRow field="privateTermMonths" label="Private lender term (months)" unit="n" step={1} min={1} value={effectiveBase.privateTermMonths ?? plan?.privateTermMonths}
                         onChange={(v) => setBase({ ...effectiveBase, privateTermMonths: v })} />
-                      <ControlRow label="Private lender min participation ($)" unit="$" step={5000} value={effectiveBase.privateMinParticipation ?? plan?.privateMinParticipation}
+                      <ControlRow field="privateMinParticipation" label="Private lender min participation ($)" unit="$" step={5000} min={1000} value={effectiveBase.privateMinParticipation ?? plan?.privateMinParticipation}
                         onChange={(v) => setBase({ ...effectiveBase, privateMinParticipation: v })} />
-                      <ControlRow label="Refinance rate (%)" unit="%" step={0.25} value={effectiveBase.refiRate}
+                      <ControlRow field="refiRate" label="Refinance rate (%)" unit="%" step={0.25} value={effectiveBase.refiRate}
                         onChange={(v) => setBase({ ...effectiveBase, refiRate: v })} />
-                      <ControlRow label="Refinance amortization (years)" unit="n" step={1} value={effectiveBase.refiYears}
+                      <ControlRow field="refiYears" label="Refinance amortization (years)" unit="n" step={1} min={1} value={effectiveBase.refiYears}
                         onChange={(v) => setBase({ ...effectiveBase, refiYears: v })} />
-                      <ControlRow label="Refinance max LTV (%)" unit="%" step={5} value={effectiveBase.refiLtv}
+                      <ControlRow field="refiLtv" label="Refinance max LTV (%)" unit="%" step={5} value={effectiveBase.refiLtv}
                         onChange={(v) => setBase({ ...effectiveBase, refiLtv: v })} />
-                      <ControlRow label="Refinance min DSCR" unit="x" step={0.05} value={effectiveBase.refiDscr}
+                      <ControlRow field="refiDscr" label="Refinance min DSCR" unit="x" step={0.05} min={0.01} value={effectiveBase.refiDscr}
                         onChange={(v) => setBase({ ...effectiveBase, refiDscr: v })} />
-                      <ControlRow label="Refinance flat fees ($)" unit="$" step={500} value={effectiveBase.refiFeesFlat}
+                      <ControlRow field="refiFeesFlat" label="Refinance flat fees ($)" unit="$" step={500} value={effectiveBase.refiFeesFlat}
                         onChange={(v) => setBase({ ...effectiveBase, refiFeesFlat: v })} />
-                      <ControlRow label="Refinance percentage fees (%)" unit="%" step={0.1} value={effectiveBase.refiFeesPct}
+                      <ControlRow field="refiFeesPct" label="Refinance percentage fees (%)" unit="%" step={0.1} value={effectiveBase.refiFeesPct}
                         onChange={(v) => setBase({ ...effectiveBase, refiFeesPct: v })} />
-                      <ControlRow label="Refinance lender reserve ($)" unit="$" step={500} value={effectiveBase.refiReserve}
+                      <ControlRow field="refiReserve" label="Refinance lender reserve ($)" unit="$" step={500} value={effectiveBase.refiReserve}
                         onChange={(v) => setBase({ ...effectiveBase, refiReserve: v })} />
                     </div>
                   )}

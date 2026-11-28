@@ -251,16 +251,38 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
   const gallery = useDealGallery(deal, viewer ? 'viewer' : role, preview, { externalRows: rows });
 
   useEffect(() => {
-    if (viewer) return;
+    if (viewer) return undefined;
     let alive = true;
-    supabase.rpc('commercial_get_lead_guide', { p_deal: deal.id }).then(({ data }) => {
-      if (!alive) return;
-      const raw = Array.isArray(data) ? data[0] : data;
-      const g = raw?.guide || raw || null;
-      setLeadGuide(isUnitsGuide(g) ? g : null);
-    });
-    return () => { alive = false; };
-  }, [deal.id, viewer]);
+    const fetchGuide = () => {
+      supabase.rpc('commercial_get_lead_guide', { p_deal: deal.id }).then(({ data }) => {
+        if (!alive) return;
+        const raw = Array.isArray(data) ? data[0] : data;
+        const g = raw?.guide || raw || null;
+        setLeadGuide(isUnitsGuide(g) ? g : null);
+      });
+    };
+    fetchGuide();
+    const onVis = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') fetchGuide();
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', fetchGuide);
+      window.addEventListener('online', fetchGuide);
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVis);
+    }
+    return () => {
+      alive = false;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', fetchGuide);
+        window.removeEventListener('online', fetchGuide);
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVis);
+      }
+    };
+  }, [deal.id, viewer, model.offers]);
 
   const shared = preview ? seenBy(role, rows) : rows || [];
   const docs = shared.filter((r) => r.kind === 'document' && r.uploaded_by_email !== me.email);
@@ -406,7 +428,18 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
                     <div className="col-span-2 sm:col-span-2"><dt className="text-ink-soft">Address</dt><dd className="font-semibold">{deal.address || deal.title}</dd></div>
                     <div><dt className="text-ink-soft">Units</dt><dd className="font-semibold">10</dd></div>
                     {base.askPrice ? <div><dt className="text-ink-soft">Current offer (seller’s number)</dt><dd className="font-semibold">{money(+base.askPrice)}</dd></div> : null}
-                    <div><dt className="text-ink-soft">Rent</dt><dd className="font-semibold">{money(o.b.rent)}/unit/mo</dd></div>
+                    <div>
+                      <dt className="text-ink-soft">Rent</dt>
+                      <dd className="font-semibold">
+                        {(o.opexCalc?.wifiRentAddPerUnit || 0) > 0 ? (
+                          <OverlayTrigger lines={[`${money(o.b.rent)} base + ${money(o.opexCalc.wifiRentAddPerUnit)} Wi-Fi = ${money(o.b.rent + o.opexCalc.wifiRentAddPerUnit)}/unit/mo`]}>
+                            {money(o.b.rent + o.opexCalc.wifiRentAddPerUnit)}/unit/mo
+                          </OverlayTrigger>
+                        ) : (
+                          `${money(o.b.rent)}/unit/mo`
+                        )}
+                      </dd>
+                    </div>
                     <div><dt className="text-ink-soft">Yearly profit before payments</dt><dd className="font-semibold">{money(o.noi)}/yr</dd></div>
                     <div><dt className="text-ink-soft">Value after repairs</dt><dd className="font-semibold"><OverlayTrigger lines={refiGuide?.estimatedValueOverlay || val.incomeOverlay}>{money(shownValue)}</OverlayTrigger></dd></div>
                     <div><dt className="text-ink-soft">Yearly return on value</dt><dd className="font-semibold">{pct(o.capRate, 1)}</dd></div>

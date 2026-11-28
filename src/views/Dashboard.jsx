@@ -51,8 +51,10 @@ export default function Dashboard({ deal, me, role = 'owner', preview, onJump, o
   const { offers, base, setBase, plan } = model;
   const effectiveBase = {
     ...base,
+    ...(base?.contingency === undefined && plan?.contingency !== undefined ? { contingency: plan.contingency } : {}),
     ...(plan?.opex && !base?.opex ? { opex: plan.opex } : {}),
     ...(plan?.laundry && !base?.laundry ? { laundry: plan.laundry } : {}),
+    ...(plan?.upside && !base?.upside ? { upside: plan.upside } : {}),
   };
   const evals = (offers || []).map((x) => ({ x, e: evaluate(x.structure, x.inputs, effectiveBase) }));
   const best = evals.reduce((a, b) => (!a || b.e.keepMonthly > a.e.keepMonthly ? b : a), null);
@@ -105,7 +107,24 @@ export default function Dashboard({ deal, me, role = 'owner', preview, onJump, o
           <Tile label="Units">{o.b.units}</Tile>
           <Tile label="Status">{cap(deal.status)}</Tile>
         </dl>
-        {owner && model.saved && model.saved !== 'Saved' && <p role="status" className="mt-2 text-sm text-ink">{model.saved}</p>}
+        {owner && model.saved && model.saved !== 'Saved' && (
+          <div role="status" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink">
+            <span>{model.saved}</span>
+            {model.failedWrites?.length > 0 && (
+              <button type="button" onClick={() => model.retryFailed?.()} className="rounded-lg border border-ink px-2.5 py-1 text-xs font-medium text-ink hover:bg-warm-soft">
+                Retry
+              </button>
+            )}
+          </div>
+        )}
+        {owner && model.providerConflict && (
+          <div role="status" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-amber-800">
+            <span>Remote update arrived while editing.</span>
+            <button type="button" onClick={() => model.refresh?.()} className="rounded-lg border border-amber-800 px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-warm-soft">
+              Reload remote
+            </button>
+          </div>
+        )}
       </Card>
       <SellerPulse deal={deal} />
       <WorkBoard deal={deal} me={me} role={role} preview={preview} compactLimit={3} />

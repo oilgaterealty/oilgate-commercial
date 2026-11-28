@@ -147,6 +147,7 @@ export default function RentValue({ data, editable = false, onSave, Trigger = Ov
   const views = mergeViews(useSlider ? whatIfViews(data, rent) : data.views);
   const grid = useSlider ? whatIfGrid(data, rent) : data.grid;
   const activeRent = useSlider ? rent : data.ourRent;
+  const wifiAddPerUnit = Math.max(0, Number(data?.opex?.wifiRentAddPerUnit) || 0);
   const opexBreakdown = typeof operatingBreakdownFor === 'function' ? operatingBreakdownFor(data, activeRent) : null;
   const rows = [
     ['Units rented', (v) => `${v.rented} of ${v.total}`, (v) => v.rentOverlay],
@@ -177,7 +178,15 @@ export default function RentValue({ data, editable = false, onSave, Trigger = Ov
               <th scope="row" className="sticky left-0 z-10 bg-white px-3 py-2 text-left">{u.id}</th>
               <td className="px-3 py-2">{money(u.repairs)}</td>
               <td className="px-3 py-2">{editable ? input(u, 'rentToday', 'rent today') : u.rentToday === null && !u.occupied ? 'Empty' : cash(u.rentToday)}</td>
-              <td className="px-3 py-2 font-semibold">{money(u.ourRent)}</td>
+              <td className="px-3 py-2 font-semibold">
+                {wifiAddPerUnit > 0 && Number.isFinite(+u.ourRent) && +u.ourRent > 0 ? (
+                  <Trigger lines={[`${money(u.ourRent)} base + ${money(wifiAddPerUnit)} Wi-Fi`]}>
+                    {money(+u.ourRent + wifiAddPerUnit)}
+                  </Trigger>
+                ) : (
+                  money(u.ourRent)
+                )}
+              </td>
               {showMarket ? <td className="px-3 py-2">{editable ? input(u, 'marketRent', 'market rent') : cash(u.marketRent)}</td> : null}
               {showMarket ? <td className={`px-3 py-2 font-semibold ${u.gap > 0 ? 'text-good' : u.gap < 0 ? 'text-red-700' : 'text-ink'}`}>{signed(u.gap)}</td> : null}
             </tr>

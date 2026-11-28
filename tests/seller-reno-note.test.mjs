@@ -50,10 +50,12 @@ test('refi payoff: 75% loan, both seller notes, deferred costs, closing, what is
   near(r.sellerCarriedBills, d.total);
   near(d.total, d.bills + d.purchaseNote + d.renoNote);
   assert.ok(d.renoNote > 0, 'renovation payments wait while units are empty');
-  near(r.sellerNotePrincipal, 250000);
-  near(r.sellerPayoff, 250000 + d.total);
-  near(r.sellerTotalPayoff, 250000 + d.total + r.renoNotePrincipal);
-  near(r.leftForYou, r.inHand - 250000 - d.total - r.renoNotePrincipal - r.closing);
+  assert.equal(r.originalNotePrincipal, 250000);
+  assert.ok(r.principalPaidDown > 0 && r.sellerNotePrincipal < 250000);
+  near(r.sellerNotePrincipal + r.principalPaidDown, 250000);
+  near(r.sellerPayoff, r.sellerNotePrincipal + d.total);
+  near(r.sellerTotalPayoff, r.sellerNotePrincipal + d.total + r.renoNotePrincipal);
+  near(r.leftForYou, r.inHand - r.sellerNotePrincipal - d.total - r.renoNotePrincipal - r.closing);
   near(r.leftForYouContUsed, r.leftForYou - 20000);
   assert.equal(r.sellerPayoffLabel, 'Seller purchase note paid off');
   assert.equal(r.renoNoteLabel, 'Seller renovation note paid off');

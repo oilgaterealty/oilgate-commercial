@@ -34,6 +34,36 @@ export function hasOpex(obj) {
   return Boolean(obj && typeof obj === 'object' && obj.opex && typeof obj.opex === 'object');
 }
 
+// Single canonical precedence across every model and UI view: base -> plan -> guide.
+export function resolveCanonicalOpex(base, plan = null, guide = null) {
+  if (hasOpex(base)) return normalizeOpex(base.opex);
+  if (hasOpex(plan)) return normalizeOpex(plan.opex);
+  if (hasOpex(guide)) return normalizeOpex(guide.opex);
+  return null;
+}
+
+export function resolveCanonicalLaundry(base, plan = null, guide = null) {
+  const raw = base?.laundry
+    || base?.opex?.laundry
+    || plan?.laundry
+    || plan?.opex?.laundry
+    || guide?.laundry
+    || guide?.opex?.laundry
+    || null;
+  return raw ? normalizeLaundry(raw) : null;
+}
+
+export function resolveCanonicalUpside(base, plan = null, guide = null) {
+  const raw = base?.upside
+    || base?.opex?.upside
+    || plan?.upside
+    || plan?.opex?.upside
+    || guide?.upside
+    || guide?.opex?.upside
+    || null;
+  return raw ? normalizeUpside(raw) : null;
+}
+
 function cleanSourcesMap(rawSources) {
   const s = rawSources && typeof rawSources === 'object' ? rawSources : {};
   const cleanSources = {};

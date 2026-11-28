@@ -1,6 +1,6 @@
 import { buyerName } from '../lib/people.js';
 import { useState } from 'react';
-import { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, evaluate, money, operating, pct, syncOpexOverride, valueSummary } from '../lib/dealmath.js';
+import { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, evaluate, money, operating, pct, syncOpexOverride, validateFieldValue, valueSummary } from '../lib/dealmath.js';
 import { useDealModel } from '../lib/useDealModel.js';
 import { sendToOwner } from './Messages.jsx';
 import OperatingBreakdown from './OperatingBreakdown.jsx';
@@ -32,7 +32,7 @@ export default function Switches() {
   return null;
 }
 
-const LABEL = { ...Object.fromEntries(BASE_FIELDS.map(([k, l]) => [k, l])), rent: 'Rent per unit / month' };
+const LABEL = { ...Object.fromEntries(BASE_FIELDS.map(([k, l]) => [k, l])), rent: 'Base rent per unit / month' };
 
 // A plain message to the buyer describing what someone changed and what it does to each offer.
 export function whatIfMessage(original, base, offers = []) {
@@ -75,24 +75,42 @@ export function whatIfMessage(original, base, offers = []) {
   return lines.join('\n');
 }
 
-function WhatIfRow({ label, unit, value, onChange, changed }) {
+function WhatIfRow({ field, label, unit, value, onChange, changed }) {
   const step = stepFor(unit, label);
   const v = value ?? '';
-  const bump = (d) => onChange(Math.round((+v + d * step) * 100) / 100);
+  const [err, setErr] = useState('');
+  const applyVal = (next) => {
+    if (next === '') {
+      setErr('');
+      onChange('');
+      return;
+    }
+    const check = typeof validateFieldValue === 'function' ? validateFieldValue(field, next) : { valid: Number.isFinite(+next), reason: 'Enter a valid number.' };
+    if (!check.valid) {
+      setErr(check.reason);
+      return;
+    }
+    setErr('');
+    onChange(check.value);
+  };
+  const bump = (d) => applyVal(Math.round((+v + d * step) * 100) / 100);
   return (
-    <label className="flex min-h-[40px] items-center justify-between gap-2 py-1.5">
-      <span className={`text-sm ${changed ? 'font-medium text-ink' : 'text-ink-soft'}`}>{label}</span>
-      <span className="flex shrink-0 items-center gap-1">
-        <button type="button" aria-label={`Lower ${label}`} onClick={() => bump(-1)} className="h-10 w-10 rounded-lg border border-line text-ink-soft hover:bg-warm-soft">−</button>
-        <span className="relative">
-          {unit === '$' && <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-ink-soft">$</span>}
-          <input type="number" inputMode={unit === 'n' ? 'numeric' : 'decimal'} value={v} step={step} onChange={(e) => onChange(e.target.value === '' ? '' : +e.target.value)}
-            className={`h-10 w-24 rounded-lg border border-line bg-white text-right text-sm outline-none focus:border-ink sm:w-28 ${unit === '$' ? 'pl-5 pr-2' : 'px-2'}`} />
+    <div className="py-1.5">
+      <label className="flex min-h-[40px] items-center justify-between gap-2">
+        <span className={`text-sm ${changed ? 'font-medium text-ink' : 'text-ink-soft'}`}>{label}</span>
+        <span className="flex shrink-0 items-center gap-1">
+          <button type="button" aria-label={`Lower ${label}`} onClick={() => bump(-1)} className="h-10 w-10 rounded-lg border border-line text-ink-soft hover:bg-warm-soft">−</button>
+          <span className="relative">
+            {unit === '$' && <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-ink-soft">$</span>}
+            <input type="number" inputMode={unit === 'n' ? 'numeric' : 'decimal'} value={v} step={step} onChange={(e) => applyVal(e.target.value === '' ? '' : +e.target.value)}
+              className={`h-10 w-24 rounded-lg border border-line bg-white text-right text-sm outline-none focus:border-ink sm:w-28 ${unit === '$' ? 'pl-5 pr-2' : 'px-2'}`} />
+          </span>
+          <span className="w-4 text-xs text-ink-soft">{unit === '%' ? '%' : unit === 'x' ? 'x' : ''}</span>
+          <button type="button" aria-label={`Raise ${label}`} onClick={() => bump(1)} className="h-10 w-10 rounded-lg border border-line text-ink-soft hover:bg-warm-soft">+</button>
         </span>
-        <span className="w-4 text-xs text-ink-soft">{unit === '%' ? '%' : unit === 'x' ? 'x' : ''}</span>
-        <button type="button" aria-label={`Raise ${label}`} onClick={() => bump(1)} className="h-10 w-10 rounded-lg border border-line text-ink-soft hover:bg-warm-soft">+</button>
-      </span>
-    </label>
+      </label>
+      {err && <div role="alert" className="mt-1 text-right text-xs text-red-700">{err}</div>}
+    </div>
   );
 }
 
@@ -121,7 +139,15 @@ export function WhatIfNumbers({ deal, me, role, preview, planRepairBudget = 0 })
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-2xl bg-paper p-3">
             <dt className="text-xs text-ink-soft">Rent per unit</dt>
-            <dd className="mt-1 font-display text-xl font-semibold">{money(o.b.rent + (o.opexCalc?.wifiRentAddPerUnit || 0))}/mo</dd>
+            <dd className="mt-1 font-display text-xl font-semibold">
+              {(o.opexCalc?.wifiRentAddPerUnit || 0) > 0 ? (
+                <OverlayTrigger lines={[`${money(o.b.rent)} base + ${money(o.opexCalc.wifiRentAddPerUnit)} Wi-Fi = ${money(o.b.rent + o.opexCalc.wifiRentAddPerUnit)}/mo`]}>
+                  {money(o.b.rent + o.opexCalc.wifiRentAddPerUnit)}/mo
+                </OverlayTrigger>
+              ) : (
+                `${money(o.b.rent)}/mo`
+              )}
+            </dd>
           </div>
           <div className="rounded-2xl bg-paper p-3">
             <dt className="text-xs text-ink-soft">Yearly profit before payments</dt>
@@ -145,7 +171,7 @@ export function WhatIfNumbers({ deal, me, role, preview, planRepairBudget = 0 })
           {open && (
             <div className="mt-3 grid gap-x-8 md:grid-cols-2">
               {fields.map(([k, l, u]) => (
-                <WhatIfRow key={k} label={l} unit={u} value={effectiveBase[k] ?? BASE_DEFAULTS[k]} changed={effectiveBase[k] !== undefined && effectiveBase[k] !== BASE_DEFAULTS[k]}
+                <WhatIfRow key={k} field={k} label={l} unit={u} value={effectiveBase[k] ?? BASE_DEFAULTS[k]} changed={effectiveBase[k] !== undefined && effectiveBase[k] !== BASE_DEFAULTS[k]}
                   onChange={(v) => {
                     const next = syncOpexOverride ? syncOpexOverride(base, k, v) : { ...base, [k]: v };
                     setBase(k === 'value' ? { ...next, _valueOverride: true } : next);

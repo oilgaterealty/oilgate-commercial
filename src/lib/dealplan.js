@@ -3,16 +3,27 @@
 // plan inputs (unit schedule, one-time costs, lender terms) all flow through here, so every page that
 // shows a plan updates the moment any input changes. Real deal numbers live only in the owner's private
 // database row, never in this public code. Defaults below are blank templates.
-import { BASE_DEFAULTS, operating, pmt, pv, STRUCTURES, money, sellerLoanText, valueSummary } from './dealmath.js';
-import { computeOpex, hasOpex, normalizeLaundry, normalizeOpex, normalizeUpside } from './opex.js';
+import {
+  BASE_DEFAULTS,
+  computeTakeout,
+  money,
+  operating,
+  pmt,
+  projectOccupancyCashFlow,
+  pv,
+  resolveCanonicalLaundry,
+  resolveCanonicalOpex,
+  resolveCanonicalUpside,
+  sellerLoanText,
+  STRUCTURES,
+  validateFieldValue,
+  valueSummary,
+} from './dealmath.js';
+import { computeOpex, normalizeLaundry, normalizeOpex, normalizeUpside } from './opex.js';
 
-const resolveOpex = (baseIn, plan) => (plan?.opex ? plan.opex : (hasOpex(baseIn) ? normalizeOpex(baseIn.opex) : null));
-const resolveLaundry = (baseIn, plan) => (baseIn?.laundry
-  ? normalizeLaundry(baseIn.laundry)
-  : (plan?.laundry ? normalizeLaundry(plan.laundry) : (baseIn?.opex?.laundry ? normalizeLaundry(baseIn.opex.laundry) : null)));
-const resolveUpside = (baseIn, plan) => normalizeUpside(
-  baseIn?.upside || plan?.upside || baseIn?.opex?.upside || plan?.opex?.upside || null,
-);
+const resolveOpex = (baseIn, plan) => resolveCanonicalOpex(baseIn, plan);
+const resolveLaundry = (baseIn, plan) => resolveCanonicalLaundry(baseIn, plan);
+const resolveUpside = (baseIn, plan) => resolveCanonicalUpside(baseIn, plan);
 
 export const WEEKS_PER_MONTH = 52 / 12;
 export const OPTION_E_OVERLAY = 'His rehab money is only paid back through his share of the rent. It is not added to the buyout unless you turn that on.';
@@ -405,17 +416,31 @@ export function monthlyPlan(structure, inputsIn = {}, baseIn = {}, planIn = {}) 
 
   // Stabilized: every unit renting long-term. Sizes the bank refinance and the "full" stage.
   const fullGrossMo = units.reduce((s, u) => s + u.rent, 0);
+  const capCheck = validateFieldValue('valueCapRate', baseIn?.valueCapRate);
+  const capRate = capCheck.valid ? capCheck.value : 0;
   const fullOpex = opex
-    ? computeOpex({ opex, laundry, upside, units: total, rentedUnits: total, grossRentMonthly: fullGrossMo, applyVacancy: true, capRate: num(baseIn?.valueCapRate, 9) > 0 ? num(baseIn.valueCapRate, 9) : 9 })
+    ? computeOpex({ opex, laundry, upside, units: total, rentedUnits: total, grossRentMonthly: fullGrossMo, applyVacancy: true, capRate })
     : null;
   const fullCollected = fullOpex ? fullOpex.effectiveRentMonthly : units.reduce((s, u) => s + unitCollected(u, b), 0);
   const fullNoi = fullOpex ? fullOpex.noiMonthly : fullCollected * (1 - b.mgmtPct / 100) - fixedMo;
   const fullReserves = fullOpex ? 0 : (total * b.reservesPerUnit) / 12;
   const fullCashFlow = fullNoi - fullReserves;
   const refiValue = fullOpex && !baseIn?._valueOverride && fullOpex.value > 0 ? fullOpex.value : b.value;
-  const refiLoan = Math.min(Math.max(0, pv(b.refiRate, b.refiYears, fullCashFlow / b.refiDscr)), (b.refiLtv / 100) * refiValue);
-  const refiNet = refiLoan - (refiLoan * b.refiFeesPct) / 100 - b.refiFeesFlat - b.refiReserve;
-  const refiPayment = pmt(b.refiRate, b.refiYears, refiLoan);
+  const takeout = computeTakeout({
+    noiAnnual: fullCashFlow * 12,
+    value: refiValue,
+    refiRate: baseIn?.refiRate,
+    refiYears: baseIn?.refiYears,
+    refiLtv: baseIn?.refiLtv,
+    refiDscr: baseIn?.refiDscr,
+    refiFeesPct: baseIn?.refiFeesPct,
+    refiFeesFlat: baseIn?.refiFeesFlat,
+    refiReserve: baseIn?.refiReserve,
+  });
+  const refiLoan = takeout.fundedLoan;
+  const refiNet = takeout.netProceeds;
+  const refiPayment = takeout.paymentMonthly;
+  const refiLimitedBy = takeout.limitedBy;
 
   const bankLoan = structure === 'cash' ? x.price * (1 - x.downPct / 100) : 0;
   const bankPayment = structure === 'cash' ? pmt(x.rate, x.years, bankLoan) : 0;
@@ -437,6 +462,9 @@ export function monthlyPlan(structure, inputsIn = {}, baseIn = {}, planIn = {}) 
   let sellerPool = advancesStart;
   let sellerFundPool = sellerFundStart;
   let sellerLoanBal = Math.max(0, plan.sellerLoanBalance);
+  let wrapPrincipalBal = structure === 'wrap' ? Math.max(0, num(x.note, 0)) : 0;
+  let wrapTotalPrincipalPaid = 0;
+  let wrapUnpaidInterest = 0;
   let buyerPool = structure === 'cash' ? 0 : num(x.buyerCash);
   let lender = 0, credits = 0, carriedBillsAcc = 0, refied = false;
   let peakLender = 0, interestTotal = 0, pointsTotal = 0, sellerTotal = structure === 'cash' ? x.price : 0, buyerKeepsTotal = 0, buyerCashTotal = startingBuyerCash, oneTimeTotal = 0;
@@ -510,22 +538,41 @@ export function monthlyPlan(structure, inputsIn = {}, baseIn = {}, planIn = {}) 
     } else {
       let net;
       if (structure === 'wrap' && x.billsFromRent && !refied) {
-        const fullNoteMo = x.amortYears > 0 ? pmt(x.rate, x.amortYears, x.note) : (x.note * x.rate) / 100 / 12;
-        const holdingBillsMo = (b.taxes + b.insurance) / 12 + (num(b.waterMo, 0) > 0 ? num(b.waterMo, 0) : b.utilities / 12) + Math.max(0, total - renting.length) * num(b.emptyUnitUtilMo, 0);
+        const wrapIntAccrued = wrapPrincipalBal * (x.rate / 100 / 12);
+        const fullNoteMo = x.amortYears > 0 ? Math.min(pmt(x.rate, x.amortYears, x.note), wrapPrincipalBal + wrapIntAccrued) : wrapIntAccrued;
+        const holdingBaseMo = mOpex
+          ? (mOpex.taxesAnnual + mOpex.insuranceAnnual + mOpex.waterSewerTrashAnnual) / 12
+          : (b.taxes + b.insurance) / 12 + (num(b.waterMo, 0) > 0 ? num(b.waterMo, 0) : b.utilities / 12);
+        const holdingBillsMo = holdingBaseMo + Math.max(0, total - renting.length) * num(b.emptyUnitUtilMo, 0);
         const billsPaid = Math.min(collected, holdingBillsMo);
         const billsCarried = Math.max(0, holdingBillsMo - billsPaid);
         const rentAfterBills = Math.max(0, collected - billsPaid);
         seller = Math.min(rentAfterBills, fullNoteMo);
-        // Bills and note payments rent does not cover yet wait and are paid at the refinance.
-        carriedBillsAcc += billsCarried + (fullNoteMo - seller);
-        const otherFixedMo = (b.admin + b.turns) / 12 + mgmt;
-        const leftAfterBillsAndNote = Math.max(0, collected - holdingBillsMo - fullNoteMo) - otherFixedMo;
-        net = leftAfterBillsAndNote - reserves - bank - interest - costTotal;
+        const intPaid = Math.min(seller, wrapIntAccrued);
+        const unpaidInt = Math.max(0, wrapIntAccrued - intPaid);
+        const prinPaid = x.amortYears > 0 ? Math.min(wrapPrincipalBal, Math.max(0, seller - intPaid)) : 0;
+        wrapPrincipalBal = Math.max(0, wrapPrincipalBal - prinPaid);
+        wrapTotalPrincipalPaid += prinPaid;
+        wrapUnpaidInterest += unpaidInt;
+        // Bills and note interest rent does not cover yet wait and are paid at the refinance.
+        carriedBillsAcc += billsCarried + unpaidInt;
+        const otherOperatingMo = mOpex
+          ? (mOpex.totalExpensesMonthly - mOpex.laundryNetMonthly - holdingBaseMo)
+          : (b.admin + b.turns) / 12 + mgmt + reserves;
+        const leftAfterBillsAndNote = Math.max(0, collected - holdingBillsMo - fullNoteMo) - otherOperatingMo;
+        net = leftAfterBillsAndNote - bank - interest - costTotal;
       } else {
         if (refied) bank = refiPayment;
         else if (structure === 'master_lease') seller = x.payment * share;
         else if (structure === 'partnership') seller = x.stepUp * share;
-        else if (structure === 'wrap') seller = x.amortYears > 0 ? pmt(x.rate, x.amortYears, x.note) : (x.note * x.rate) / 100 / 12;
+        else if (structure === 'wrap') {
+          const wrapIntAccrued = wrapPrincipalBal * (x.rate / 100 / 12);
+          seller = x.amortYears > 0 ? Math.min(pmt(x.rate, x.amortYears, x.note), wrapPrincipalBal + wrapIntAccrued) : wrapIntAccrued;
+          const intPaid = Math.min(seller, wrapIntAccrued);
+          const prinPaid = x.amortYears > 0 ? Math.min(wrapPrincipalBal, Math.max(0, seller - intPaid)) : 0;
+          wrapPrincipalBal = Math.max(0, wrapPrincipalBal - prinPaid);
+          wrapTotalPrincipalPaid += prinPaid;
+        }
         if (structure === 'cash') bank = bankPayment;
         if (structure === 'master_lease' && !refied) credits += (seller * x.creditPct) / 100;
 
@@ -550,7 +597,7 @@ export function monthlyPlan(structure, inputsIn = {}, baseIn = {}, planIn = {}) 
     peakLender = Math.max(peakLender, lenderBeforePayoff);
 
     if (exitMonth === m && !refied) {
-      const basePayoff = sellerPayoff(structure, x, credits, sellerLoanBal);
+      const basePayoff = structure === 'wrap' ? wrapPrincipalBal : sellerPayoff(structure, x, credits, sellerLoanBal);
       const sellerCarriedBills = structure === 'wrap' && x.billsFromRent ? carriedBillsAcc : 0;
       const payoff = basePayoff + sellerCarriedBills;
       const due = payoff + lenderBeforePayoff + exitClosing;
@@ -558,6 +605,8 @@ export function monthlyPlan(structure, inputsIn = {}, baseIn = {}, planIn = {}) 
         loan: refiLoan,
         net: refiNet,
         sellerPayoff: payoff,
+        sellerNotePrincipal: structure === 'wrap' ? wrapPrincipalBal : basePayoff,
+        principalPaidDown: structure === 'wrap' ? wrapTotalPrincipalPaid : 0,
         sellerCarriedBills,
         sellerLoanRemaining: structure === 'seller_rehab' ? sellerLoanBal : null,
         sellerFundInBuyout: structure === 'seller_rehab' && x.addFundToBuyout ? num(x.sellerFund) : 0,
@@ -629,7 +678,7 @@ export function monthlyPlan(structure, inputsIn = {}, baseIn = {}, planIn = {}) 
 
   return {
     structure, inputs: x, operating: o, plan, units, items, rows, stages, exit, eligibility,
-    full: { collected: fullCollected, noi: fullNoi, reserves: fullReserves, cashFlow: fullCashFlow, refiLoan, refiNet, refiPayment, refiLimitedBy: pv(b.refiRate, b.refiYears, fullCashFlow / b.refiDscr) < (b.refiLtv / 100) * refiValue ? 'DSCR' : 'LTV' },
+    full: { collected: fullCollected, noi: fullNoi, reserves: fullReserves, cashFlow: fullCashFlow, refiLoan, refiNet, refiPayment, refiLimitedBy, takeout },
     totals: {
       sellerTotal,
       sellerNet: plan.sellerLoanBalance ? sellerTotal - plan.sellerLoanBalance : null,
@@ -645,6 +694,9 @@ export function monthlyPlan(structure, inputsIn = {}, baseIn = {}, planIn = {}) 
       advancesUsed: advancesStart - sellerPool,
       sellerFundUsed: sellerFundStart - sellerFundPool,
       sellerCarriedBills: structure === 'wrap' && x.billsFromRent ? carriedBillsAcc : 0,
+      wrapPrincipalPaid: wrapTotalPrincipalPaid,
+      wrapRemainingPrincipal: wrapPrincipalBal,
+      wrapUnpaidInterest,
       cashPrice: structure === 'cash' ? x.price : null,
     },
     sellerLoanPayment, bankLoan, bankPayment, lenderRateUsed, renoFromSeller,
@@ -685,7 +737,7 @@ export function derivations(p) {
     L.push(['Seller payment', `${$(x.stepUp)}/mo once all ${p.units.length} units rent, scaled by the share renting until then.`]);
     L.push(['Buyout', `${$(x.buyout)} locked buyout + ${$(x.sellerAdvances)} paid back for what the seller fronted = ${$(x.buyout + x.sellerAdvances)}, paid in month ${Math.round(x.monthsToBuyout)} from the refinance.`]);
   }
-  if (p.structure === 'wrap') L.push(['Seller payment', `${$(x.note)} owed × ${x.rate}% ÷ 12 = ${$((x.note * x.rate) / 1200)}/mo from month 1${x.amortYears > 0 ? `, paid down over ${x.amortYears} years` : ', interest only'}. The balance is paid in full at the refinance.`]);
+  if (p.structure === 'wrap') L.push(['Seller payment', `${$(x.note)} at ${x.rate}%${x.amortYears > 0 ? `, paid down over ${x.amortYears} years` : ', interest only'} = ${$(p.rows[0]?.seller ?? 0)}/mo from month 1. The remaining balance is paid in full at the refinance.`]);
   if (p.structure === 'cash') L.push(['Bank payment', `${$(p.bankLoan)} loan at ${x.rate}% over ${x.years} years = ${$(p.bankPayment)}/mo from month 1.`]);
   if (p.structure === 'seller_rehab') {
     L.push(['Seller payment', `Before ${x.fillTarget} units rent, the seller gets all extra cash after his loan payment and rehab loan interest. From ${x.fillTarget} units on, you get ${x.buyerSplitPct}% and the seller gets ${100 - x.buyerSplitPct}%. ${OPTION_E_OVERLAY}`]);
@@ -810,7 +862,7 @@ export function buildOfferStory(result, { base = {}, comps = [], offer = null } 
     : result.structure === 'partnership'
       ? `${money(x.stepUp)} full payment × ${row1.renting} of ${row1.total} units renting = ${money(row1.seller)}/mo.`
       : result.structure === 'wrap'
-        ? `${money(x.note)} owed × ${x.rate}% ÷ 12 = ${money(row1.seller)}/mo from month 1${x.amortYears > 0 ? ` (${x.amortYears}-yr amort)` : ' (interest only)'}.`
+        ? `${money(x.note)} at ${x.rate}%${x.amortYears > 0 ? ` (${x.amortYears}-yr amort)` : ' (interest only)'} = ${money(row1.seller)}/mo from month 1.`
         : result.structure === 'seller_rehab'
           ? `Month 1 extra rent after his loan payment goes ${row1.renting < x.fillTarget ? 'all to seller' : `${100 - x.buyerSplitPct}% to seller`}: ${money(row1.seller)}/mo. ${OPTION_E_OVERLAY}`
           : `${money(x.price)} paid to seller at closing; bank payment ${money(result.bankPayment)}/mo (${money(result.bankLoan)} at ${x.rate}% / ${x.years} yrs).`;
@@ -1135,12 +1187,26 @@ function repairLoanNumbers(baseIn = {}, planIn = {}, offerIn = {}) {
   };
 }
 
-// What waits until the refinance during lease-up: holding bills rent does not cover yet, then the purchase-note
-// payment, then the seller renovation-note payment. Everything that waits is paid to the seller at the refinance.
-export function deferredAtRefi(baseIn = {}, planIn = {}, offerIn = {}) {
+// Period-by-period seller note ledger: tracks accrued interest, actual rent-funded payment, principal reduction,
+// remaining principal balance, and genuine unpaid obligations (bills, purchase-note interest, renovation-note interest).
+export function simulateSellerNoteLedger(baseIn = {}, planIn = {}, offerIn = {}, opts = {}) {
   const plan = normalizePlan(planIn);
   const noteInfo = sellerNote(offerIn, plan);
-  if (!noteInfo.isNote) return { bills: 0, purchaseNote: 0, renoNote: 0, total: 0 };
+  if (!noteInfo.isNote) {
+    return {
+      isNote: false,
+      originalPrincipal: 0,
+      remainingPrincipal: 0,
+      totalPrincipalPaid: 0,
+      totalInterestAccrued: 0,
+      totalInterestPaid: 0,
+      bills: 0,
+      purchaseNote: 0,
+      renoNote: 0,
+      total: 0,
+      periods: [],
+    };
+  }
   const x = offerIn?.inputs && typeof offerIn.inputs === 'object' ? offerIn.inputs : {};
   const loanInfo = repairLoanNumbers(baseIn, plan, offerIn);
   const renoMo = loanInfo.fromSeller ? loanInfo.interestUnused : 0;
@@ -1149,35 +1215,118 @@ export function deferredAtRefi(baseIn = {}, planIn = {}, offerIn = {}) {
   const opex = resolveOpex(baseIn, plan);
   const wifiAdd = Math.max(0, num(opex?.wifiRentAddPerUnit, 0));
   const unitRent = rent > 0 ? rent + wifiAdd : 0;
-  const taxesMo = Math.max(0, num(baseIn?.taxes, 0)) / 12;
-  const insuranceMo = Math.max(0, num(baseIn?.insurance, 0)) / 12;
-  const waterMo = Math.max(0, num(baseIn?.waterMo, 0));
+  const taxesMo = opex ? opex.taxesAnnual / 12 : Math.max(0, num(baseIn?.taxes, 0)) / 12;
+  const insuranceMo = opex ? opex.insuranceAnnual / 12 : Math.max(0, num(baseIn?.insurance, 0)) / 12;
+  const waterMo = opex ? opex.waterSewerTrashAnnual / 12 : Math.max(0, num(baseIn?.waterMo, 0));
   const emptyUnitUtilMo = Math.max(0, num(baseIn?.emptyUnitUtilMo, 0));
   const units = unitSchedule(baseIn, plan);
   const totalUnits = units.length || 10;
   const stabilizedMonth = units.length ? Math.max(...units.map((u) => u.startMonth)) : 0;
-  const endMonth = Math.max(Math.round(num(plan.refiMonth, 12)), stabilizedMonth, 1);
+  const endMonth = opts.months !== undefined && opts.months !== null
+    ? Math.max(1, Math.round(num(opts.months, 12)))
+    : Math.max(Math.round(num(plan.refiMonth, 12)), stabilizedMonth, 1);
 
-  let bills = 0, purchaseNote = 0, renoNote = 0;
+  let principalBalance = noteInfo.note;
+  let totalPrincipalPaid = 0;
+  let totalInterestAccrued = 0;
+  let totalInterestPaid = 0;
+  let bills = 0;
+  let unpaidPurchaseInterest = 0;
+  let renoNote = 0;
+  const periods = [];
+
   for (let m = 1; m <= endMonth; m++) {
-    const rented = units.filter((u) => u.startMonth <= m).length;
+    const rented = Array.isArray(opts.rentedPerMonth)
+      ? Math.max(0, Math.min(totalUnits, num(opts.rentedPerMonth[m - 1], 0)))
+      : units.filter((u) => u.startMonth <= m).length;
     const empty = Math.max(0, totalUnits - rented);
-    let rentLeft = unitRent * rented;
-    if (noteInfo.billsFromRent) {
-      const billsMo = taxesMo + insuranceMo + waterMo + empty * emptyUnitUtilMo;
-      const billsPaid = Math.min(rentLeft, billsMo);
-      rentLeft -= billsPaid;
-      bills += billsMo - billsPaid;
-    }
-    const notePaid = Math.min(rentLeft, noteInfo.notePay);
-    rentLeft -= notePaid;
-    purchaseNote += noteInfo.notePay - notePaid;
+    const rentIn = unitRent * rented;
+    let rentLeft = rentIn;
+
+    const billsMo = noteInfo.billsFromRent ? (taxesMo + insuranceMo + waterMo + empty * emptyUnitUtilMo) : 0;
+    const billsPaid = noteInfo.billsFromRent ? Math.min(rentLeft, billsMo) : 0;
+    const billsShort = Math.max(0, billsMo - billsPaid);
+    rentLeft -= billsPaid;
+    bills += billsShort;
+
+    const interestAccrued = principalBalance * (noteInfo.rate / 100 / 12);
+    const scheduledPayment = noteInfo.years > 0
+      ? Math.min(pmt(noteInfo.rate, noteInfo.years, noteInfo.note), principalBalance + interestAccrued)
+      : interestAccrued;
+    const actualPayment = Math.min(rentLeft, scheduledPayment);
+    rentLeft -= actualPayment;
+
+    const interestPaid = Math.min(actualPayment, interestAccrued);
+    const unpaidInterest = Math.max(0, interestAccrued - interestPaid);
+    const principalPaid = noteInfo.years > 0
+      ? Math.min(principalBalance, Math.max(0, actualPayment - interestPaid))
+      : 0;
+    principalBalance = Math.max(0, principalBalance - principalPaid);
+
     const renoPaid = Math.min(rentLeft, renoMo);
+    const renoShort = Math.max(0, renoMo - renoPaid);
     rentLeft -= renoPaid;
-    renoNote += renoMo - renoPaid;
+
+    unpaidPurchaseInterest += unpaidInterest;
+    renoNote += renoShort;
+    totalPrincipalPaid += principalPaid;
+    totalInterestAccrued += interestAccrued;
+    totalInterestPaid += interestPaid;
+
+    periods.push({
+      month: m,
+      rented,
+      rentIn,
+      billsMo,
+      billsPaid,
+      billsShort,
+      interestAccrued,
+      scheduledPayment,
+      actualPayment,
+      interestPaid,
+      unpaidInterest,
+      principalPaid,
+      remainingPrincipal: principalBalance,
+      renoMo,
+      renoPaid,
+      renoShort,
+    });
   }
-  if (noteInfo.billsFromRent && Number.isFinite(+x.carriedBills) && +x.carriedBills > 0) bills = +x.carriedBills;
-  return { bills, purchaseNote, renoNote, total: bills + purchaseNote + renoNote };
+
+  if (noteInfo.billsFromRent && Number.isFinite(+x.carriedBills) && +x.carriedBills > 0) {
+    bills = +x.carriedBills;
+  }
+
+  return {
+    isNote: true,
+    originalPrincipal: noteInfo.note,
+    remainingPrincipal: principalBalance,
+    totalPrincipalPaid,
+    totalInterestAccrued,
+    totalInterestPaid,
+    bills,
+    purchaseNote: unpaidPurchaseInterest,
+    renoNote,
+    total: bills + unpaidPurchaseInterest + renoNote,
+    periods,
+  };
+}
+
+// What waits until the refinance during lease-up: holding bills rent does not cover yet, then unpaid purchase-note
+// interest, then unpaid seller renovation-note interest. Everything that waits is paid to the seller at the refinance.
+export function deferredAtRefi(baseIn = {}, planIn = {}, offerIn = {}) {
+  const ledger = simulateSellerNoteLedger(baseIn, planIn, offerIn);
+  if (!ledger.isNote) return { bills: 0, purchaseNote: 0, renoNote: 0, total: 0, remainingPrincipal: 0, totalPrincipalPaid: 0, originalPrincipal: 0, ledger };
+  return {
+    bills: ledger.bills,
+    purchaseNote: ledger.purchaseNote,
+    renoNote: ledger.renoNote,
+    total: ledger.total,
+    remainingPrincipal: ledger.remainingPrincipal,
+    totalPrincipalPaid: ledger.totalPrincipalPaid,
+    originalPrincipal: ledger.originalPrincipal,
+    ledger,
+  };
 }
 
 // Holding bills alone (kept for older callers).
@@ -1200,20 +1349,14 @@ export function refi(baseIn = {}, planIn = {}, offerIn = {}) {
   const opex = resolveOpex(baseIn, plan);
   const laundry = resolveLaundry(baseIn, plan);
   const upside = resolveUpside(baseIn, plan);
-  const capRate = num(baseIn?.valueCapRate, 9) > 0 ? num(baseIn.valueCapRate, 9) : 9;
+  const capCheck = validateFieldValue('valueCapRate', baseIn?.valueCapRate);
+  const capRate = capCheck.valid ? capCheck.value : 0;
   const opexCalc = opex
     ? computeOpex({ opex, laundry, upside, units: 10, rentedUnits: 10, grossRentMonthly: 10 * rent, applyVacancy: true, capRate })
     : null;
   const estimatedValue = opexCalc && !baseIn?._valueOverride && opexCalc.value > 0
     ? opexCalc.value
     : Math.max(0, num(baseIn?.value, 0));
-  const refiRate = num(baseIn?.refiRate, BASE_DEFAULTS.refiRate);
-  const refiYears = num(baseIn?.refiYears, BASE_DEFAULTS.refiYears);
-  const refiLtv = num(baseIn?.refiLtv, BASE_DEFAULTS.refiLtv);
-  const refiDscr = num(baseIn?.refiDscr, BASE_DEFAULTS.refiDscr);
-  const refiFeesPct = num(baseIn?.refiFeesPct, BASE_DEFAULTS.refiFeesPct);
-  const refiFeesFlat = Math.max(0, num(baseIn?.refiFeesFlat, BASE_DEFAULTS.refiFeesFlat));
-  const refiReserve = Math.max(0, num(baseIn?.refiReserve, BASE_DEFAULTS.refiReserve));
 
   // DSCR NOI at full occupancy: single-source opex when present, otherwise legacy fields.
   const fullRentMo = 10 * rent;
@@ -1222,23 +1365,43 @@ export function refi(baseIn = {}, planIn = {}, offerIn = {}) {
   const dscrNoiMo = opexCalc ? opexCalc.noiMonthly : (fullCollectedMo - taxesMo - insuranceMo - waterMo - fullReservesMo);
   const dscrNoiAnnual = opexCalc ? opexCalc.noiAnnual : dscrNoiMo * 12;
 
-  const loanByDscr = refiDscr > 0 ? Math.max(0, pv(refiRate, refiYears, dscrNoiMo / refiDscr)) : 0;
-  const loanByLtv = (refiLtv / 100) * estimatedValue;
-  const loan = Math.min(loanByDscr, loanByLtv);
-  const limitedBy = loanByDscr < loanByLtv ? 'DSCR' : 'LTV';
-  const ltvShownPct = estimatedValue > 0 ? Math.round((loan / estimatedValue) * 100) : Math.round(refiLtv);
-
-  const feesPctAmt = (loan * refiFeesPct) / 100;
-  const inHand = loan - feesPctAmt - refiFeesFlat - refiReserve;
-
   const noteInfo = sellerNote(offerIn, plan);
-  const sellerNotePrincipal = noteInfo.isNote ? noteInfo.note : Math.max(0, num(plan.sellerLoanBalance, 0));
+  const originalNotePrincipal = noteInfo.isNote ? noteInfo.note : Math.max(0, num(plan.sellerLoanBalance, 0));
   const deferred = deferredAtRefi(baseIn, plan, offerIn);
+  const sellerNotePrincipal = noteInfo.isNote ? deferred.remainingPrincipal : originalNotePrincipal;
+  const principalPaidDown = noteInfo.isNote ? deferred.totalPrincipalPaid : 0;
   const sellerCarriedBills = deferred.total;
   const sellerPayoff = sellerNotePrincipal + sellerCarriedBills;
   const sellerPayoffText = sellerLoanText(sellerPayoff, false);
   const repairLoanPayoff = drawnUnused + shortCarry;
   const repairLoanPayoffContUsed = drawnUsed + shortCarry;
+
+  const takeout = computeTakeout({
+    noiAnnual: dscrNoiAnnual,
+    value: estimatedValue,
+    refiRate: baseIn?.refiRate,
+    refiYears: baseIn?.refiYears,
+    refiLtv: baseIn?.refiLtv,
+    refiDscr: baseIn?.refiDscr,
+    refiFeesPct: baseIn?.refiFeesPct,
+    refiFeesFlat: baseIn?.refiFeesFlat,
+    refiReserve: baseIn?.refiReserve,
+    payoffNeeded: sellerPayoff + repairLoanPayoff + closing,
+  });
+  const refiRate = takeout.rate;
+  const refiYears = takeout.years;
+  const refiLtv = takeout.ltvPct;
+  const refiDscr = takeout.minDscr;
+  const refiFeesPct = takeout.feesPct;
+  const refiFeesFlat = takeout.feesFlat;
+  const refiReserve = takeout.reserve;
+  const loanByDscr = takeout.dscrCapacity;
+  const loanByLtv = takeout.ltvCapacity;
+  const loan = takeout.fundedLoan;
+  const limitedBy = takeout.limitedBy;
+  const ltvShownPct = estimatedValue > 0 ? Math.round((loan / estimatedValue) * 100) : Math.round(refiLtv);
+  const feesPctAmt = takeout.feesPctAmt;
+  const inHand = takeout.netProceeds;
 
   const leftForYou = inHand - sellerPayoff - repairLoanPayoff - closing;
   const leftForYouContUsed = inHand - sellerPayoff - repairLoanPayoffContUsed - closing;
@@ -1253,9 +1416,11 @@ export function refi(baseIn = {}, planIn = {}, offerIn = {}) {
     !opexCalc && baseIn?.valueSource ? `Source: ${String(baseIn.valueSource)}` : null,
   ].filter(Boolean);
 
-  const loanOverlay = [
-    `Lower of ${refiDscr}x DSCR loan (${money(loanByDscr)}) and ${refiLtv}% of value (${money(loanByLtv)}) at ${refiRate}% / ${refiYears} yrs.`,
-  ];
+  const loanOverlay = takeout.valid
+    ? [
+        `Lower of ${refiDscr}x DSCR loan (${money(loanByDscr)}) and ${refiLtv}% of value (${money(loanByLtv)}) at ${refiRate}% / ${refiYears} yrs.`,
+      ]
+    : takeout.invalidReasons;
 
   const inHandOverlay = [
     `Loan: ${money(loan)}`,
@@ -1266,13 +1431,17 @@ export function refi(baseIn = {}, planIn = {}, offerIn = {}) {
   ].filter(Boolean);
 
   const sellerPayoffOverlay = noteInfo.isNote
-    ? [`Seller’s note ${sellerLoanText(sellerNotePrincipal, false)} paid off at refinance.${sellerCarriedBills > 0 ? ` Plus ${money(sellerCarriedBills)} in deferred holding costs.` : ''}`]
+    ? [
+        principalPaidDown > 0.01
+          ? `Purchase note remaining balance: ${sellerLoanText(sellerNotePrincipal, false)} (${sellerLoanText(originalNotePrincipal, false)} original − ${money(principalPaidDown)} principal paid from rent).${sellerCarriedBills > 0 ? ` Plus ${money(sellerCarriedBills)} in deferred holding costs.` : ''}`
+          : `Seller’s note ${sellerLoanText(sellerNotePrincipal, false)} paid off at refinance.${sellerCarriedBills > 0 ? ` Plus ${money(sellerCarriedBills)} in deferred holding costs.` : ''}`,
+      ]
     : [`Seller’s current loan balance ${sellerPayoffText} paid off at refinance.`];
 
   const sellerCarriedBillsLabel = 'Deferred holding costs, paid at refi';
   const sellerCarriedBillsOverlay = [
     deferred.bills > 0 ? `Holding bills rent did not cover yet: ${money(deferred.bills)}` : null,
-    deferred.purchaseNote > 0 ? `Purchase note payments that waited: ${money(deferred.purchaseNote)}` : null,
+    deferred.purchaseNote > 0 ? `Purchase note interest that waited: ${money(deferred.purchaseNote)}` : null,
     deferred.renoNote > 0 ? `Renovation note payments that waited: ${money(deferred.renoNote)}` : null,
     `Paid to the seller at the refi: ${money(deferred.total)}.`,
   ].filter(Boolean);
@@ -1324,6 +1493,8 @@ export function refi(baseIn = {}, planIn = {}, offerIn = {}) {
     reserve: refiReserve,
     inHand,
     inHandOverlay,
+    originalNotePrincipal,
+    principalPaidDown,
     sellerNotePrincipal,
     sellerCarriedBills,
     sellerCarriedBillsLabel,
@@ -1352,6 +1523,11 @@ export function refi(baseIn = {}, planIn = {}, offerIn = {}) {
     leftForYouContUsed,
     leftForYouOverlay,
     leftForYouContUsedOverlay,
+    takeout,
+    shortfall: takeout.shortfall,
+    coversPayoff: takeout.coversPayoff,
+    actualDscr: takeout.actualDscr,
+    refiValid: takeout.valid,
   };
 }
 
@@ -1363,13 +1539,15 @@ export function unitsRentedTable(baseIn = {}, planIn = {}, offerIn = {}) {
   const totalUnits = 10;
   const rent = Math.max(0, num(baseIn?.rent, 0));
   const opex = resolveOpex(baseIn, plan);
+  const laundry = resolveLaundry(baseIn, plan);
+  const upside = resolveUpside(baseIn, plan);
   const wifiAddPerUnit = Math.max(0, num(opex?.wifiRentAddPerUnit, 0));
   const unitRent = rent > 0 ? rent + wifiAddPerUnit : 0;
-  const taxesMo = Math.max(0, num(baseIn?.taxes, 0)) / 12;
-  const insuranceMo = Math.max(0, num(baseIn?.insurance, 0)) / 12;
-  const waterMo = Math.max(0, num(baseIn?.waterMo, 0));
+  const taxesMo = opex ? opex.taxesAnnual / 12 : Math.max(0, num(baseIn?.taxes, 0)) / 12;
+  const insuranceMo = opex ? opex.insuranceAnnual / 12 : Math.max(0, num(baseIn?.insurance, 0)) / 12;
+  const waterMo = opex ? opex.waterSewerTrashAnnual / 12 : Math.max(0, num(baseIn?.waterMo, 0));
   const emptyUnitUtilMo = Math.max(0, num(baseIn?.emptyUnitUtilMo, 0));
-  const reservesPerUnit = Math.max(0, num(baseIn?.reservesPerUnit, BASE_DEFAULTS.reservesPerUnit));
+  const reservesPerUnit = opex ? opex.reservesPerUnitAnnual : Math.max(0, num(baseIn?.reservesPerUnit, BASE_DEFAULTS.reservesPerUnit));
   const noteInfo = sellerNote(offerIn, plan);
   const isNote = noteInfo.isNote;
   const billsFromRent = Boolean(isNote && noteInfo.billsFromRent);
@@ -1458,42 +1636,100 @@ export function unitsRentedTable(baseIn = {}, planIn = {}, offerIn = {}) {
     }
 
     const reservesMo = (units * reservesPerUnit) / 12;
-    const buyerCosts = (fromSeller ? 0 : interestUnused) + reservesMo;
-    const buyerCostsContUsed = (fromSeller ? 0 : interestUsed) + reservesMo;
+    let buyerCosts, buyerCostsContUsed, buyerNet, buyerNetContUsed, buyerCostsBreakdown, buyerCostsContUsedBreakdown, buyerNetOverlay, buyerNetContUsedOverlay;
 
-    const buyerCostsBreakdown = [
-      !fromSeller && interestUnused > 0 ? { key: 'interest', label: 'Repair-loan interest', amount: interestUnused, estimate: true, text: `Repair-loan interest (${money(drawnUnused)} at ${lenderRate}%): ${money(interestUnused)}/mo` } : null,
-      reservesMo > 0 ? { key: 'reserves', label: `Reserves (${units} rented)`, amount: reservesMo, estimate: true, text: `Reserves (${units} × ${money(reservesPerUnit)}/yr ÷ 12): ${money(reservesMo)}/mo` } : null,
-    ].filter(Boolean);
-
-    const buyerCostsContUsedBreakdown = [
-      !fromSeller && interestUsed > 0 ? { key: 'interest', label: 'Repair-loan interest', amount: interestUsed, estimate: true, text: `Repair-loan interest (${money(drawnUsed)} at ${lenderRate}%): ${money(interestUsed)}/mo` } : null,
-      reservesMo > 0 ? { key: 'reserves', label: `Reserves (${units} rented)`, amount: reservesMo, estimate: true, text: `Reserves (${units} × ${money(reservesPerUnit)}/yr ÷ 12): ${money(reservesMo)}/mo` } : null,
-    ].filter(Boolean);
-
-    const buyerNet = aboveSellerCosts - buyerCosts;
-    const buyerNetContUsed = aboveSellerCosts - buyerCostsContUsed;
-
-    const aboveLabel = billsFromRent
-      ? `Rent after bills and ${renoMo > 0 ? 'notes' : 'note'}: ${money(aboveSellerCosts)}/mo`
-      : `${isNote ? 'Rent after the note and bills' : 'Above seller’s costs'}: ${money(aboveSellerCosts)}/mo`;
     const waitNoteLine = billsFromRent && (billsSellerCarries > 0 || noteWaits > 0 || renoWaits > 0)
       ? 'You pay $0 out of pocket for the notes or bills during lease-up.'
       : null;
 
-    const buyerNetOverlay = [
-      aboveLabel,
-      waitNoteLine,
-      ...buyerCostsBreakdown.map((i) => i.text),
-      `You net: ${money(buyerNet)}/mo.`,
-    ].filter(Boolean);
+    if (opex) {
+      // Single cash-flow projection through computeOpex + explicit waterfall for both notes (P1-2).
+      const proj = projectOccupancyCashFlow({
+        base: {
+          ...baseIn,
+          opex,
+          ...(laundry ? { laundry } : {}),
+          ...(upside ? { upside } : {}),
+          contingency: plan.contingency,
+        },
+        structure: offerIn?.structure || (isNote ? 'wrap' : 'master_lease'),
+        inputs: offerIn?.inputs || {},
+        rentedUnits: units,
+        totalUnits,
+        renoNotePrincipal: fromSeller ? drawnUnused : 0,
+        renoNoteRate: lenderRate,
+        externalRepairInterest: fromSeller ? 0 : interestUnused,
+        applyVacancy: true,
+        plan,
+      });
+      const opexCostsMo = proj.opexCalc.totalExpensesMonthly;
+      const laundryNetMo = proj.opexCalc.laundryNetMonthly;
+      buyerCosts = opexCostsMo + (fromSeller ? 0 : interestUnused);
+      buyerCostsContUsed = opexCostsMo + (fromSeller ? 0 : interestUsed);
+      const debtTotal = sellerLoanMo + renoMo;
+      buyerNet = proj.operatingCashFlowMonthly - debtTotal - (fromSeller ? 0 : interestUnused);
+      buyerNetContUsed = proj.operatingCashFlowMonthly - debtTotal - (fromSeller ? 0 : interestUsed);
+      buyerCostsBreakdown = [
+        { key: 'opex', label: 'Operating costs (after vacancy)', amount: opexCostsMo, estimate: true, text: `Operating costs: ${money(opexCostsMo)}/mo` },
+        ...(laundryNetMo > 0 ? [{ key: 'laundry', label: 'Laundry net', amount: -laundryNetMo, estimate: true, text: `Laundry net: +${money(laundryNetMo)}/mo` }] : []),
+        ...(!fromSeller && interestUnused > 0 ? [{ key: 'interest', label: 'Repair-loan interest', amount: interestUnused, estimate: true, text: `Repair-loan interest (${money(drawnUnused)} at ${lenderRate}%): ${money(interestUnused)}/mo` }] : []),
+      ];
+      buyerCostsContUsedBreakdown = [
+        { key: 'opex', label: 'Operating costs (after vacancy)', amount: opexCostsMo, estimate: true, text: `Operating costs: ${money(opexCostsMo)}/mo` },
+        ...(laundryNetMo > 0 ? [{ key: 'laundry', label: 'Laundry net', amount: -laundryNetMo, estimate: true, text: `Laundry net: +${money(laundryNetMo)}/mo` }] : []),
+        ...(!fromSeller && interestUsed > 0 ? [{ key: 'interest', label: 'Repair-loan interest', amount: interestUsed, estimate: true, text: `Repair-loan interest (${money(drawnUsed)} at ${lenderRate}%): ${money(interestUsed)}/mo` }] : []),
+      ];
+      const baseOverlayLines = [
+        `Operating NOI (${units} of ${totalUnits} units, after opex${laundryNetMo > 0 ? ' & laundry' : ''}): ${money(proj.operatingCashFlowMonthly)}/mo`,
+        sellerLoanMo > 0 ? `${isNote ? 'Purchase note' : 'Seller payment'}: −${money(sellerLoanMo)}/mo` : null,
+        renoMo > 0 ? `Renovation note: −${money(renoMo)}/mo` : null,
+        waitNoteLine,
+      ].filter(Boolean);
+      buyerNetOverlay = [
+        ...baseOverlayLines,
+        ...(!fromSeller && interestUnused > 0 ? [`Repair-loan interest (${money(drawnUnused)} at ${lenderRate}%): −${money(interestUnused)}/mo`] : []),
+        `You net: ${money(buyerNet)}/mo.`,
+      ];
+      buyerNetContUsedOverlay = [
+        ...baseOverlayLines,
+        ...(!fromSeller && interestUsed > 0 ? [`Repair-loan interest (${money(drawnUsed)} at ${lenderRate}%): −${money(interestUsed)}/mo`] : []),
+        `You net (contingency used): ${money(buyerNetContUsed)}/mo.`,
+      ];
+    } else {
+      buyerCosts = (fromSeller ? 0 : interestUnused) + reservesMo;
+      buyerCostsContUsed = (fromSeller ? 0 : interestUsed) + reservesMo;
 
-    const buyerNetContUsedOverlay = [
-      aboveLabel,
-      waitNoteLine,
-      ...buyerCostsContUsedBreakdown.map((i) => i.text),
-      `You net (contingency used): ${money(buyerNetContUsed)}/mo.`,
-    ].filter(Boolean);
+      buyerCostsBreakdown = [
+        !fromSeller && interestUnused > 0 ? { key: 'interest', label: 'Repair-loan interest', amount: interestUnused, estimate: true, text: `Repair-loan interest (${money(drawnUnused)} at ${lenderRate}%): ${money(interestUnused)}/mo` } : null,
+        reservesMo > 0 ? { key: 'reserves', label: `Reserves (${units} rented)`, amount: reservesMo, estimate: true, text: `Reserves (${units} × ${money(reservesPerUnit)}/yr ÷ 12): ${money(reservesMo)}/mo` } : null,
+      ].filter(Boolean);
+
+      buyerCostsContUsedBreakdown = [
+        !fromSeller && interestUsed > 0 ? { key: 'interest', label: 'Repair-loan interest', amount: interestUsed, estimate: true, text: `Repair-loan interest (${money(drawnUsed)} at ${lenderRate}%): ${money(interestUsed)}/mo` } : null,
+        reservesMo > 0 ? { key: 'reserves', label: `Reserves (${units} rented)`, amount: reservesMo, estimate: true, text: `Reserves (${units} × ${money(reservesPerUnit)}/yr ÷ 12): ${money(reservesMo)}/mo` } : null,
+      ].filter(Boolean);
+
+      buyerNet = aboveSellerCosts - buyerCosts;
+      buyerNetContUsed = aboveSellerCosts - buyerCostsContUsed;
+
+      const aboveLabel = billsFromRent
+        ? `Rent after bills and ${renoMo > 0 ? 'notes' : 'note'}: ${money(aboveSellerCosts)}/mo`
+        : `${isNote ? 'Rent after the note and bills' : 'Above seller’s costs'}: ${money(aboveSellerCosts)}/mo`;
+
+      buyerNetOverlay = [
+        aboveLabel,
+        waitNoteLine,
+        ...buyerCostsBreakdown.map((i) => i.text),
+        `You net: ${money(buyerNet)}/mo.`,
+      ].filter(Boolean);
+
+      buyerNetContUsedOverlay = [
+        aboveLabel,
+        waitNoteLine,
+        ...buyerCostsContUsedBreakdown.map((i) => i.text),
+        `You net (contingency used): ${money(buyerNetContUsed)}/mo.`,
+      ].filter(Boolean);
+    }
 
     rows.push({
       units,
@@ -1522,10 +1758,11 @@ export function unitsRentedTable(baseIn = {}, planIn = {}, offerIn = {}) {
     });
   }
 
+  const hasRecurringCosts = (taxesMo + insuranceMo + waterMo + emptyUnitUtilMo) > 0 || sellerLoanMo > 0 || renoMo > 0 || (opex ? opex.taxesAnnual + opex.insuranceAnnual + opex.waterSewerTrashAnnual > 0 : false);
   const sellerCoveredAt = rows.find((r) => r.covered === 'yes')?.units ?? null;
   const noteCoveredAt = rows.find((r) => r.noteCovered === 'yes')?.units ?? null;
-  const breakEvenUnits = rows.find((r) => r.buyerNet >= -1e-6)?.units ?? null;
-  const breakEvenUnitsContUsed = rows.find((r) => r.buyerNetContUsed >= -1e-6)?.units ?? null;
+  const breakEvenUnits = rows.find((r) => (r.units > 0 || !hasRecurringCosts) && r.buyerNet >= -1e-6)?.units ?? null;
+  const breakEvenUnitsContUsed = rows.find((r) => (r.units > 0 || !hasRecurringCosts) && r.buyerNetContUsed >= -1e-6)?.units ?? null;
   const refiResult = refi(baseIn, planIn, offerIn);
 
   return {
@@ -1771,8 +2008,8 @@ export function buildLeadGuide(baseIn = {}, planIn = {}, offerIn = {}, _comps = 
   const upside = includeUpside ? resolveUpside(baseIn, plan) : null;
   const effectiveBase = {
     ...baseIn,
-    ...(opex && !baseIn?.opex ? { opex } : {}),
-    ...(laundry && !baseIn?.laundry ? { laundry } : {}),
+    ...(opex ? { opex } : {}),
+    ...(laundry ? { laundry } : {}),
     ...(upside ? { upside } : { upside: null }),
   };
   const cs = buildCostSummary(effectiveBase, plan);
@@ -1928,7 +2165,8 @@ function sellerNoteSummary({ title, table, guide, costSummary, unitsCount }) {
   const rf = table.refi || {};
   const reno = Boolean(table.renoFromSeller && rf.renoFromSeller);
   const payoffText = sellerLoanText(rf.sellerPayoff, true);
-  const notePrincipalText = sellerLoanText(rf.sellerNotePrincipal ?? rf.sellerPayoff, true);
+  const originalNoteText = sellerLoanText(rf.originalNotePrincipal ?? rf.sellerNotePrincipal ?? rf.sellerPayoff, true);
+  const remainingNoteText = sellerLoanText(rf.sellerNotePrincipal ?? rf.sellerPayoff, true);
   const deferredAmt = Math.round(num(rf.sellerCarriedBills, 0));
   const renoAmt = reno ? Math.round(num(rf.renoNotePrincipal, 0)) : 0;
   const totalText = money(num(rf.sellerPayoff, 0) + renoAmt);
@@ -1991,7 +2229,9 @@ function sellerNoteSummary({ title, table, guide, costSummary, unitsCount }) {
   const rc = rf.renoCompare || null;
   // Seller sees only their own note terms; the regular lender's rate and points are never on the seller page.
   const purchaseTermsLine = table.noteRate > 0
-    ? `Purchase note: ${table.noteRate}% a year${table.noteYears > 0 ? `, ${table.noteYears}-year schedule` : ''} (${money(notePay)}/mo).`
+    ? (table.noteYears > 0
+        ? `Purchase note: ${table.noteRate}% a year, ${table.noteYears}-year schedule (${money(notePay)}/mo).`
+        : `Purchase note: ${table.noteRate}% a year, principal paid at payoff (${money(notePay)}/mo).`)
     : null;
   const compareOverlay = rc
     ? [
@@ -2016,7 +2256,9 @@ function sellerNoteSummary({ title, table, guide, costSummary, unitsCount }) {
         : 'Rent pays your notes first. Any unpaid part while units fill is added to what you are paid back.',
     ];
     const payoffLines = [
-      `Purchase note: ${notePrincipalText}`,
+      num(rf.principalPaidDown, 0) > 0.01
+        ? `Purchase note remaining balance: ${remainingNoteText} (after ${money(rf.principalPaidDown)} paid down from rent)`
+        : `Purchase note: ${remainingNoteText}`,
       `Renovation note: ${money(renoAmt)}`,
       deferredAmt > 0 ? `Unpaid bills & payments while units fill: ${money(deferredAmt)}` : null,
       `Total paid back when all ${unitsCount} units are rented: ${totalText}, on top of your monthly payments from rent.`,
@@ -2024,7 +2266,7 @@ function sellerNoteSummary({ title, table, guide, costSummary, unitsCount }) {
     const terms = [
       {
         label: 'Purchase note',
-        value: notePrincipalText,
+        value: originalNoteText,
         overlay: [
           'Seller financing. You deed the building to the buyer at closing.',
           purchaseTermsLine,
@@ -2046,7 +2288,7 @@ function sellerNoteSummary({ title, table, guide, costSummary, unitsCount }) {
       { label: 'Paid back in full', value: totalText, overlay: payoffLines },
     ];
     const steps = [
-      { title: 'Seller financing', detail: `At closing you deed the building to the buyer. Your purchase note is ${notePrincipalText}. You can review or adjust this figure before signing. The buyer takes over the leasing and the repairs.`, overlay: [] },
+      { title: 'Seller financing', detail: `At closing you deed the building to the buyer. Your purchase note is ${originalNoteText}. You can review or adjust this figure before signing. The buyer takes over the leasing and the repairs.`, overlay: [] },
       { title: 'Repairs', detail: `You fund the repairs with a second seller note, ${money(renoAmt)}, at ${rf.renoRate}% a year${num(rl.contingency, 0) > 0 ? ` (${money(rl.contingency)} contingency only added if used)` : ''}. The buyer manages all work.`, overlay: [...repairsOverlay, ...repairLendOverlay] },
       { title: 'Paid as units are rented', detail: billsFromRent
         ? `Your payments start as units are rented and grow with each one. Rent pays property tax, insurance, water and trash first, then you. ${fullAt[0].toUpperCase()}${fullAt.slice(1)} you receive the full ${money(fullPayMo)} a month: ${money(notePay)} on the purchase note and ${money(renoPay)} on the renovation note. Any unpaid part before then is added to your payoff.`
@@ -2080,7 +2322,7 @@ function sellerNoteSummary({ title, table, guide, costSummary, unitsCount }) {
 
   if (billsFromRent) {
     const terms = [
-      { label: 'Purchase note', value: notePrincipalText, overlay: [`Seller financing. You deed the building to the buyer at closing. Paid back in full when all ${unitsCount} units are rented.`] },
+      { label: 'Purchase note', value: originalNoteText, overlay: [`Seller financing. You deed the building to the buyer at closing. Paid back in full when all ${unitsCount} units are rented.`] },
       {
         label: 'Your monthly payment',
         value: `${money(notePay)}/mo`,
@@ -2090,11 +2332,19 @@ function sellerNoteSummary({ title, table, guide, costSummary, unitsCount }) {
         ],
       },
       { label: 'Building bills paid first', value: baseBillsMo > 0 ? `${money(baseBillsMo)}/mo` : 'Paid from rent first', overlay: billsOverlay },
-      { label: 'Paid back in full', value: payoffText, overlay: [`Purchase note (${notePrincipalText})${deferredAmt > 0 ? ` plus ${money(deferredAmt)} in unpaid bills & payments while units fill` : ''} paid off once all ${unitsCount} units are rented.`] },
+      {
+        label: 'Paid back in full',
+        value: payoffText,
+        overlay: [
+          num(rf.principalPaidDown, 0) > 0.01
+            ? `Remaining purchase note (${remainingNoteText} after ${money(rf.principalPaidDown)} paid down from rent)${deferredAmt > 0 ? ` plus ${money(deferredAmt)} in unpaid bills & payments while units fill` : ''} paid off once all ${unitsCount} units are rented.`
+            : `Purchase note (${remainingNoteText})${deferredAmt > 0 ? ` plus ${money(deferredAmt)} in unpaid bills & payments while units fill` : ''} paid off once all ${unitsCount} units are rented.`,
+        ],
+      },
       ...optionTerm,
     ];
     const steps = [
-      { title: 'Seller financing', detail: `At closing you deed the building to the buyer. Your purchase note is ${notePrincipalText}. The buyer takes over the leasing and the repairs.`, overlay: [] },
+      { title: 'Seller financing', detail: `At closing you deed the building to the buyer. Your purchase note is ${originalNoteText}. The buyer takes over the leasing and the repairs.`, overlay: [] },
       repairsStep,
       { title: 'Rent', detail: `Rent pays the property tax, insurance, water and trash first, then your note.${coveredLine} Any unpaid part while units fill is added to your payoff.`, overlay: [] },
       ...optionStep,
@@ -2109,7 +2359,7 @@ function sellerNoteSummary({ title, table, guide, costSummary, unitsCount }) {
       sellerTable,
       sellerCoveredAt: coveredAt,
       refiLine: deferredAmt > 0
-        ? `Once all ${unitsCount} units are rented, the buyer pays off your note (${notePrincipalText}) plus ${money(deferredAmt)} in unpaid costs while units fill: ${payoffText}.`
+        ? `Once all ${unitsCount} units are rented, the buyer pays off your note (${remainingNoteText}) plus ${money(deferredAmt)} in unpaid costs while units fill: ${payoffText}.`
         : `Once all ${unitsCount} units are rented, the buyer pays off your note in full: ${payoffText}.`,
       terms,
       steps,
@@ -2121,7 +2371,7 @@ function sellerNoteSummary({ title, table, guide, costSummary, unitsCount }) {
   }
 
   const terms = [
-    { label: 'Purchase note', value: notePrincipalText, overlay: [`Seller financing. You deed the building to the buyer at closing. Paid back in full when all ${unitsCount} units are rented.`] },
+    { label: 'Purchase note', value: originalNoteText, overlay: [`Seller financing. You deed the building to the buyer at closing. Paid back in full when all ${unitsCount} units are rented.`] },
     {
       label: 'Your monthly payment',
       value: `${money(notePay)}/mo`,
@@ -2131,11 +2381,19 @@ function sellerNoteSummary({ title, table, guide, costSummary, unitsCount }) {
       ],
     },
     { label: 'Building bills', value: baseBillsMo > 0 ? `${money(baseBillsMo)}/mo paid by buyer` : 'Paid by buyer', overlay: billsOverlay },
-    { label: 'Paid back in full', value: payoffText, overlay: [`Your note${deferredAmt > 0 ? ` plus ${money(deferredAmt)} in unpaid payments while units fill` : ''} paid off once all ${unitsCount} units are rented: ${payoffText}.`] },
+    {
+      label: 'Paid back in full',
+      value: payoffText,
+      overlay: [
+        num(rf.principalPaidDown, 0) > 0.01
+          ? `Remaining note (${remainingNoteText} after ${money(rf.principalPaidDown)} paid down)${deferredAmt > 0 ? ` plus ${money(deferredAmt)} in unpaid payments while units fill` : ''} paid off once all ${unitsCount} units are rented: ${payoffText}.`
+          : `Your note${deferredAmt > 0 ? ` plus ${money(deferredAmt)} in unpaid payments while units fill` : ''} paid off once all ${unitsCount} units are rented: ${payoffText}.`,
+      ],
+    },
     ...optionTerm,
   ];
   const steps = [
-    { title: 'Seller financing', detail: `At closing you deed the building to the buyer. Your note is ${notePrincipalText}. The buyer takes over the leasing and the repairs.`, overlay: [] },
+    { title: 'Seller financing', detail: `At closing you deed the building to the buyer. Your note is ${originalNoteText}. The buyer takes over the leasing and the repairs.`, overlay: [] },
     repairsStep,
     { title: 'Rent', detail: `Rent pays your note first.${coveredAt !== null ? ` It is covered once ${coveredAt} units are rented.` : ''} Any unpaid part while units fill is added to your payoff. The buyer pays the taxes, insurance, water and trash.`, overlay: [] },
     ...optionStep,
@@ -2165,20 +2423,26 @@ export function nextSellerSummary(offer, result, opts = {}) {
 
 // Convenience wrappers used by Offers.jsx so the owner-only dynamic module never exposes monthlyPlan/buildOfferStory identifiers in public/seller bundles.
 export function offerPlanStory(offer, base, plan, comps) {
+  const opex = resolveOpex(base, plan);
+  const laundry = resolveLaundry(base, plan);
   const b = {
     ...base,
-    ...(plan?.opex && !base?.opex ? { opex: plan.opex } : {}),
-    ...(plan?.laundry && !base?.laundry ? { laundry: plan.laundry } : {}),
+    ...(opex ? { opex } : {}),
+    ...(laundry ? { laundry } : {}),
+    ...(base?.contingency === undefined && plan?.contingency !== undefined ? { contingency: plan.contingency } : {}),
   };
   const planRes = monthlyPlan(offer.structure, offer.inputs, b, plan);
   return buildOfferStory(planRes, { base: b, comps, offer });
 }
 
 export function offerSellerSummary(offer, base, plan, comps, force = false) {
+  const opex = resolveOpex(base, plan);
+  const laundry = resolveLaundry(base, plan);
   const b = {
     ...base,
-    ...(plan?.opex && !base?.opex ? { opex: plan.opex } : {}),
-    ...(plan?.laundry && !base?.laundry ? { laundry: plan.laundry } : {}),
+    ...(opex ? { opex } : {}),
+    ...(laundry ? { laundry } : {}),
+    ...(base?.contingency === undefined && plan?.contingency !== undefined ? { contingency: plan.contingency } : {}),
   };
   const planRes = monthlyPlan(offer.structure, offer.inputs, b, plan);
   return force

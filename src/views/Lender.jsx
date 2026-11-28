@@ -2,6 +2,8 @@ import { buyerName } from '../lib/people.js';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { evaluate, money, moneyCents, valueSummary } from '../lib/dealmath.js';
+
+const pickCanonicalObj = (...items) => items.find((x) => x && typeof x === 'object' && Object.keys(x).length > 0) || null;
 import { computePrivateReturn, buildFallbackRentValue, buildLenderPackage, LENDER_LENSES, parseLenderProtections } from '../lib/lenderModel.js';
 import { effectiveMarketRange } from '../lib/rangeValue.js';
 import { SITE_KIND, canAccessCityRecords } from '../lib/site.js';
@@ -351,9 +353,9 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
   const rawGuide = isUnitsGuide(liveGuide)
     ? liveGuide
     : (isUnitsGuide(leadGuide) ? leadGuide : (isUnitsGuide(plan?.seller_summary?.guide) ? plan.seller_summary.guide : null));
-  const opexSource = b?.opex || rawGuide?.opex || null;
-  const laundrySource = b?.laundry || rawGuide?.laundry || opexSource?.laundry || null;
-  const upsideSource = b?.upside || rawGuide?.upside || opexSource?.upside || null;
+  const opexSource = pickCanonicalObj(b?.opex, rawGuide?.opex);
+  const laundrySource = pickCanonicalObj(b?.laundry, rawGuide?.laundry, opexSource?.laundry);
+  const upsideSource = pickCanonicalObj(b?.upside, rawGuide?.upside, opexSource?.upside);
   const effectiveBase = {
     ...b,
     ...(opexSource && !b?.opex ? { opex: opexSource } : {}),
@@ -412,7 +414,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
     {
       num: 1,
       title: 'Close',
-      value: `${money(pkg.initialDrawn)} drawn · $0 down`,
+      value: `${money(pkg.initialDrawn)} drawn · ${pkg.downPayment > 0 ? `${money(pkg.downPayment)} down` : '$0 down'}`,
       overlay: pkg.steps[0]?.overlay || [],
     },
     {
@@ -473,14 +475,14 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
     },
     {
       num: 2,
-      title: `Takeout loan (${pkg.refiCheck.refiLtv}% LTV)`,
+      title: pkg.refiCheck.limitedBy === 'DSCR' ? 'Takeout loan (DSCR cap)' : `Takeout loan (${pkg.refiCheck.refiLtv}% LTV)`,
       value: money(pkg.refiCheck.newLoan),
       overlay: pkg.steps[1]?.overlay || [],
     },
     {
       num: 3,
-      title: 'Pays off bridge',
-      value: money(pkg.refiCheck.bridgePayoff),
+      title: pkg.refiCheck.coversPayoff ? 'Pays off bridge' : 'Short of bridge payoff',
+      value: pkg.refiCheck.coversPayoff ? money(pkg.refiCheck.bridgePayoff) : money(pkg.refiCheck.shortfall),
       overlay: pkg.steps[2]?.overlay || [],
     },
     {
@@ -932,10 +934,18 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                     </CardTitle>
 
                     <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                      <Stat label={`Takeout loan (${pkg.refiCheck.refiLtv}% LTV)`} value={money(pkg.refiCheck.newLoan)} overlay={pkg.dscrLoanRows.find((r) => r.key === 'loan')?.overlay} />
+                      <Stat
+                        label={pkg.refiCheck.limitedBy === 'DSCR' ? `Takeout loan (DSCR cap, ${pkg.refiCheck.refiDscr}x)` : `Takeout loan (${pkg.refiCheck.refiLtv}% LTV)`}
+                        value={money(pkg.refiCheck.newLoan)}
+                        overlay={pkg.dscrLoanRows.find((r) => r.key === 'loan')?.overlay}
+                      />
                       <Stat label="Stabilized value" value={money(pkg.value)} overlay={pkg.dscrLoanRows.find((r) => r.key === 'loan')?.items?.[0]?.overlay} />
                       <Stat label="Monthly payment (P&I)" value={`${money(pkg.refiCheck.refiPayment)}/mo`} overlay={pkg.dscrLoanRows.find((r) => r.key === 'payment')?.overlay} />
-                      <Stat label="Pays off bridge" value={money(pkg.refiCheck.bridgePayoff)} overlay={pkg.refiCheckRows.find((r) => r.key === 'payoff')?.overlay} />
+                      <Stat
+                        label={pkg.refiCheck.coversPayoff ? 'Pays off bridge' : 'Funding shortfall'}
+                        value={pkg.refiCheck.coversPayoff ? money(pkg.refiCheck.bridgePayoff) : money(pkg.refiCheck.shortfall)}
+                        overlay={pkg.refiCheckRows.find((r) => r.key === (pkg.refiCheck.coversPayoff ? 'payoff' : 'shortfall'))?.overlay}
+                      />
                     </dl>
 
                     {guideCostSummary && <CostSummary summary={guideCostSummary} className="mt-5" />}
@@ -982,7 +992,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                     <CardTitle
                       aside={
                         <span className="rounded-full bg-ink px-2.5 py-0.5 text-xs font-medium text-white">
-                          {pkg.ltcPct}% LTC · $0 down
+                          {pkg.ltcPct}% LTC · {pkg.downPayment > 0 ? `${money(pkg.downPayment)} down` : '$0 down'}
                         </span>
                       }
                     >

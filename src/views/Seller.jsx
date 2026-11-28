@@ -55,13 +55,38 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
 
   useEffect(() => {
     let live = true;
-    supabase.rpc('commercial_get_seller_offer', { p_deal: deal.id })
-      .then(({ data }) => {
-        if (!live) return;
-        const row = Array.isArray(data) ? data[0] : data;
-        setSellerOffer(row || null);
-      });
-    return () => { live = false; };
+    const loadSellerOffer = () => {
+      supabase.rpc('commercial_get_seller_offer', { p_deal: deal.id })
+        .then(({ data }) => {
+          if (!live) return;
+          const row = Array.isArray(data) ? data[0] : data;
+          setSellerOffer(row || null);
+        });
+    };
+    loadSellerOffer();
+    const onVis = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') loadSellerOffer();
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', loadSellerOffer);
+      window.addEventListener('online', loadSellerOffer);
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVis);
+    }
+    const bc = typeof BroadcastChannel === 'function' ? new BroadcastChannel(`oilgate-deal-sync-${deal.id}`) : null;
+    if (bc) bc.onmessage = loadSellerOffer;
+    return () => {
+      live = false;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', loadSellerOffer);
+        window.removeEventListener('online', loadSellerOffer);
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVis);
+      }
+      if (bc) bc.close();
+    };
   }, [deal.id]);
 
   useEffect(() => {

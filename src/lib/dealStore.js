@@ -1,5 +1,7 @@
 import { supabase } from './supabase.js';
 
+const pickCanonicalObj = (...items) => items.find((x) => x && typeof x === 'object' && Object.keys(x).length > 0) || null;
+
 // Owner-only dynamic import so public and seller builds never bundle dealplan or deal_plan data.
 const loadPlanLib =
   import.meta.env.VITE_SITE_KIND === 'public' || import.meta.env.VITE_SITE_KIND === 'seller'
@@ -16,6 +18,30 @@ async function getPlanLib() {
 
 const stores = new Map();
 
+function deriveSaveState(entry) {
+  const entries = Array.from(entry.writes.entries());
+  const failed = [];
+  let inFlight = false;
+  let hasAny = entries.length > 0;
+  for (const [key, state] of entries) {
+    if (state.status === 'failed') {
+      failed.push({ key, error: state.error || 'Save failed' });
+    } else if (state.status === 'pending' || state.status === 'saving') {
+      inFlight = true;
+    }
+  }
+  entry.failedWrites = failed;
+  if (failed.length > 0) {
+    entry.saved = failed.length === entries.length
+      ? 'Not saved. Check your connection.'
+      : 'Some changes did not save.';
+  } else if (inFlight) {
+    entry.saved = 'Saving…';
+  } else if (hasAny) {
+    entry.saved = 'Saved';
+  }
+}
+
 function buildSnapshot(entry) {
   return {
     dealId: entry.dealId,
@@ -29,6 +55,9 @@ function buildSnapshot(entry) {
     saved: entry.saved,
     error: entry.error,
     dirtyByOwner: entry.dirtyByOwner,
+    failedWrites: entry.failedWrites,
+    providerRevision: entry.providerRevision,
+    providerConflict: entry.providerConflict,
     original: entry.original,
   };
 }
@@ -52,6 +81,11 @@ function getOrCreateEntry(dealOrId) {
       saved: '',
       error: '',
       dirtyByOwner: false,
+      revision: 0,
+      providerRevision: 0,
+      providerConflict: false,
+      writes: new Map(),
+      failedWrites: [],
       original: null,
       timers: new Map(),
       listeners: new Set(),
@@ -135,23 +169,59 @@ export function getLiveLeadGuide(dealOrId) {
 
 export function scheduleDealPersist(dealOrId, key, fn, { delayMs = 600 } = {}) {
   const entry = getOrCreateEntry(dealOrId);
-  if (!entry) return;
-  const prev = entry.timers.get(key);
-  if (prev) clearTimeout(prev);
-  entry.saved = 'Saving…';
+  if (!entry) return null;
+  const prevTimer = entry.timers.get(key);
+  if (prevTimer) clearTimeout(prevTimer);
+  const prevState = entry.writes.get(key);
+  const seq = (prevState?.seq || 0) + 1;
+  entry.revision += 1;
+  entry.writes.set(key, { status: 'pending', seq, revision: entry.revision, retryFn: fn, error: null });
+  deriveSaveState(entry);
   notify(entry);
+
   const run = async () => {
     entry.timers.delete(key);
+    const cur = entry.writes.get(key);
+    if (!cur || cur.seq !== seq) return null;
+    entry.writes.set(key, { ...cur, status: 'saving', error: null });
+    deriveSaveState(entry);
+    notify(entry);
     try {
       const res = await fn();
       const error = res?.error || null;
-      entry.saved = error ? 'Not saved. Check your connection.' : 'Saved';
-      notify(entry);
+      const latest = entry.writes.get(key);
+      if (latest && latest.seq === seq) {
+        entry.writes.set(key, {
+          ...latest,
+          status: error ? 'failed' : 'saved',
+          error: error ? (error.message || 'Save failed') : null,
+        });
+        deriveSaveState(entry);
+        if (entry.failedWrites.length === 0 && !Array.from(entry.writes.values()).some((w) => w.status === 'pending' || w.status === 'saving')) {
+          entry.providerConflict = false;
+          if (typeof BroadcastChannel === 'function') {
+            try {
+              const bc = new BroadcastChannel(`oilgate-deal-sync-${entry.dealId}`);
+              bc.postMessage({ revision: entry.revision });
+              bc.close();
+            } catch {}
+          }
+        }
+        notify(entry);
+      }
       return error;
-    } catch {
-      entry.saved = 'Not saved. Check your connection.';
-      notify(entry);
-      return new Error('Save failed');
+    } catch (err) {
+      const latest = entry.writes.get(key);
+      if (latest && latest.seq === seq) {
+        entry.writes.set(key, {
+          ...latest,
+          status: 'failed',
+          error: err?.message || 'Save failed',
+        });
+        deriveSaveState(entry);
+        notify(entry);
+      }
+      return err instanceof Error ? err : new Error('Save failed');
     }
   };
   if (delayMs <= 0) return run();
@@ -159,14 +229,37 @@ export function scheduleDealPersist(dealOrId, key, fn, { delayMs = 600 } = {}) {
   return null;
 }
 
+export async function retryFailedSaves(dealOrId) {
+  const entry = getOrCreateEntry(dealOrId);
+  if (!entry) return true;
+  const toRetry = Array.from(entry.writes.entries()).filter(([, w]) => w.status === 'failed' && typeof w.retryFn === 'function');
+  if (toRetry.length === 0) return true;
+  const results = await Promise.all(toRetry.map(([key, w]) => scheduleDealPersist(entry.dealId, key, w.retryFn, { delayMs: 0 })));
+  return results.every((err) => !err);
+}
+
+export function invalidateDealStore(dealOrId) {
+  const entry = getOrCreateEntry(dealOrId);
+  if (!entry) return;
+  entry.dirtyByOwner = false;
+  entry.providerConflict = false;
+  entry.loaded = false;
+  entry.loadedOwner = false;
+  notify(entry);
+}
+
 function mergeBaseWithPlan(baseIn, plan, lib) {
   const next = { ...(baseIn || {}), units: 10, strUnits: 0 };
   if (plan) {
     const budget = lib ? lib.overallRepairBudget(plan) : 0;
     if (budget > 0) next.rehab = budget;
-    if (plan.opex && !next.opex) next.opex = plan.opex;
-    if (plan.laundry && !next.laundry) next.laundry = plan.laundry;
-    if (plan.upside && !next.upside) next.upside = plan.upside;
+    if (plan.contingency !== undefined && next.contingency === undefined) next.contingency = plan.contingency;
+    const opex = pickCanonicalObj(next.opex, plan.opex);
+    const laundry = pickCanonicalObj(next.laundry, plan.laundry, opex?.laundry);
+    const upside = pickCanonicalObj(next.upside, plan.upside, opex?.upside);
+    if (opex && !next.opex) next.opex = opex;
+    if (laundry && !next.laundry) next.laundry = laundry;
+    if (upside && !next.upside) next.upside = upside;
   }
   return next;
 }
@@ -201,9 +294,6 @@ export async function loadDealStore(deal, { owner = false, onlyShared = undefine
   if (!force && entry.dirtyByOwner && !owner) {
     return entry.snapshot;
   }
-  if (!force && entry.loaded && (!owner || entry.loadedOwner)) {
-    return entry.snapshot;
-  }
   if (!force && entry.loadingPromise && (!owner || entry.loadedOwner)) {
     return entry.loadingPromise;
   }
@@ -229,21 +319,47 @@ export async function loadDealStore(deal, { owner = false, onlyShared = undefine
     ]);
 
     if (entry.dirtyByOwner && !owner) {
+      entry.loadingPromise = null;
       return entry.snapshot;
     }
 
     const lib = planRes?.lib || cachedPlanLib;
     const loadedPlan = planRes?.plan || entry.plan;
     const rawOffers = offersRes?.data || [];
+    const nextOffers = Array.isArray(rawOffers) ? rawOffers : [];
     const loadedComps = Array.isArray(compsRes?.data) ? compsRes.data : entry.comps;
     const loadedBase = mergeBaseWithPlan(modelRes?.data?.base || {}, loadedPlan, lib);
 
-    entry.offers = Array.isArray(rawOffers) ? rawOffers : [];
+    const nextOriginal = {
+      list: filterOffersForRole(nextOffers, { owner, onlyShared }),
+      base: loadedBase,
+      plan: loadedPlan,
+    };
+    const remoteChanged = Boolean(
+      entry.original
+      && (JSON.stringify(entry.original.base) !== JSON.stringify(nextOriginal.base)
+        || JSON.stringify(entry.original.list) !== JSON.stringify(nextOriginal.list)
+        || JSON.stringify(entry.original.plan) !== JSON.stringify(nextOriginal.plan)),
+    );
+    if (remoteChanged) entry.providerRevision += 1;
+
+    if (owner && entry.dirtyByOwner && !force) {
+      if (remoteChanged) {
+        entry.providerConflict = true;
+        entry.original = nextOriginal;
+      }
+      entry.loadingPromise = null;
+      notify(entry);
+      return entry.snapshot;
+    }
+
+    entry.offers = nextOffers;
     entry.base = loadedBase;
     if (loadedPlan) entry.plan = loadedPlan;
     entry.comps = loadedComps;
     entry.loaded = true;
     entry.loadedOwner = Boolean(owner || entry.loadedOwner);
+    entry.providerConflict = false;
     entry.error = offersRes?.error || modelRes?.error ? 'Some numbers could not load. Refresh to try again.' : '';
 
     if (owner && lib && loadedPlan && entry.offers.length > 0) {
@@ -257,11 +373,7 @@ export async function loadDealStore(deal, { owner = false, onlyShared = undefine
       }
     }
 
-    entry.original = {
-      list: filterOffersForRole(entry.offers, { owner, onlyShared }),
-      base: loadedBase,
-      plan: loadedPlan,
-    };
+    entry.original = nextOriginal;
     entry.loadingPromise = null;
     notify(entry);
     return entry.snapshot;

@@ -970,34 +970,62 @@ export default function LenderTerms({
                       </span>
                     </button>
                     {extrasOpen.outcome && (
-                      <dl data-terms-outcome className="mt-3 grid grid-cols-2 gap-2.5 border-t border-line pt-3 sm:grid-cols-4">
-                        <div className="rounded-xl bg-white p-2.5">
-                          <dt className="text-xs text-ink-soft">Payment</dt>
-                          <dd className="mt-1 font-display text-lg font-semibold tabular-nums text-ink">
-                            <OverlayTrigger lines={outcome.paymentOverlay}>{outcome.paymentLabel}</OverlayTrigger>
-                          </dd>
-                        </div>
-                        <div className="rounded-xl bg-white p-2.5">
-                          <dt className="text-xs text-ink-soft">DSCR</dt>
-                          <dd className="mt-1 font-display text-lg font-semibold tabular-nums text-ink">
-                            <OverlayTrigger lines={outcome.dscrOverlay}>{outcome.dscrLabel}</OverlayTrigger>
-                          </dd>
-                        </div>
-                        <div className="rounded-xl bg-white p-2.5">
-                          <dt className="text-xs text-ink-soft">Cash flow</dt>
-                          <dd className={`mt-1 font-display text-lg font-semibold tabular-nums ${outcome.cashFlowMonthly >= 0 ? 'text-good' : 'text-amber-800'}`}>
-                            <OverlayTrigger lines={outcome.cashFlowOverlay} className={outcome.cashFlowMonthly >= 0 ? 'text-good' : 'text-amber-800'}>
-                              {outcome.cashFlowLabel}
+                      <div className="mt-3 space-y-2.5 border-t border-line pt-3">
+                        <dl data-terms-outcome className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                          <div className="rounded-xl bg-white p-2.5">
+                            <dt className="text-xs text-ink-soft">Payment</dt>
+                            <dd className="mt-1 font-display text-lg font-semibold tabular-nums text-ink">
+                              <OverlayTrigger lines={outcome.paymentOverlay}>{outcome.paymentLabel}</OverlayTrigger>
+                            </dd>
+                          </div>
+                          <div className="rounded-xl bg-white p-2.5">
+                            <dt className="text-xs text-ink-soft">DSCR</dt>
+                            <dd className="mt-1 font-display text-lg font-semibold tabular-nums text-ink">
+                              <OverlayTrigger lines={outcome.dscrOverlay}>{outcome.dscrLabel}</OverlayTrigger>
+                            </dd>
+                          </div>
+                          <div className="rounded-xl bg-white p-2.5">
+                            <dt className="text-xs text-ink-soft">Cash flow</dt>
+                            <dd className={`mt-1 font-display text-lg font-semibold tabular-nums ${outcome.cashFlowMonthly >= 0 ? 'text-good' : 'text-amber-800'}`}>
+                              <OverlayTrigger lines={outcome.cashFlowOverlay} className={outcome.cashFlowMonthly >= 0 ? 'text-good' : 'text-amber-800'}>
+                                {outcome.cashFlowLabel}
+                              </OverlayTrigger>
+                            </dd>
+                          </div>
+                          <div className="rounded-xl bg-white p-2.5">
+                            <dt className="text-xs text-ink-soft">Payoff</dt>
+                            <dd className="mt-1 font-display text-lg font-semibold tabular-nums text-ink">
+                              <OverlayTrigger lines={outcome.payoffOverlay}>{outcome.payoffLabel}</OverlayTrigger>
+                            </dd>
+                          </div>
+                          {program === 'bridge' && outcome.downPayment > 0 && (
+                            <div className="rounded-xl bg-white p-2.5">
+                              <dt className="text-xs text-ink-soft">Cash down</dt>
+                              <dd className="mt-1 font-display text-lg font-semibold tabular-nums text-amber-800">
+                                {money(outcome.downPayment)}
+                              </dd>
+                            </div>
+                          )}
+                          {program === 'dscr' && outcome.shortfall > 0 && (
+                            <div className="rounded-xl bg-white p-2.5">
+                              <dt className="text-xs text-ink-soft">Funding shortfall</dt>
+                              <dd className="mt-1 font-display text-lg font-semibold tabular-nums text-amber-800">
+                                {money(outcome.shortfall)}
+                              </dd>
+                            </div>
+                          )}
+                        </dl>
+                        {outcome.unmodeledTerms?.length > 0 && (
+                          <div className="flex items-center justify-end">
+                            <OverlayTrigger
+                              lines={outcome.unmodeledTerms.map((t) => `${t.label}: ${t.reason}`)}
+                              className="rounded-full border border-line bg-white px-2.5 py-1 text-xs font-medium text-ink-soft"
+                            >
+                              Not modeled ({outcome.unmodeledTerms.length})
                             </OverlayTrigger>
-                          </dd>
-                        </div>
-                        <div className="rounded-xl bg-white p-2.5">
-                          <dt className="text-xs text-ink-soft">Payoff</dt>
-                          <dd className="mt-1 font-display text-lg font-semibold tabular-nums text-ink">
-                            <OverlayTrigger lines={outcome.payoffOverlay}>{outcome.payoffLabel}</OverlayTrigger>
-                          </dd>
-                        </div>
-                      </dl>
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
 

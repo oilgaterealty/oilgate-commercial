@@ -3,6 +3,7 @@ import {
   filterOffersForRole,
   getDealSnapshot,
   loadDealStore,
+  retryFailedSaves,
   scheduleDealPersist,
   setDealOffers,
   subscribeDealStore,
@@ -10,6 +11,7 @@ import {
   updateDealOffer,
   updatePlanState,
 } from './dealStore.js';
+import { supabase } from './supabase.js';
 
 // Shared per-deal state across Owner views & "See as" previews. The owner's changes save; real non-owners stay a local what-if.
 export function useDealModel(deal, { owner, onlyShared } = {}) {
@@ -22,11 +24,46 @@ export function useDealModel(deal, { owner, onlyShared } = {}) {
 
   // Real non-owners (not in an owner preview session) keep local what-if edits isolated from the shared store.
   const [localWhatIf, setLocalWhatIf] = useState(null);
+  const [editedAtRev, setEditedAtRev] = useState(null);
 
   useEffect(() => {
     if (!dealId) return undefined;
     loadDealStore(deal, { owner, onlyShared });
-    return undefined;
+
+    const refreshLive = () => {
+      loadDealStore(deal, { owner, onlyShared, force: !owner });
+    };
+    const onVis = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') refreshLive();
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', refreshLive);
+      window.addEventListener('online', refreshLive);
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVis);
+    }
+
+    const ch = typeof supabase?.channel === 'function'
+      ? supabase
+          .channel(`deal-sync-${dealId}-${Math.random()}`)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'commercial_models', filter: `deal_id=eq.${dealId}` }, refreshLive)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'commercial_offers', filter: `deal_id=eq.${dealId}` }, refreshLive)
+          .subscribe()
+      : null;
+
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', refreshLive);
+        window.removeEventListener('online', refreshLive);
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVis);
+      }
+      if (ch && typeof supabase?.removeChannel === 'function') {
+        supabase.removeChannel(ch);
+      }
+    };
   }, [dealId, deal?.slug, owner, onlyShared]);
 
   const useStoreState = Boolean(owner || snapshot?.dirtyByOwner);
@@ -53,6 +90,7 @@ export function useDealModel(deal, { owner, onlyShared } = {}) {
     }
     const curBase = localWhatIf?.base ?? base;
     const resolved = typeof nextBaseOrFn === 'function' ? nextBaseOrFn(curBase) : nextBaseOrFn;
+    if (editedAtRev === null) setEditedAtRev(snapshot?.providerRevision ?? 0);
     setLocalWhatIf({
       offers: localWhatIf?.offers ?? filteredStoreOffers,
       base: { ...(resolved || {}), units: 10, strUnits: 0 },
@@ -67,6 +105,7 @@ export function useDealModel(deal, { owner, onlyShared } = {}) {
     }
     const curOffers = localWhatIf?.offers ?? filteredStoreOffers;
     const resolved = typeof nextOffersOrFn === 'function' ? nextOffersOrFn(curOffers) : nextOffersOrFn;
+    if (editedAtRev === null) setEditedAtRev(snapshot?.providerRevision ?? 0);
     setLocalWhatIf({
       offers: resolved,
       base: localWhatIf?.base ?? base,
@@ -88,8 +127,18 @@ export function useDealModel(deal, { owner, onlyShared } = {}) {
   };
 
   const reset = () => {
-    if (!owner) setLocalWhatIf(null);
+    if (!owner) {
+      setLocalWhatIf(null);
+      setEditedAtRev(null);
+    }
   };
+
+  const refresh = () => {
+    if (!dealId) return Promise.resolve(null);
+    return loadDealStore(deal, { owner, onlyShared, force: true });
+  };
+
+  const retryFailed = () => (dealId ? retryFailedSaves(dealId) : Promise.resolve(true));
 
   const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
   const original = snapshot?.original || null;
@@ -97,6 +146,9 @@ export function useDealModel(deal, { owner, onlyShared } = {}) {
   const lead = Array.isArray(storeOffers) ? (storeOffers.find((o) => o.is_lead) || storeOffers[0]) : null;
   const liveSummary = useStoreState ? (lead?.seller_summary || null) : null;
   const liveGuide = liveSummary?.guide || null;
+  const providerUpdated = Boolean(
+    !owner && localWhatIf && editedAtRev !== null && (snapshot?.providerRevision ?? 0) > editedAtRev,
+  );
 
   return {
     offers,
@@ -112,6 +164,11 @@ export function useDealModel(deal, { owner, onlyShared } = {}) {
     later,
     saved: snapshot?.saved || '',
     error: snapshot?.error || '',
+    failedWrites: snapshot?.failedWrites || [],
+    retryFailed,
+    providerConflict: Boolean(snapshot?.providerConflict),
+    providerUpdated,
+    refresh,
     reset,
     touched,
     original,

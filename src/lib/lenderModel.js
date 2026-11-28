@@ -1,5 +1,19 @@
-import { BASE_DEFAULTS, money, pmt, pv } from './dealmath.js';
-import { computeOpex, hasOpex, moneyCents, normalizeUpside } from './opex.js';
+import {
+  BASE_DEFAULTS,
+  computeTakeout,
+  money,
+  pmt,
+  pv,
+} from './dealmath.js';
+import {
+  computeOpex,
+  hasOpex,
+  moneyCents,
+  normalizeUpside,
+  resolveCanonicalLaundry,
+  resolveCanonicalOpex,
+  resolveCanonicalUpside,
+} from './opex.js';
 export { moneyCents };
 
 // Pure lender package derivation for three separate tabs: Bridge, Private, DSCR.
@@ -141,7 +155,7 @@ export function buildLenderPackage({ base = {}, offer = null, guide = null, valS
     rf.closing,
   );
 
-  // 1. Bridge (hard money: non-Dutch draws, deferred interest due at payoff, $0 down)
+  // 1. Bridge (hard money: non-Dutch draws by default, deferred interest due at payoff, configurable LTC & draw mode)
   const processing = firstSet(base?.bridgeProcessing, gb.processing) ?? LENDER_DEFAULTS.bridgeProcessing;
   const pointsPct = firstSet(base?.bridgePointsPct, gb.pointsPct) ?? LENDER_DEFAULTS.bridgePointsPct;
   const ratePct = firstSet(base?.bridgeRate, gb.ratePct) ?? LENDER_DEFAULTS.bridgeRate;
@@ -152,28 +166,38 @@ export function buildLenderPackage({ base = {}, offer = null, guide = null, valS
   const extensionMonths = pos(base?.bridgeExtensionMonths, gb.extensionMonths, x.bridgeExtensionMonths, LENDER_DEFAULTS.bridgeExtensionMonths);
   const extensionFeePct = firstSet(base?.bridgeExtensionFeePct, gb.extensionFeePct, x.bridgeExtensionFeePct) ?? LENDER_DEFAULTS.bridgeExtensionFeePct;
   const drawFee = firstSet(base?.bridgeDrawFee, gb.drawFee, x.bridgeDrawFee) ?? LENDER_DEFAULTS.bridgeDrawFee;
+  const ltcPct = Math.max(0, Math.min(100, firstSet(base?.bridgeLtcPct) ?? 100));
+  const rehabMode = firstText(base?.bridgeRehabMode, 'draws_non_dutch');
   const extensionDisplay = extensionCount > 0
     ? `${extensionCount} × ${extensionMonths} ${extensionMonths === 1 ? 'month' : 'months'} at ${extensionFeePct}%`
     : 'None';
   const drawFeeDisplay = `${money(drawFee)} per draw`;
 
-  const subtotal = purchase + repairs + closing + processing;
+  const fundedRepairs = rehabMode === 'no_rehab' ? 0 : repairs;
+  const subtotal = purchase + fundedRepairs + closing + processing;
   const pointsRate = pointsPct / 100;
-  const totalLoan = pointsRate < 1 ? subtotal / (1 - pointsRate) : subtotal;
+  const cappedSubtotal = subtotal * (ltcPct / 100);
+  const totalLoan = pointsRate < 1 ? cappedSubtotal / (1 - pointsRate) : cappedSubtotal;
   const points = totalLoan * pointsRate;
-  const initialDrawn = Math.max(0, totalLoan - repairs);
+  const rawDown = Math.max(0, subtotal + points - totalLoan) + (rehabMode === 'no_rehab' ? repairs : 0);
+  const downPayment = rawDown < 0.01 ? 0 : rawDown;
+  const initialDrawn = (rehabMode === 'draws_dutch' || rehabMode === 'at_closing')
+    ? totalLoan
+    : Math.max(0, totalLoan - fundedRepairs);
   const initialMonthlyInterest = (initialDrawn * ratePct) / 100 / 12;
   const fullMonthlyInterest = (totalLoan * ratePct) / 100 / 12;
   const monthlyInterest = initialMonthlyInterest;
   const deferredInterest = initialMonthlyInterest * deferredMonths;
-  const bridgePayoff = totalLoan + deferredInterest;
-  const feesTotal = closing + processing + points + deferredInterest;
-  const downPayment = 0;
-  const ltcPct = totalLoan > 0 ? 100 : 0;
+  const isDrawsMode = rehabMode === 'draws_non_dutch' || rehabMode === 'draws_dutch';
+  const drawCount = fundedRepairs > 0 && isDrawsMode ? (firstSet(base?.bridgeDrawCount) ?? 4) : 0;
+  const drawFeesTotal = drawFee * drawCount;
+  const bridgePrepayInfo = parsePrepayPenalty(prepayment, totalLoan);
+  const bridgePayoff = totalLoan + deferredInterest + drawFeesTotal + (bridgePrepayInfo.modeled ? bridgePrepayInfo.amount : 0);
+  const feesTotal = closing + processing + points + deferredInterest + drawFeesTotal;
 
   // 2. Private (individuals pooling: 8%, no processing, $20,000 minimum)
   const privateRate = firstSet(base?.privateRate, gb.privateRate) ?? LENDER_DEFAULTS.privateRate;
-  const privatePointsPct = LENDER_DEFAULTS.privatePointsPct;
+  const privatePointsPct = firstSet(base?.privatePointsPct, gb.privatePointsPct) ?? LENDER_DEFAULTS.privatePointsPct;
   const privateTermMonths = pos(base?.privateTermMonths, gb.privateTermMonths, LENDER_DEFAULTS.privateTermMonths);
   const privateExtensionCount = firstSet(base?.privateExtensionCount, gb.privateExtensionCount) ?? LENDER_DEFAULTS.privateExtensionCount;
   const privateExtensionMonths = pos(base?.privateExtensionMonths, gb.privateExtensionMonths, LENDER_DEFAULTS.privateExtensionMonths);
@@ -186,47 +210,72 @@ export function buildLenderPackage({ base = {}, offer = null, guide = null, valS
     : `Paid off early at refinance (${privatePrepayment}).`;
   const privateTermSummary = `${privateTermMonths} months${privateExtText}. ${privatePrepayText}`;
   const minParticipation = pos(base?.privateMinParticipation, gb.minParticipation, LENDER_DEFAULTS.privateMinParticipation);
-  const privateTotalFunds = purchase + repairs + closing;
+  const privateBaseFunds = purchase + repairs + closing;
+  const privatePointsRate = privatePointsPct / 100;
+  const privateTotalFunds = privatePointsRate > 0 && privatePointsRate < 1 ? privateBaseFunds / (1 - privatePointsRate) : privateBaseFunds;
+  const privatePrepayInfo = parsePrepayPenalty(privatePrepayment, privateTotalFunds);
   const privateMonthlyInterest = (privateTotalFunds * privateRate) / 100 / 12;
   const privateMinMonthlyReturn = (minParticipation * privateRate) / 100 / 12;
   const privateMinAnnualReturn = (minParticipation * privateRate) / 100;
 
-  // 3. DSCR (permanent refinance takeout, sized from single-source opex + laundry NOI when present)
-  const opexSrc = base?.opex || guide?.opex || null;
-  const laundrySrc = base?.laundry || guide?.laundry || opexSrc?.laundry || null;
-  const upsideSrc = normalizeUpside(base?.upside || guide?.upside || opexSrc?.upside || null);
-  const rentPerUnit = pos(base?.rent, guide?.rentValue?.ourRent, guide?.rent);
+  // 3. DSCR (permanent refinance takeout, sized from canonical opex + laundry/upside NOI when present)
+  const opexSrc = resolveCanonicalOpex(base, null, guide);
+  const laundrySrc = resolveCanonicalLaundry(base, null, guide);
+  const upsideSrc = normalizeUpside(resolveCanonicalUpside(base, null, guide));
+  const rentPerUnit = firstSet(base?.rent) ?? pos(guide?.rentValue?.ourRent, guide?.rent);
   const capRate = pos(base?.valueCapRate, 9);
-  const opexCalc = opexSrc && rentPerUnit > 0
-    ? computeOpex({ opex: opexSrc, laundry: laundrySrc, upside: upsideSrc, units, rentedUnits: units, grossRentMonthly: units * rentPerUnit, applyVacancy: true, capRate })
+  const opexCalc = opexSrc
+    ? computeOpex({ opex: opexSrc, laundry: laundrySrc, upside: upsideSrc, units, rentedUnits: units, grossRentMonthly: units * rentPerUnit, applyVacancy: rentPerUnit > 0, capRate })
     : null;
+  const hasRealNoi = Boolean(opexCalc) || num(rf.dscrNoiAnnual, 0) > 0;
   const dscrNoiAnnual = opexCalc ? opexCalc.noiAnnual : num(rf.dscrNoiAnnual, 0);
-  const dscrNoiMo = dscrNoiAnnual / 12;
   const value = opexCalc && !base?._valueOverride
     ? pos(opexCalc.value, valSummary?.income, rf.estimatedValue, base?.value)
     : pos(rf.estimatedValue, base?.value, valSummary?.income);
   const refiLtv = pos(base?.refiLtv, rf.ltvPct, LENDER_DEFAULTS.refiLtv);
-  const newLoan = value > 0 ? (value * refiLtv) / 100 : num(rf.loan, 0);
   const refiRate = firstSet(base?.refiRate) ?? LENDER_DEFAULTS.refiRate;
   const refiYears = pos(base?.refiYears, LENDER_DEFAULTS.refiYears);
   const refiDscr = pos(base?.refiDscr, LENDER_DEFAULTS.refiDscr);
-  const refiPayment = pmt(refiRate, refiYears, newLoan);
-  const loanByDscr = dscrNoiMo > 0 && refiDscr > 0
-    ? Math.max(0, pv(refiRate, refiYears, dscrNoiMo / refiDscr))
-    : num(rf.loanByDscr, 0);
-  const actualDscr = refiPayment > 0 && dscrNoiAnnual > 0 ? dscrNoiAnnual / (refiPayment * 12) : null;
-
   const refiFeesFlat = firstSet(base?.refiFeesFlat, rf.feesFlat) ?? LENDER_DEFAULTS.refiFeesFlat;
   const refiFeesPct = firstSet(base?.refiFeesPct, rf.feesPct) ?? LENDER_DEFAULTS.refiFeesPct;
+  const refiFeesSource = firstText(base?.refiFeesSource, opexSrc?.sources?.refiFees, '');
+
+  const takeout = computeTakeout({
+    value,
+    noiAnnual: dscrNoiAnnual,
+    refiLtv,
+    refiDscr,
+    refiRate,
+    refiYears,
+    refiFeesFlat,
+    refiFeesPct,
+    payoffNeeded: bridgePayoff,
+  });
+  const newLoan = hasRealNoi
+    ? (value > 0 ? takeout.fundedLoan : takeout.dscrCapacity)
+    : (value > 0 ? takeout.ltvCapacity : num(rf.loan, 0));
+  const loanByDscr = hasRealNoi ? takeout.dscrCapacity : num(rf.loanByDscr, 0);
+  const refiPayment = pmt(refiRate, refiYears, newLoan);
+  const actualDscr = refiPayment > 0 && dscrNoiAnnual > 0 ? dscrNoiAnnual / (refiPayment * 12) : (dscrNoiAnnual <= 0 && newLoan <= 0 && hasRealNoi ? 0 : null);
+  const limitedBy = hasRealNoi ? takeout.limitedBy : 'LTV';
   const refiFeesPctAmt = (newLoan * refiFeesPct) / 100;
   const refiFeesTotal = refiFeesFlat + refiFeesPctAmt;
-  const refiFeesSource = firstText(base?.refiFeesSource, opexSrc?.sources?.refiFees, '');
+  const netProceeds = Math.max(0, newLoan - refiFeesTotal);
+  const shortfall = bridgePayoff > 0 ? Math.max(0, bridgePayoff - netProceeds) : 0;
+  const surplus = bridgePayoff > 0 ? Math.max(0, netProceeds - bridgePayoff) : netProceeds;
+  const coversPayoff = shortfall < 0.01;
 
   const activeLens = baseLens.key === 'private'
     ? { ...baseLens, lead: `First-lien pool at ${privateRate}% a year, ${money(minParticipation)} minimum · First payment after month 1` }
     : baseLens.key === 'bridge'
-      ? { ...baseLens, lead: `Purchase + repairs + fees rolled in, $0 down · ${ratePct}% non-Dutch` }
-      : { ...baseLens, heroLabel: `Takeout loan (${refiLtv}% LTV)` };
+      ? { ...baseLens, lead: `Purchase + repairs + fees rolled in, ${downPayment > 0 ? `${money(downPayment)} down` : '$0 down'} · ${ratePct}% ${rehabMode === 'draws_dutch' ? 'Dutch' : rehabMode === 'at_closing' ? 'at closing' : 'non-Dutch'}` }
+      : {
+          ...baseLens,
+          heroLabel: limitedBy === 'DSCR' ? `Takeout loan (DSCR cap, ${refiDscr}x)` : `Takeout loan (${refiLtv}% LTV)`,
+          lead: coversPayoff
+            ? baseLens.lead
+            : `Takeout sized at ${money(newLoan)} leaves ${money(shortfall)} funding shortfall at bridge payoff`,
+        };
 
   const firstLeaseStage = Math.min(6, units);
   const pointsWord = pointsPct === 1 ? 'point' : 'points';
@@ -306,15 +355,23 @@ export function buildLenderPackage({ base = {}, offer = null, guide = null, valS
     },
     {
       num: '02',
-      title: `Takeout loan (${refiLtv}% LTV)`,
+      title: limitedBy === 'DSCR' ? 'Takeout loan (DSCR cap)' : `Takeout loan (${refiLtv}% LTV)`,
       figure: money(newLoan),
-      overlay: [`${refiLtv}% LTV · Value ${money(value)} · Loan ${money(newLoan)}.`],
+      overlay: [
+        limitedBy === 'DSCR'
+          ? `Capped by ${refiDscr}x DSCR at ${money(newLoan)} (${refiLtv}% LTV cap is ${money(takeout.ltvCapacity)}).`
+          : `${refiLtv}% LTV · Value ${money(value)} · Loan ${money(newLoan)}.`,
+      ],
     },
     {
       num: '03',
-      title: 'Pays off bridge',
-      figure: money(bridgePayoff),
-      overlay: [`Takeout loan pays off the ${money(bridgePayoff)} bridge balance and ${money(refiFeesTotal)} refi fees.`],
+      title: coversPayoff ? 'Pays off bridge' : 'Short of bridge payoff',
+      figure: coversPayoff ? money(bridgePayoff) : money(shortfall),
+      overlay: [
+        coversPayoff
+          ? `Takeout loan pays off the ${money(bridgePayoff)} bridge balance and ${money(refiFeesTotal)} refi fees.`
+          : `Takeout proceeds (${money(netProceeds)} after ${money(refiFeesTotal)} fees) leave a ${money(shortfall)} funding shortfall against the ${money(bridgePayoff)} bridge balance.`,
+      ],
     },
     {
       num: '04',
@@ -392,23 +449,25 @@ export function buildLenderPackage({ base = {}, offer = null, guide = null, valS
       overlay: [
         [
           `${money(purchase)} purchase`,
-          `${money(repairs)} repairs`,
+          `${money(fundedRepairs)} repairs`,
           `${money(closing)} closing`,
           `${money(processing)} processing`,
           `${money(points)} points`,
         ].join(' + ') + ` = ${money(totalLoan)}.`,
-        `${ltcPct}% of cost · $0 cash down.`,
+        `${ltcPct}% of cost · ${downPayment > 0 ? `${money(downPayment)} cash down` : '$0 cash down'}.`,
       ],
     },
     {
       key: 'interest',
-      label: `Interest (${ratePct}% IO · non-Dutch)`,
+      label: `Interest (${ratePct}% IO · ${rehabMode === 'draws_dutch' ? 'Dutch' : rehabMode === 'at_closing' ? 'at closing' : 'non-Dutch'})`,
       value: initialMonthlyInterest,
       display: `${money(initialMonthlyInterest)}/mo at close`,
       emphasis: 'accent',
       overlay: [
         `${money(initialDrawn)} drawn at close × ${ratePct}% ÷ 12 = ${money(initialMonthlyInterest)}/mo.`,
-        `Interest charged only on repair money once drawn (${money(fullMonthlyInterest)}/mo once all ${money(repairs)} in repairs are drawn).`,
+        rehabMode === 'draws_dutch'
+          ? `Dutch interest: charged on full ${money(totalLoan)} committed from day 1.`
+          : `Interest charged only on repair money once drawn (${money(fullMonthlyInterest)}/mo once all ${money(fundedRepairs)} in repairs are drawn).`,
         ...(deferredMonths > 0
           ? [`${deferredMonths} months deferred interest (${money(deferredInterest)}) rolled into payoff.`]
           : []),
@@ -438,7 +497,7 @@ export function buildLenderPackage({ base = {}, offer = null, guide = null, valS
       value: ratePct,
       display: `${ratePct}% IO · ${drawFee === 0 ? '$0 draw fee' : `${money(drawFee)}/draw`}`,
       overlay: [
-        `${ltcPct}% LTC (${money(totalLoan)}), ${ratePct}% non-Dutch interest only on drawn funds, ${money(repairs)} repair draws (${drawFeeDisplay} draw fee).`,
+        `${ltcPct}% LTC (${money(totalLoan)}), ${ratePct}% ${rehabMode === 'draws_dutch' ? 'Dutch' : 'non-Dutch'} interest, ${money(fundedRepairs)} repairs (${drawFeeDisplay} draw fee).`,
       ],
       items: [
         {
@@ -446,28 +505,30 @@ export function buildLenderPackage({ base = {}, offer = null, guide = null, valS
           label: 'Loan-to-cost',
           value: ltcPct,
           display: `${ltcPct}% LTC`,
-          overlay: [`${ltcPct}% of total project cost (${money(totalLoan)}) with $0 down.`],
+          overlay: [`${ltcPct}% of cost (${money(totalLoan)}) with ${downPayment > 0 ? `${money(downPayment)} down` : '$0 down'}.`],
         },
         {
           key: 'rate',
           label: 'Interest rate',
           value: ratePct,
-          display: `${ratePct}% IO · non-Dutch`,
-          overlay: ['Interest charged only on funds drawn, including repair draws as released.'],
+          display: `${ratePct}% IO · ${rehabMode === 'draws_dutch' ? 'Dutch' : 'non-Dutch'}`,
+          overlay: [rehabMode === 'draws_dutch'
+            ? 'Interest charged on the full committed balance from day 1.'
+            : 'Interest charged only on funds drawn, including repair draws as released.'],
         },
         {
           key: 'draws',
           label: 'Repair draws',
-          value: repairs,
-          display: 'Released in draws',
-          overlay: [`${money(repairs)} repair budget released in inspection draws; interest accrues only on drawn funds.`],
+          value: fundedRepairs,
+          display: rehabMode === 'no_rehab' ? 'Not funded' : rehabMode === 'at_closing' ? 'At closing' : 'Released in draws',
+          overlay: [`${money(fundedRepairs)} repair budget.`],
         },
         {
           key: 'drawFee',
           label: 'Draw fee',
           value: drawFee,
           display: drawFeeDisplay,
-          overlay: [drawFee === 0 ? '$0 per inspection draw.' : `${drawFeeDisplay} on repair inspection draws.`],
+          overlay: [drawFee === 0 ? '$0 per inspection draw.' : `${drawFeeDisplay} (${drawCount} draws = ${money(drawFeesTotal)} at payoff).`],
         },
       ],
     },
@@ -664,11 +725,15 @@ export function buildLenderPackage({ base = {}, offer = null, guide = null, valS
   const dscrLoanRows = [
     {
       key: 'loan',
-      label: `Takeout loan (${refiLtv}% LTV)`,
+      label: limitedBy === 'DSCR' ? `Takeout loan (DSCR cap, ${refiDscr}x)` : `Takeout loan (${refiLtv}% LTV)`,
       value: newLoan,
       display: money(newLoan),
       emphasis: 'total',
-      overlay: [`${refiLtv}% LTV · Value ${money(value)} · Loan ${money(newLoan)}.`],
+      overlay: [
+        limitedBy === 'DSCR'
+          ? `Sized at ${refiDscr}x DSCR = ${money(newLoan)} (${refiLtv}% LTV cap is ${money(takeout.ltvCapacity)}).`
+          : `${refiLtv}% LTV · Value ${money(value)} · Loan ${money(newLoan)}.`,
+      ],
       items: [
         {
           key: 'value',
@@ -680,10 +745,19 @@ export function buildLenderPackage({ base = {}, offer = null, guide = null, valS
         {
           key: 'loanCap',
           label: `Loan (${refiLtv}% LTV)`,
-          value: newLoan,
-          display: money(newLoan),
-          overlay: [`${refiLtv}% of ${money(value)} = ${money(newLoan)}.`],
+          value: takeout.ltvCapacity,
+          display: money(takeout.ltvCapacity),
+          overlay: [`${refiLtv}% of ${money(value)} = ${money(takeout.ltvCapacity)}.`],
         },
+        ...(loanByDscr > 0 || limitedBy === 'DSCR'
+          ? [{
+              key: 'dscrCap',
+              label: `DSCR cap (${refiDscr}x)`,
+              value: loanByDscr,
+              display: money(loanByDscr),
+              overlay: [`Max loan supported by ${money(dscrNoiAnnual)}/yr NOI at ${refiDscr}x DSCR: ${money(loanByDscr)}.`],
+            }]
+          : []),
       ],
     },
     {
@@ -742,23 +816,31 @@ export function buildLenderPackage({ base = {}, offer = null, guide = null, valS
   const refiCheckRows = [
     {
       key: 'newLoan',
-      label: value > 0 ? `New loan (${refiLtv}% LTV · Value ${money(value)})` : `New loan (${refiLtv}% LTV)`,
+      label: limitedBy === 'DSCR'
+        ? `New loan (DSCR cap, ${refiDscr}x)`
+        : value > 0
+          ? `New loan (${refiLtv}% LTV · Value ${money(value)})`
+          : `New loan (${refiLtv}% LTV)`,
       value: newLoan,
       display: money(newLoan),
       overlay: [
-        value > 0
-          ? `${refiLtv}% LTV · Value ${money(value)} · Loan ${money(newLoan)}.`
-          : 'Permanent takeout loan sized at stabilized refinance.',
+        limitedBy === 'DSCR'
+          ? `Sized at ${refiDscr}x DSCR (${money(newLoan)}); ${refiLtv}% LTV max is ${money(takeout.ltvCapacity)}.`
+          : value > 0
+            ? `${refiLtv}% LTV · Value ${money(value)} · Loan ${money(newLoan)}.`
+            : 'Permanent takeout loan sized at stabilized refinance.',
         loanByDscr > 0 ? `DSCR sizing capacity: ${money(loanByDscr)}.` : null,
       ].filter(Boolean),
     },
     {
       key: 'payoff',
-      label: 'Pays off bridge',
+      label: coversPayoff ? 'Pays off bridge' : 'Bridge payoff',
       value: -bridgePayoff,
       display: bridgePayoff > 0 ? `−${money(bridgePayoff)}` : '$0',
       overlay: [
-        `Pays off the ${money(bridgePayoff)} bridge payoff in full.`,
+        coversPayoff
+          ? `Pays off the ${money(bridgePayoff)} bridge payoff in full.`
+          : `Net takeout proceeds (${money(netProceeds)}) cover only part of the ${money(bridgePayoff)} bridge payoff.`,
       ],
     },
     {
@@ -768,6 +850,17 @@ export function buildLenderPackage({ base = {}, offer = null, guide = null, valS
       display: refiFeesTotal > 0 ? `−${money(refiFeesTotal)}` : '$0',
       overlay: refiFeesOverlay,
     },
+    ...(!coversPayoff
+      ? [{
+          key: 'shortfall',
+          label: 'Funding shortfall',
+          value: -shortfall,
+          display: money(shortfall),
+          tone: 'warn',
+          emphasis: 'accent',
+          overlay: [`After ${money(refiFeesTotal)} refi fees, ${money(netProceeds)} net proceeds leaves ${money(shortfall)} short of the ${money(bridgePayoff)} bridge payoff.`],
+        }]
+      : []),
   ];
 
   const hasSellerFinancingOption = offer?.structure === 'wrap';
@@ -808,6 +901,11 @@ export function buildLenderPackage({ base = {}, offer = null, guide = null, valS
     bridgePayoff,
     downPayment,
     ltcPct,
+    rehabMode,
+    fundedRepairs,
+    drawCount,
+    drawFeesTotal,
+    prepaymentAmount: bridgePrepayInfo.modeled ? bridgePrepayInfo.amount : 0,
     value,
     steps,
     loanAskRows,
@@ -820,6 +918,7 @@ export function buildLenderPackage({ base = {}, offer = null, guide = null, valS
       extensionMonths: privateExtensionMonths,
       termSummary: privateTermSummary,
       prepayment: privatePrepayment,
+      prepaymentAmount: privatePrepayInfo.modeled ? privatePrepayInfo.amount : 0,
       minParticipation,
       totalFunds: privateTotalFunds,
       monthlyInterest: privateMonthlyInterest,
@@ -837,7 +936,9 @@ export function buildLenderPackage({ base = {}, offer = null, guide = null, valS
       refiDscr,
       refiPayment,
       newLoan,
+      loanByLtv: takeout.ltvCapacity,
       loanByDscr,
+      limitedBy,
       dscrNoiAnnual,
       actualDscr,
       refiFeesFlat,
@@ -846,6 +947,10 @@ export function buildLenderPackage({ base = {}, offer = null, guide = null, valS
       refiFeesTotal,
       refiFeesSource,
       bridgePayoff,
+      netProceeds,
+      shortfall,
+      surplus,
+      coversPayoff,
     },
     refiCheckRows,
     hasSellerFinancingOption,
@@ -1011,6 +1116,58 @@ function parseRefiFeesTerm(val, defaultFlat, defaultPct) {
   return plain <= 10 ? { flat: 0, pct: plain } : { flat: plain, pct: 0 };
 }
 
+function parsePrepayPenalty(val, loanAmount) {
+  const s = String(val ?? '').trim();
+  if (!s || /^(none|no|0|\$0|0%|no prepay.*|no penalty)$/i.test(s)) {
+    return { modeled: true, amount: 0, note: '' };
+  }
+  const pctMatch = s.match(/(\d+(?:\.\d+)?)\s*%/);
+  if (pctMatch) {
+    const pct = Number(pctMatch[1]);
+    return { modeled: true, amount: (Math.max(0, loanAmount) * pct) / 100, note: `${pct}% prepay (${s})` };
+  }
+  const dollarMatch = s.match(/\$\s*([\d,]+(?:\.\d+)?)/);
+  if (dollarMatch) {
+    return { modeled: true, amount: Number(dollarMatch[1].replace(/,/g, '')), note: s };
+  }
+  return { modeled: false, amount: 0, note: s };
+}
+
+function parseTermMonths(val, fallbackMonths) {
+  const s = String(val ?? '').trim();
+  if (!s) return fallbackMonths;
+  const yrMatch = s.match(/(\d+(?:\.\d+)?)\s*(?:yr|year)/i);
+  if (yrMatch) return Math.max(1, Math.round(Number(yrMatch[1]) * 12));
+  const n = parseNumericTerm(s, fallbackMonths);
+  return n > 0 ? n : fallbackMonths;
+}
+
+function parseRehabMode(val) {
+  const s = String(val ?? '').trim().toLowerCase();
+  if (!s) return 'draws_non_dutch';
+  if (/not\s*fund|no\s*rehab|0%\s*rehab|purchase\s*only/i.test(s)) return 'no_rehab';
+  if (/dutch/i.test(s) && !/non[-\s]?dutch/i.test(s)) return 'draws_dutch';
+  if (/at\s*clos|upfront|100%\s*at\s*close/i.test(s)) return 'at_closing';
+  return 'draws_non_dutch';
+}
+
+const MODELED_TERM_KEYS = new Set([
+  'LTC (% of cost)',
+  'Max LTV (% of value)',
+  'Your participation',
+  'Minimum DSCR',
+  'Interest rate',
+  'Origination points',
+  'Processing fee',
+  'Term & amortization',
+  'Loan term',
+  'Deferred interest',
+  'Rehab draws',
+  'Draw fee',
+  'Refi fees',
+  'Prepayment penalty',
+]);
+
 // Live outcome summary for Lender "Your terms" ("How it works out" + "Test the numbers").
 export function computeTermsOutcome({
   pkg = null,
@@ -1030,13 +1187,17 @@ export function computeTermsOutcome({
     : Math.max(0, Math.min(totalUnits, Math.round(num(unitsRented, totalUnits))));
   const rentPerUnit = rent !== null && rent !== undefined && Number.isFinite(+rent) && +rent > 0
     ? +rent
-    : pos(base?.rent, guide?.rentValue?.ourRent, guide?.rent, 1000);
+    : firstSet(base?.rent) ?? pos(guide?.rentValue?.ourRent, guide?.rent, 1000);
 
   const v = termValues || {};
+  const ltcVal = Math.max(0, Math.min(100, parseNumericTerm(v['LTC (% of cost)'], basePkg.ltcPct || 100)));
   const rateVal = parseNumericTerm(v['Interest rate'], lens === 'private' ? basePkg.privatePool.ratePct : lens === 'dscr' ? basePkg.refiCheck.refiRate : basePkg.ratePct);
-  const pointsVal = parseNumericTerm(v['Origination points'], basePkg.pointsPct);
+  const pointsVal = parseNumericTerm(v['Origination points'], lens === 'private' ? basePkg.privatePool.pointsPct : basePkg.pointsPct);
   const deferredVal = parseNumericTerm(v['Deferred interest'], basePkg.deferredMonths);
   const processingVal = parseNumericTerm(v['Processing fee'], basePkg.processing);
+  const termMonthsVal = parseTermMonths(v['Loan term'], lens === 'private' ? basePkg.privatePool.termMonths : basePkg.termMonths);
+  const drawFeeVal = parseNumericTerm(v['Draw fee'], basePkg.drawFee);
+  const rehabModeVal = parseRehabMode(v['Rehab draws']);
   const ltvVal = parseNumericTerm(v['Max LTV (% of value)'], basePkg.refiCheck.refiLtv);
   const minDscrVal = parseNumericTerm(v['Minimum DSCR'], basePkg.refiCheck.refiDscr);
   const amortVal = parseNumericTerm(v['Term & amortization'], basePkg.refiCheck.refiYears);
@@ -1044,18 +1205,19 @@ export function computeTermsOutcome({
   const partVal = participation !== null && participation !== undefined && Number.isFinite(+participation)
     ? Math.max(0, +participation)
     : parseNumericTerm(v['Your participation'], basePkg.minParticipation);
+  const prepayRaw = v['Prepayment penalty'];
 
-  const opexSrc = base?.opex || guide?.opex || null;
-  const laundrySrc = base?.laundry || guide?.laundry || opexSrc?.laundry || null;
-  const upsideSrc = normalizeUpside(base?.upside || guide?.upside || opexSrc?.upside || null);
+  const opexSrc = resolveCanonicalOpex(base, null, guide);
+  const laundrySrc = resolveCanonicalLaundry(base, null, guide);
+  const upsideSrc = normalizeUpside(resolveCanonicalUpside(base, null, guide));
   const capRate = pos(base?.valueCapRate, 9);
 
   // Compute stabilized NOI at rentPerUnit & current NOI at (rentPerUnit, occupiedUnits)
-  const stabilizedOpex = opexSrc && rentPerUnit > 0
-    ? computeOpex({ opex: opexSrc, laundry: laundrySrc, upside: upsideSrc, units: totalUnits, rentedUnits: totalUnits, grossRentMonthly: totalUnits * rentPerUnit, applyVacancy: true, capRate })
+  const stabilizedOpex = opexSrc
+    ? computeOpex({ opex: opexSrc, laundry: laundrySrc, upside: upsideSrc, units: totalUnits, rentedUnits: totalUnits, grossRentMonthly: totalUnits * rentPerUnit, applyVacancy: rentPerUnit > 0, capRate })
     : null;
-  const currentOpex = opexSrc && rentPerUnit > 0
-    ? computeOpex({ opex: opexSrc, laundry: laundrySrc, upside: upsideSrc, units: totalUnits, rentedUnits: occupiedUnits, grossRentMonthly: occupiedUnits * rentPerUnit, applyVacancy: occupiedUnits > 0, capRate })
+  const currentOpex = opexSrc
+    ? computeOpex({ opex: opexSrc, laundry: laundrySrc, upside: upsideSrc, units: totalUnits, rentedUnits: occupiedUnits, grossRentMonthly: occupiedUnits * rentPerUnit, applyVacancy: occupiedUnits > 0 && rentPerUnit > 0, capRate })
     : null;
 
   const fallbackFixedMo = (Math.max(0, num(base?.taxes, 0)) + Math.max(0, num(base?.insurance, 0))) / 12 + Math.max(0, num(base?.waterMo, 0));
@@ -1077,11 +1239,19 @@ export function computeTermsOutcome({
     rent: rentPerUnit,
     purchasePrice: basePkg.purchase,
     bridgeClosing: basePkg.closing,
+    bridgeLtcPct: lens === 'bridge' ? ltcVal : basePkg.ltcPct,
+    bridgeRehabMode: lens === 'bridge' ? rehabModeVal : basePkg.rehabMode,
+    bridgeDrawFee: lens === 'bridge' ? Math.max(0, drawFeeVal) : basePkg.drawFee,
+    bridgeTermMonths: lens === 'bridge' ? termMonthsVal : basePkg.termMonths,
+    bridgePrepayment: lens === 'bridge' && prepayRaw !== undefined ? String(prepayRaw) : basePkg.prepayment,
     bridgeRate: lens === 'bridge' ? Math.max(0, rateVal) : basePkg.ratePct,
     bridgePointsPct: lens === 'bridge' ? Math.max(0, pointsVal) : basePkg.pointsPct,
     bridgeDeferredMonths: lens === 'bridge' ? Math.max(0, deferredVal) : basePkg.deferredMonths,
     bridgeProcessing: lens === 'bridge' ? Math.max(0, processingVal) : basePkg.processing,
     privateRate: lens === 'private' ? Math.max(0, rateVal) : basePkg.privatePool.ratePct,
+    privatePointsPct: lens === 'private' ? Math.max(0, pointsVal) : basePkg.privatePool.pointsPct,
+    privateTermMonths: lens === 'private' ? termMonthsVal : basePkg.privatePool.termMonths,
+    privatePrepayment: lens === 'private' && prepayRaw !== undefined ? String(prepayRaw) : basePkg.privatePool.prepayment,
     privateMinParticipation: lens === 'private' ? Math.max(1000, partVal || basePkg.minParticipation) : basePkg.minParticipation,
     refiLtv: lens === 'dscr' ? Math.max(0, Math.min(100, ltvVal)) : basePkg.refiCheck.refiLtv,
     refiRate: lens === 'dscr' ? Math.max(0, rateVal) : basePkg.refiCheck.refiRate,
@@ -1092,17 +1262,55 @@ export function computeTermsOutcome({
   };
   const simPkg = buildLenderPackage({ base: simBase, offer, guide, lens });
 
+  const unmodeledTerms = [];
+  const prepayCheck = parsePrepayPenalty(prepayRaw, lens === 'private' ? simPkg.privatePool.totalFunds : simPkg.totalLoan);
+  if (prepayRaw !== undefined && String(prepayRaw).trim() && !/^(none|no|0|\$0|0%)$/i.test(String(prepayRaw).trim())) {
+    if (lens === 'dscr') {
+      unmodeledTerms.push({ label: 'Prepayment penalty', reason: 'Applies only on early DSCR exit, not monthly debt service or takeout proceeds.' });
+    } else if (!prepayCheck.modeled) {
+      unmodeledTerms.push({ label: 'Prepayment penalty', reason: `Qualitative condition ("${String(prepayRaw).trim()}") cannot be converted into a dollar payoff adjustment.` });
+    }
+  }
+  const lienRaw = String(v['Lien position'] ?? '').trim();
+  if (lienRaw && !/^(1st|first(\s+lien)?)$/i.test(lienRaw)) {
+    unmodeledTerms.push({ label: 'Lien position', reason: `"${lienRaw}" affects legal priority and takeout eligibility, not monthly P&I.` });
+  }
+  const seasonRaw = String(v['Seasoning'] ?? '').trim();
+  if (lens === 'dscr' && seasonRaw && !/^(none|0)$/i.test(seasonRaw)) {
+    unmodeledTerms.push({ label: 'Seasoning', reason: `Timing requirement ("${seasonRaw}") shifts when refinance can close, not monthly payment or LTV.` });
+  }
+  const extRaw = String(v['Extensions'] ?? '').trim();
+  const defaultExt = lens === 'private' ? `${basePkg.privatePool.extensionCount} × ${basePkg.privatePool.extensionMonths} mo` : basePkg.extension.display;
+  if (extRaw && !/^(none|0)$/i.test(extRaw) && extRaw.toLowerCase() !== defaultExt.toLowerCase()) {
+    unmodeledTerms.push({ label: 'Extensions', reason: 'Extension options and fees apply only if held past initial maturity.' });
+  }
+  for (const [label, raw] of Object.entries(v)) {
+    if (!MODELED_TERM_KEYS.has(label) && !['Lien position', 'Seasoning', 'Extensions', '_contact'].includes(label) && String(raw ?? '').trim()) {
+      unmodeledTerms.push({ label, reason: 'Informational or structural term not included in monthly cash-flow math.' });
+    }
+  }
+
   if (lens === 'private') {
     const share = Math.max(simPkg.minParticipation, Math.min(Math.max(simPkg.minParticipation, simPkg.privatePool.totalFunds), partVal || simPkg.minParticipation));
     const ret = computePrivateReturn(share, simPkg.privatePool.ratePct);
     const poolPayMo = simPkg.privatePool.monthlyInterest;
     const cashFlowMo = currentNoiMo - poolPayMo;
     const dscr = poolPayMo > 0 ? currentNoiMo / poolPayMo : null;
+    const termMonthsOut = simPkg.privatePool.termMonths;
+    const termInterestReturn = ret.perYearAtRate * (termMonthsOut / 12);
+    const prepayShare = simPkg.privatePool.totalFunds > 0 && simPkg.privatePool.prepaymentAmount > 0
+      ? (simPkg.privatePool.prepaymentAmount * share) / simPkg.privatePool.totalFunds
+      : 0;
+    const payoffAtTerm = share + prepayShare;
     return {
       simPkg,
       rentPerUnit,
       unitsRented: occupiedUnits,
       participation: share,
+      downPayment: 0,
+      termMonths: termMonthsOut,
+      termInterestReturn,
+      unmodeledTerms,
       rentMo: currentRentMo,
       noiAnnual: currentNoiMo * 12,
       value: stabilizedOpex ? stabilizedOpex.value : simPkg.value,
@@ -1111,6 +1319,7 @@ export function computeTermsOutcome({
       paymentOverlay: [
         `Your share (${money(share)}) at ${simPkg.privatePool.ratePct}% IO = ${moneyCents(ret.monthly)}/mo.`,
         `Whole pool (${money(simPkg.privatePool.totalFunds)}): ${moneyCents(poolPayMo)}/mo.`,
+        `${termMonthsOut}-month term interest on your share: ${money(termInterestReturn)}.`,
       ],
       dscr,
       dscrLabel: dscr !== null ? `${dscr.toFixed(2)}x` : '—',
@@ -1118,9 +1327,12 @@ export function computeTermsOutcome({
       cashFlowMonthly: cashFlowMo,
       cashFlowLabel: `${cashFlowMo < 0 ? '−' : ''}${money(Math.abs(cashFlowMo))}/mo`,
       cashFlowOverlay: [`Operating NOI ${money(currentNoiMo)}/mo − ${money(poolPayMo)}/mo pool interest.`],
-      payoff: share,
-      payoffLabel: money(share),
-      payoffOverlay: [`Your ${money(share)} principal returned in full at refinance payoff (pool total ${money(simPkg.privatePool.totalFunds)}).`],
+      payoff: payoffAtTerm,
+      payoffLabel: money(payoffAtTerm),
+      payoffOverlay: [
+        `Your ${money(share)} principal returned in full at refinance payoff (pool total ${money(simPkg.privatePool.totalFunds)}).`,
+        prepayShare > 0 ? `Includes ${money(prepayShare)} share of prepayment fee.` : null,
+      ].filter(Boolean),
     };
   }
 
@@ -1133,12 +1345,19 @@ export function computeTermsOutcome({
       rentPerUnit,
       unitsRented: occupiedUnits,
       participation: 0,
+      downPayment: simPkg.refiCheck.shortfall,
+      limitedBy: simPkg.refiCheck.limitedBy,
+      shortfall: simPkg.refiCheck.shortfall,
+      coversPayoff: simPkg.refiCheck.coversPayoff,
+      unmodeledTerms,
       rentMo: currentRentMo,
       noiAnnual: currentNoiMo * 12,
       value: stabilizedOpex ? stabilizedOpex.value : simPkg.value,
       payment: payMo,
       paymentLabel: `${money(payMo)}/mo`,
-      paymentOverlay: [`${money(simPkg.refiCheck.newLoan)} (${simPkg.refiCheck.refiLtv}% LTV) over ${simPkg.refiCheck.refiYears} yrs at ${simPkg.refiCheck.refiRate}%.`],
+      paymentOverlay: [
+        `${money(simPkg.refiCheck.newLoan)} (${simPkg.refiCheck.limitedBy === 'DSCR' ? `${simPkg.refiCheck.refiDscr}x DSCR cap` : `${simPkg.refiCheck.refiLtv}% LTV`}) over ${simPkg.refiCheck.refiYears} yrs at ${simPkg.refiCheck.refiRate}%.`,
+      ],
       dscr,
       dscrLabel: dscr !== null ? `${dscr.toFixed(2)}x` : '—',
       dscrOverlay: [`${occupiedUnits} of ${totalUnits} units at ${money(rentPerUnit)}/mo: NOI ${money(currentNoiMo)}/mo ÷ ${money(payMo)}/mo P&I (min ${simPkg.refiCheck.refiDscr}x).`],
@@ -1147,7 +1366,11 @@ export function computeTermsOutcome({
       cashFlowOverlay: [`Operating NOI ${money(currentNoiMo)}/mo − ${money(payMo)}/mo P&I.`],
       payoff: simPkg.refiCheck.bridgePayoff,
       payoffLabel: money(simPkg.refiCheck.newLoan),
-      payoffOverlay: [`Takeout loan ${money(simPkg.refiCheck.newLoan)} pays off ${money(simPkg.refiCheck.bridgePayoff)} bridge + ${money(simPkg.refiCheck.refiFeesTotal)} fees.`],
+      payoffOverlay: [
+        simPkg.refiCheck.coversPayoff
+          ? `Takeout loan ${money(simPkg.refiCheck.newLoan)} pays off ${money(simPkg.refiCheck.bridgePayoff)} bridge + ${money(simPkg.refiCheck.refiFeesTotal)} fees.`
+          : `Takeout loan ${money(simPkg.refiCheck.newLoan)} leaves ${money(simPkg.refiCheck.shortfall)} shortfall against ${money(simPkg.refiCheck.bridgePayoff)} bridge + ${money(simPkg.refiCheck.refiFeesTotal)} fees.`,
+      ],
     };
   }
 
@@ -1155,20 +1378,27 @@ export function computeTermsOutcome({
   const payMo = simPkg.initialMonthlyInterest;
   const dscr = payMo > 0 ? currentNoiMo / payMo : null;
   const cashFlowMo = currentNoiMo - simPkg.fullMonthlyInterest;
+  const termInterestTotal = simPkg.fullMonthlyInterest * Math.max(0, simPkg.termMonths - simPkg.deferredMonths) + simPkg.deferredInterest;
   return {
     simPkg,
     rentPerUnit,
     unitsRented: occupiedUnits,
     participation: 0,
+    downPayment: simPkg.downPayment,
+    drawFeesTotal: simPkg.drawFeesTotal,
+    termMonths: simPkg.termMonths,
+    termInterestTotal,
+    unmodeledTerms,
     rentMo: currentRentMo,
     noiAnnual: currentNoiMo * 12,
     value: stabilizedOpex ? stabilizedOpex.value : simPkg.value,
     payment: payMo,
     paymentLabel: `${money(payMo)}/mo`,
     paymentOverlay: [
-      `At close (${money(simPkg.initialDrawn)} drawn at ${simPkg.ratePct}% IO): ${money(payMo)}/mo.`,
-      `Once all ${money(simPkg.repairs)} repairs drawn: ${money(simPkg.fullMonthlyInterest)}/mo.`,
-    ],
+      `At close (${money(simPkg.initialDrawn)} drawn at ${simPkg.ratePct}% IO, ${simPkg.ltcPct}% LTC): ${money(payMo)}/mo.`,
+      `Full committed balance (${money(simPkg.totalLoan)}): ${money(simPkg.fullMonthlyInterest)}/mo.`,
+      simPkg.downPayment > 0 ? `Borrower cash down at close: ${money(simPkg.downPayment)}.` : null,
+    ].filter(Boolean),
     dscr,
     dscrLabel: dscr !== null ? `${dscr.toFixed(2)}x` : '—',
     dscrOverlay: [
@@ -1180,6 +1410,8 @@ export function computeTermsOutcome({
     cashFlowOverlay: [`Operating NOI ${money(currentNoiMo)}/mo − ${money(simPkg.fullMonthlyInterest)}/mo full interest.`],
     payoff: simPkg.bridgePayoff,
     payoffLabel: money(simPkg.bridgePayoff),
-    payoffOverlay: [`${money(simPkg.totalLoan)} bridge loan + ${money(simPkg.deferredInterest)} (${simPkg.deferredMonths} mo deferred) = ${money(simPkg.bridgePayoff)}.`],
+    payoffOverlay: [
+      `${money(simPkg.totalLoan)} bridge loan + ${money(simPkg.deferredInterest)} (${simPkg.deferredMonths} mo deferred)${simPkg.drawFeesTotal > 0 ? ` + ${money(simPkg.drawFeesTotal)} draw fees` : ''}${simPkg.prepaymentAmount > 0 ? ` + ${money(simPkg.prepaymentAmount)} prepay` : ''} = ${money(simPkg.bridgePayoff)}.`,
+    ],
   };
 }

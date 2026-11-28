@@ -1,11 +1,35 @@
 // Deal math. Pure functions, no network. Every default is labeled with where it came from.
-import { DEFAULT_LAUNDRY, computeLaundry, computeOpex, hasOpex, normalizeLaundry, normalizeOpex, syncOpexOverride } from './opex.js';
-export { DEFAULT_LAUNDRY, computeLaundry, computeOpex, hasOpex, normalizeLaundry, normalizeOpex, syncOpexOverride };
+import {
+  DEFAULT_LAUNDRY,
+  computeLaundry,
+  computeOpex,
+  hasOpex,
+  normalizeLaundry,
+  normalizeOpex,
+  normalizeUpside,
+  resolveCanonicalLaundry,
+  resolveCanonicalOpex,
+  resolveCanonicalUpside,
+  syncOpexOverride,
+} from './opex.js';
+export {
+  DEFAULT_LAUNDRY,
+  computeLaundry,
+  computeOpex,
+  hasOpex,
+  normalizeLaundry,
+  normalizeOpex,
+  normalizeUpside,
+  resolveCanonicalLaundry,
+  resolveCanonicalOpex,
+  resolveCanonicalUpside,
+  syncOpexOverride,
+};
 
 // Building numbers shared by every offer. Each deal's real numbers live in its private database row,
 // never in this (public) code. These blanks are only a starting template.
 export const BASE_FIELDS = [
-  ['rent', 'Rent per unit / mo', '$'],
+  ['rent', 'Rent per unit (base)', '$'],
   ['vacancyPct', 'Vacancy + collection loss', '%'],
   ['taxes', 'Taxes / yr', '$'],
   ['insurance', 'Insurance / yr', '$'],
@@ -106,6 +130,67 @@ export const STRUCTURES = {
 
 const num = (v, d = 0) => (Number.isFinite(+v) && v !== '' && v !== null ? +v : d);
 
+export const NUMERIC_BOUNDS = {
+  rent: { min: 0, max: 100000, positive: false, fallback: 0, label: 'Base rent ($)' },
+  vacancyPct: { min: 0, max: 100, positive: false, fallback: BASE_DEFAULTS.vacancyPct, label: 'Vacancy (%)' },
+  mgmtPct: { min: 0, max: 100, positive: false, fallback: BASE_DEFAULTS.mgmtPct, label: 'Management (%)' },
+  repairsMaintPct: { min: 0, max: 100, positive: false, fallback: 0, label: 'Repairs & maintenance (%)' },
+  valueCapRate: { min: 0.1, max: 30, positive: true, fallback: 9, label: 'Value cap rate (%)' },
+  refiRate: { min: 0, max: 30, positive: false, fallback: BASE_DEFAULTS.refiRate, label: 'Refinance rate (%)' },
+  refiYears: { min: 1, max: 50, positive: true, fallback: BASE_DEFAULTS.refiYears, label: 'Refinance amortization (years)' },
+  refiLtv: { min: 0, max: 100, positive: false, fallback: BASE_DEFAULTS.refiLtv, label: 'Refinance max LTV (%)' },
+  refiDscr: { min: 0.01, max: 10, positive: true, fallback: BASE_DEFAULTS.refiDscr, label: 'Minimum DSCR' },
+  refiFeesPct: { min: 0, max: 20, positive: false, fallback: BASE_DEFAULTS.refiFeesPct, label: 'Refinance percentage fees (%)' },
+  refiFeesFlat: { min: 0, max: 1000000, positive: false, fallback: BASE_DEFAULTS.refiFeesFlat, label: 'Refinance flat fees ($)' },
+  refiReserve: { min: 0, max: 1000000, positive: false, fallback: BASE_DEFAULTS.refiReserve, label: 'Refinance lender reserve ($)' },
+  bridgeRate: { min: 0, max: 35, positive: false, fallback: BASE_DEFAULTS.bridgeRate, label: 'Bridge interest rate (%)' },
+  bridgePointsPct: { min: 0, max: 15, positive: false, fallback: BASE_DEFAULTS.bridgePointsPct, label: 'Bridge points (%)' },
+  bridgeLtcPct: { min: 0, max: 100, positive: false, fallback: 100, label: 'LTC (%)' },
+  bridgeTermMonths: { min: 1, max: 120, positive: true, fallback: BASE_DEFAULTS.bridgeTermMonths, label: 'Bridge term (months)' },
+  bridgeDeferredMonths: { min: 0, max: 60, positive: false, fallback: BASE_DEFAULTS.bridgeDeferredMonths, label: 'Bridge deferred months' },
+  privateRate: { min: 0, max: 35, positive: false, fallback: BASE_DEFAULTS.privateRate, label: 'Private rate (%)' },
+  privateTermMonths: { min: 1, max: 120, positive: true, fallback: BASE_DEFAULTS.privateTermMonths, label: 'Private term (months)' },
+  privateMinParticipation: { min: 1000, max: 10000000, positive: true, fallback: BASE_DEFAULTS.privateMinParticipation, label: 'Private min participation ($)' },
+  rate: { min: 0, max: 50, positive: false, fallback: 0, label: 'Interest rate (%)' },
+  renoRate: { min: 0, max: 50, positive: false, fallback: 8, label: 'Renovation note rate (%)' },
+  amortYears: { min: 0, max: 50, positive: false, fallback: 0, label: 'Amortization (years)' },
+  years: { min: 1, max: 50, positive: true, fallback: 30, label: 'Loan term (years)' },
+  downPct: { min: 0, max: 100, positive: false, fallback: 25, label: 'Down payment (%)' },
+  closingPct: { min: 0, max: 100, positive: false, fallback: 2, label: 'Closing costs (%)' },
+  creditPct: { min: 0, max: 100, positive: false, fallback: 100, label: 'Credit (%)' },
+  buyerSplitPct: { min: 0, max: 100, positive: false, fallback: 50, label: 'Buyer split (%)' },
+  taxes: { min: 0, max: 10000000, positive: false, fallback: 0, label: 'Taxes / yr ($)' },
+  insurance: { min: 0, max: 10000000, positive: false, fallback: 0, label: 'Insurance / yr ($)' },
+  waterMo: { min: 0, max: 1000000, positive: false, fallback: 0, label: 'Water / mo ($)' },
+  reservesPerUnit: { min: 0, max: 100000, positive: false, fallback: BASE_DEFAULTS.reservesPerUnit, label: 'Reserves / unit / yr ($)' },
+  value: { min: 0, max: 100000000, positive: false, fallback: 0, label: 'Value ($)' },
+  rehab: { min: 0, max: 100000000, positive: false, fallback: 0, label: 'Repair budget ($)' },
+};
+
+export function validateFieldValue(field, raw) {
+  const spec = NUMERIC_BOUNDS[field];
+  if (!spec) {
+    if (raw === '' || raw === null || raw === undefined) return { valid: true, blank: true, value: 0, reason: '' };
+    const n = +raw;
+    if (!Number.isFinite(n)) return { valid: false, blank: false, value: null, reason: 'Must be a valid number.' };
+    return { valid: true, blank: false, value: n, reason: '' };
+  }
+  if (raw === '' || raw === null || raw === undefined) {
+    return { valid: true, blank: true, value: spec.fallback, reason: '' };
+  }
+  const n = +raw;
+  if (!Number.isFinite(n)) {
+    return { valid: false, blank: false, value: null, reason: `${spec.label} must be a valid number.` };
+  }
+  if (spec.positive && n <= 0) {
+    return { valid: false, blank: false, value: null, reason: `${spec.label} must be greater than 0.` };
+  }
+  if (n < spec.min || n > spec.max) {
+    return { valid: false, blank: false, value: null, reason: `${spec.label} must be between ${spec.min} and ${spec.max}.` };
+  }
+  return { valid: true, blank: false, value: n, reason: '' };
+}
+
 export function pmt(ratePct, years, principal) {
   const r = ratePct / 100 / 12, n = years * 12;
   if (!principal || n <= 0) return 0;
@@ -114,8 +199,112 @@ export function pmt(ratePct, years, principal) {
 }
 export function pv(ratePct, years, payment) {
   const r = ratePct / 100 / 12, n = years * 12;
+  if (n <= 0 || payment <= 0) return 0;
   if (r === 0) return payment * n;
   return (payment * (1 - (1 + r) ** -n)) / r;
+}
+
+// One shared permanent-takeout calculation used by operating(), refi(), monthlyPlan(), and buildLenderPackage().
+export function computeTakeout({
+  noiAnnual = 0,
+  value = 0,
+  refiRate,
+  refiYears,
+  refiLtv,
+  refiDscr,
+  refiFeesPct = 0,
+  refiFeesFlat = 0,
+  refiReserve = 0,
+  payoffNeeded = 0,
+} = {}) {
+  const rateCheck = validateFieldValue('refiRate', refiRate);
+  const yearsCheck = validateFieldValue('refiYears', refiYears);
+  const ltvCheck = validateFieldValue('refiLtv', refiLtv);
+  const dscrCheck = validateFieldValue('refiDscr', refiDscr);
+  const feesPct = Math.max(0, num(refiFeesPct, 0));
+  const feesFlat = Math.max(0, num(refiFeesFlat, 0));
+  const reserve = Math.max(0, num(refiReserve, 0));
+  const need = Math.max(0, num(payoffNeeded, 0));
+  const val = Math.max(0, num(value, 0));
+  const noiAnn = Number.isFinite(+noiAnnual) ? +noiAnnual : 0;
+  const noiMo = noiAnn / 12;
+
+  const invalidReasons = [rateCheck, yearsCheck, ltvCheck, dscrCheck].filter((c) => !c.valid).map((c) => c.reason);
+  if (invalidReasons.length > 0) {
+    return {
+      valid: false,
+      invalidReasons,
+      rate: rateCheck.value ?? 0,
+      years: yearsCheck.value ?? 0,
+      ltvPct: ltvCheck.value ?? 0,
+      minDscr: dscrCheck.value ?? 0,
+      value: val,
+      noiAnnual: noiAnn,
+      noiMonthly: noiMo,
+      ltvCapacity: 0,
+      dscrCapacity: 0,
+      fundedLoan: 0,
+      limitedBy: 'INVALID',
+      effectiveLtvPct: 0,
+      paymentMonthly: 0,
+      actualDscr: null,
+      feesPct,
+      feesPctAmt: 0,
+      feesFlat,
+      feesTotal: 0,
+      reserve,
+      netProceeds: 0,
+      payoffNeeded: need,
+      shortfall: need,
+      coversPayoff: need <= 1e-6,
+    };
+  }
+
+  const rate = rateCheck.value;
+  const years = yearsCheck.value;
+  const ltvPct = ltvCheck.value;
+  const minDscr = dscrCheck.value;
+
+  const ltvCapacity = Math.max(0, (ltvPct / 100) * val);
+  const dscrCapacity = noiMo > 0 ? Math.max(0, pv(rate, years, noiMo / minDscr)) : 0;
+  const fundedLoan = Math.min(ltvCapacity, dscrCapacity);
+  const limitedBy = dscrCapacity < ltvCapacity - 1e-6 ? 'DSCR' : 'LTV';
+  const effectiveLtvPct = val > 0 ? (fundedLoan / val) * 100 : ltvPct;
+  const paymentMonthly = pmt(rate, years, fundedLoan);
+  const actualDscr = paymentMonthly > 0 && noiAnn > 0 ? noiAnn / (paymentMonthly * 12) : null;
+  const feesPctAmt = (fundedLoan * feesPct) / 100;
+  const feesTotal = feesFlat + feesPctAmt;
+  const netProceeds = fundedLoan - feesTotal - reserve;
+  const shortfall = Math.max(0, need - netProceeds);
+  const coversPayoff = shortfall <= 1e-6;
+
+  return {
+    valid: true,
+    invalidReasons: [],
+    rate,
+    years,
+    ltvPct,
+    minDscr,
+    value: val,
+    noiAnnual: noiAnn,
+    noiMonthly: noiMo,
+    ltvCapacity,
+    dscrCapacity,
+    fundedLoan,
+    limitedBy,
+    effectiveLtvPct,
+    paymentMonthly,
+    actualDscr,
+    feesPct,
+    feesPctAmt,
+    feesFlat,
+    feesTotal,
+    reserve,
+    netProceeds,
+    payoffNeeded: need,
+    shortfall,
+    coversPayoff,
+  };
 }
 
 export function operating(baseIn = {}) {
@@ -128,14 +317,17 @@ export function operating(baseIn = {}) {
   // All units are long-term rentals; ignore any legacy short-term values.
   const strUnits = 0;
   const ltrUnits = b.units;
-  if (hasOpex(baseIn)) {
-    const capRate = num(baseIn.valueCapRate, 9) > 0 ? num(baseIn.valueCapRate, 9) : 9;
-    const laundry = baseIn.laundry || baseIn.opex?.laundry || null;
-    const upside = baseIn.upside || baseIn.opex?.upside || null;
+  const canonicalOpex = resolveCanonicalOpex(baseIn);
+  const canonicalLaundry = resolveCanonicalLaundry(baseIn);
+  const canonicalUpside = resolveCanonicalUpside(baseIn);
+  const capCheck = validateFieldValue('valueCapRate', baseIn.valueCapRate);
+  const capRate = capCheck.valid ? capCheck.value : 0;
+
+  if (canonicalOpex) {
     const opexCalc = computeOpex({
-      opex: baseIn.opex,
-      laundry,
-      upside,
+      opex: canonicalOpex,
+      laundry: canonicalLaundry,
+      upside: canonicalUpside,
       units: b.units,
       rentedUnits: b.units,
       grossRentMonthly: ltrUnits * b.rent,
@@ -150,18 +342,30 @@ export function operating(baseIn = {}) {
     const noi = opexCalc.noiAnnual;
     const cashFlow = noi; // reserves and laundry net are already included inside opexCalc
     const effectiveValue = baseIn._valueOverride && b.value > 0 ? b.value : (opexCalc.value > 0 ? opexCalc.value : b.value);
-    const loanByDscr = Math.max(0, pv(b.refiRate, b.refiYears, cashFlow / b.refiDscr / 12));
-    const loanByLtv = (b.refiLtv / 100) * effectiveValue;
-    const refiLoan = Math.min(loanByDscr, loanByLtv);
-    const refiNet = refiLoan - (refiLoan * b.refiFeesPct) / 100 - b.refiFeesFlat - b.refiReserve;
-    const refiPayment = pmt(b.refiRate, b.refiYears, refiLoan);
+    const takeout = computeTakeout({
+      noiAnnual: cashFlow,
+      value: effectiveValue,
+      refiRate: baseIn.refiRate,
+      refiYears: baseIn.refiYears,
+      refiLtv: baseIn.refiLtv,
+      refiDscr: baseIn.refiDscr,
+      refiFeesPct: baseIn.refiFeesPct,
+      refiFeesFlat: baseIn.refiFeesFlat,
+      refiReserve: baseIn.refiReserve,
+    });
     b.vacancyPct = opexCalc.vacancyPct;
     b.reservesPerUnit = opexCalc.normalized.reservesPerUnitAnnual;
     if (!baseIn._valueOverride && opexCalc.value > 0) b.value = opexCalc.value;
     return {
       b, strUnits, ltrUnits, gpr, egi, mgmt, fixed, noi, reserves, cashFlow,
       capRate: effectiveValue ? noi / effectiveValue : null,
-      refiLoan, refiLimitedBy: loanByDscr < loanByLtv ? 'DSCR' : 'LTV', refiNet, refiPayment,
+      takeout,
+      refiLoan: takeout.fundedLoan,
+      refiLimitedBy: takeout.limitedBy,
+      refiNet: takeout.netProceeds,
+      refiPayment: takeout.paymentMonthly,
+      refiActualDscr: takeout.actualDscr,
+      refiValid: takeout.valid,
       opexCalc,
     };
   }
@@ -172,12 +376,129 @@ export function operating(baseIn = {}) {
   const noi = egi - mgmt - fixed;
   const reserves = b.units * b.reservesPerUnit;
   const cashFlow = noi - reserves; // yearly, before any debt or payment to the seller
-  const loanByDscr = Math.max(0, pv(b.refiRate, b.refiYears, cashFlow / b.refiDscr / 12));
-  const loanByLtv = (b.refiLtv / 100) * b.value;
-  const refiLoan = Math.min(loanByDscr, loanByLtv);
-  const refiNet = refiLoan - (refiLoan * b.refiFeesPct) / 100 - b.refiFeesFlat - b.refiReserve;
-  const refiPayment = pmt(b.refiRate, b.refiYears, refiLoan);
-  return { b, strUnits, ltrUnits, gpr, egi, mgmt, fixed, noi, reserves, cashFlow, capRate: b.value ? noi / b.value : null, refiLoan, refiLimitedBy: loanByDscr < loanByLtv ? 'DSCR' : 'LTV', refiNet, refiPayment };
+  const takeout = computeTakeout({
+    noiAnnual: cashFlow,
+    value: b.value,
+    refiRate: baseIn.refiRate,
+    refiYears: baseIn.refiYears,
+    refiLtv: baseIn.refiLtv,
+    refiDscr: baseIn.refiDscr,
+    refiFeesPct: baseIn.refiFeesPct,
+    refiFeesFlat: baseIn.refiFeesFlat,
+    refiReserve: baseIn.refiReserve,
+  });
+  return {
+    b, strUnits, ltrUnits, gpr, egi, mgmt, fixed, noi, reserves, cashFlow,
+    capRate: b.value ? noi / b.value : null,
+    takeout,
+    refiLoan: takeout.fundedLoan,
+    refiLimitedBy: takeout.limitedBy,
+    refiNet: takeout.netProceeds,
+    refiPayment: takeout.paymentMonthly,
+    refiActualDscr: takeout.actualDscr,
+    refiValid: takeout.valid,
+  };
+}
+
+// Single occupancy cash-flow projection used by evaluate(), Dashboard, and unitsRentedTable().
+export function projectOccupancyCashFlow({
+  base = {},
+  structure = 'wrap',
+  inputs = {},
+  rentedUnits = null,
+  totalUnits = null,
+  renoNotePrincipal = null,
+  renoNoteRate = null,
+  externalRepairInterest = 0,
+  applyVacancy = true,
+  plan = null,
+  guide = null,
+} = {}) {
+  const def = STRUCTURES[structure]?.defaults || {};
+  const x = {
+    ...def,
+    ...Object.fromEntries(
+      Object.entries(inputs || {}).map(([k, v]) => [k, typeof def[k] === 'boolean' ? Boolean(v) : num(v, def[k])])
+    ),
+  };
+  const unitsCount = Math.max(1, Math.round(num(totalUnits ?? base?.units, BASE_DEFAULTS.units)));
+  const rented = rentedUnits === null || rentedUnits === undefined
+    ? unitsCount
+    : Math.max(0, Math.min(unitsCount, Math.round(num(rentedUnits, unitsCount))));
+  const rent = Math.max(0, num(base?.rent, 0));
+  const canonicalOpex = resolveCanonicalOpex(base, plan, guide);
+  const canonicalLaundry = resolveCanonicalLaundry(base, plan, guide);
+  const canonicalUpside = resolveCanonicalUpside(base, plan, guide);
+  const capCheck = validateFieldValue('valueCapRate', base?.valueCapRate);
+  const capRate = capCheck.valid ? capCheck.value : 0;
+
+  let opexCalc = null;
+  let operatingCashFlowMonthly = 0;
+  let effectiveRentMonthly = 0;
+  let totalExpensesMonthly = 0;
+  if (canonicalOpex) {
+    opexCalc = computeOpex({
+      opex: canonicalOpex,
+      laundry: canonicalLaundry,
+      upside: canonicalUpside,
+      units: unitsCount,
+      rentedUnits: rented,
+      grossRentMonthly: rented * rent,
+      applyVacancy: applyVacancy && rented > 0,
+      capRate,
+    });
+    operatingCashFlowMonthly = opexCalc.noiMonthly;
+    effectiveRentMonthly = opexCalc.effectiveRentMonthly;
+    totalExpensesMonthly = opexCalc.totalExpensesMonthly;
+  } else {
+    const vacPct = num(base?.vacancyPct, BASE_DEFAULTS.vacancyPct);
+    const mgmtPct = num(base?.mgmtPct, BASE_DEFAULTS.mgmtPct);
+    const empty = Math.max(0, unitsCount - rented);
+    effectiveRentMonthly = rented * rent * (applyVacancy && rented > 0 ? (1 - vacPct / 100) : 1);
+    const mgmtMo = effectiveRentMonthly * (mgmtPct / 100);
+    const fixedMo = (Math.max(0, num(base?.taxes, 0)) + Math.max(0, num(base?.insurance, 0)) + Math.max(0, num(base?.utilities, 0)) + Math.max(0, num(base?.admin, 0)) + Math.max(0, num(base?.turns, 0))) / 12
+      + (num(base?.utilities, 0) > 0 ? 0 : Math.max(0, num(base?.waterMo, 0)))
+      + empty * Math.max(0, num(base?.emptyUnitUtilMo, 0));
+    const reservesMo = (rented * Math.max(0, num(base?.reservesPerUnit, BASE_DEFAULTS.reservesPerUnit))) / 12;
+    totalExpensesMonthly = mgmtMo + fixedMo + reservesMo;
+    operatingCashFlowMonthly = effectiveRentMonthly - totalExpensesMonthly;
+  }
+
+  let purchaseNoteMonthly = 0;
+  let renoPrincipal = 0;
+  let renoNoteMonthly = 0;
+  let repairInterestMonthly = 0;
+
+  if (structure === 'wrap') {
+    purchaseNoteMonthly = x.amortYears > 0 ? pmt(x.rate, x.amortYears, x.note) : (x.note * x.rate) / 100 / 12;
+    if (x.renoFromSeller) {
+      renoPrincipal = renoNotePrincipal !== null && renoNotePrincipal !== undefined
+        ? Math.max(0, num(renoNotePrincipal, 0))
+        : Math.max(0, num(base?.rehab, 0) - Math.max(0, num(base?.contingency, 0))) + Math.max(0, num(x.closing, 0));
+      const rRate = renoNoteRate !== null && renoNoteRate !== undefined ? Math.max(0, num(renoNoteRate, 8)) : Math.max(0, num(x.renoRate, 8));
+      renoNoteMonthly = (renoPrincipal * rRate) / 100 / 12;
+    } else {
+      repairInterestMonthly = Math.max(0, num(externalRepairInterest, 0));
+    }
+  }
+
+  const debtMonthly = purchaseNoteMonthly + renoNoteMonthly + repairInterestMonthly;
+  const buyerNetMonthly = operatingCashFlowMonthly - debtMonthly;
+
+  return {
+    unitsCount,
+    rentedUnits: rented,
+    effectiveRentMonthly,
+    totalExpensesMonthly,
+    operatingCashFlowMonthly,
+    purchaseNoteMonthly,
+    renoPrincipal,
+    renoNoteMonthly,
+    repairInterestMonthly,
+    debtMonthly,
+    buyerNetMonthly,
+    opexCalc,
+  };
 }
 
 // Occupancy needed to cover fixed costs, reserves and the yearly payment.
@@ -203,7 +524,7 @@ export function evaluate(structure, inputsIn = {}, baseIn = {}) {
       Object.entries(inputsIn || {}).map(([k, v]) => [k, typeof def[k] === 'boolean' ? Boolean(v) : num(v, def[k])])
     ),
   };
-  let debtMonthly = 0, sellerMonthly = 0, sellerNet = null, allIn = 0, cashIn = num(x.buyerCash), extra = [];
+  let debtMonthly = 0, sellerMonthly = 0, purchaseNoteMonthly = 0, renoNoteMonthly = 0, sellerNet = null, allIn = 0, cashIn = num(x.buyerCash), extra = [];
 
   if (structure === 'master_lease') {
     debtMonthly = sellerMonthly = x.payment;
@@ -214,7 +535,16 @@ export function evaluate(structure, inputsIn = {}, baseIn = {}) {
       ['You keep after we buy and refinance', o.cashFlow / 12 - o.refiPayment, '$/mo'],
     ];
   } else if (structure === 'wrap') {
-    debtMonthly = sellerMonthly = x.amortYears > 0 ? pmt(x.rate, x.amortYears, x.note) : (x.note * x.rate) / 100 / 12;
+    const wrapProj = projectOccupancyCashFlow({
+      base: { ...o.b, ...baseIn },
+      structure: 'wrap',
+      inputs: x,
+      rentedUnits: o.b.units,
+      totalUnits: o.b.units,
+    });
+    purchaseNoteMonthly = wrapProj.purchaseNoteMonthly;
+    renoNoteMonthly = wrapProj.renoNoteMonthly;
+    debtMonthly = sellerMonthly = purchaseNoteMonthly + renoNoteMonthly;
     if (x.sellerLoanPayment > 0) sellerNet = sellerMonthly - x.sellerLoanPayment;
     allIn = x.note + x.closing + cashIn;
     extra = [['Seller keeps after their own loan payment', sellerNet, '$/mo']];
@@ -252,6 +582,8 @@ export function evaluate(structure, inputsIn = {}, baseIn = {}) {
     operating: o,
     inputs: x,
     sellerMonthly,
+    purchaseNoteMonthly,
+    renoNoteMonthly,
     sellerNet,
     keepMonthly,
     dscr,
@@ -401,8 +733,10 @@ export function buildLeadStory(structure, evalResult, { base = {}, comps = [] } 
 
   const advances = structure === 'master_lease' || structure === 'partnership' ? x.sellerAdvances : structure === 'seller_rehab' ? x.sellerFund : 0;
   const closingCostRaw = structure === 'master_lease' ? x.exerciseClosing : (structure === 'partnership' || structure === 'seller_rehab' || structure === 'wrap') ? x.closing : 0;
-  // Seller repair note (seller financing): the repair budget plus the closing costs rolled into it, paid off at the refi.
-  const renoNoteEst = structure === 'wrap' && x.renoFromSeller ? Math.max(0, num(b.rehab, 0)) + Math.max(0, num(x.closing, 0)) : 0;
+  // Seller repair note (seller financing): the repair budget (excluding unused contingency when provided) plus closing costs rolled into it.
+  const renoNoteEst = structure === 'wrap' && x.renoFromSeller
+    ? Math.max(0, num(b.rehab, 0) - Math.max(0, num(base?.contingency ?? b.contingency, 0))) + Math.max(0, num(x.closing, 0))
+    : 0;
   const closingCost = renoNoteEst > 0 ? 0 : closingCostRaw;
   const sellerPayoffBase = structure === 'master_lease'
     ? x.optionPrice + x.sellerAdvances
@@ -418,6 +752,11 @@ export function buildLeadStory(structure, evalResult, { base = {}, comps = [] } 
   const maxSellerAtRefi = structure === 'cash' ? null : o.refiNet - closingCost;
   const afterLeft = structure === 'cash' ? fullLeft : o.cashFlow / 12 - o.refiPayment;
 
+  const purchaseNoteMo = structure === 'wrap'
+    ? (x.amortYears > 0 ? pmt(x.rate, x.amortYears, x.note) : (x.note * x.rate) / 100 / 12)
+    : 0;
+  const renoNoteMo = renoNoteEst > 0 ? (renoNoteEst * num(x.renoRate, 8)) / 100 / 12 : 0;
+
   const sellerLine = structure === 'cash'
     ? `Paid ${money(x.price)} at closing`
     : structure === 'seller_rehab'
@@ -428,7 +767,7 @@ export function buildLeadStory(structure, evalResult, { base = {}, comps = [] } 
     : structure === 'partnership'
       ? [`${money(x.stepUp)} full payment once all ${b.units} units rent.`]
       : structure === 'wrap'
-        ? [`${money(x.note)} owed × ${x.rate}% ÷ 12 = ${money(evalResult.sellerMonthly)}/mo${x.amortYears > 0 ? ` (${x.amortYears}-yr amort)` : ' (interest only)'}.`]
+        ? [`${money(x.note)} at ${x.rate}%${x.amortYears > 0 ? ` (${x.amortYears}-yr amort)` : ' (interest only)'} = ${money(purchaseNoteMo)}/mo${renoNoteEst > 0 ? ` + ${money(renoNoteMo)}/mo renovation note` : ''}.`]
         : structure === 'seller_rehab'
           ? [
               `Seller gets all extra rent until ${x.fillTarget} units are filled, then ${100 - x.buyerSplitPct}% of what is left after his loan payment.`,
