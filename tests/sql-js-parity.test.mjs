@@ -188,6 +188,9 @@ test('SQL formula mirror matches JS dealplan/lenderModel within $1 across amorti
     near(sqlRes.takeout.fundedLoan, jsGuide.refi.loan, 1, scenario.name);
     assert.equal(sqlRes.takeout.limitedBy, jsGuide.refi.limitedBy, scenario.name);
     assert.equal(sqlRes.takeout.coversPayoff, jsGuide.refi.coversPayoff, scenario.name);
-    assert.equal(jsSummary.terms.find((t) => t.label === 'Purchase note')?.value, fmtMoney(scenario.offer.inputs.note));
+    const expectedPurchaseNote = scenario.offer.inputs.amortYears > 0
+      ? `${fmtMoney(scenario.offer.inputs.note)} · ${scenario.offer.inputs.rate}% · ${scenario.offer.inputs.amortYears}-year schedule`
+      : fmtMoney(scenario.offer.inputs.note);
+    assert.equal(jsSummary.terms.find((t) => t.label === 'Purchase note')?.value, expectedPurchaseNote);
   }
 });

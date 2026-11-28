@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
-import { Button, Card, CardTitle, Empty, Field } from './Shell.jsx';
+import { Button, Card, CardTitle, Empty, Field, voiceForRole as _voiceForRole } from './Shell.jsx';
 import { PUBLIC_SITE } from '../lib/site.js';
 import { ExecutionPlanCard, LeadOfferCard, SellerProtectionsCard } from './LeadOfferCard.jsx';
 
-export const coveredLabelOf = (structure) => (structure === 'wrap' ? 'Covered?' : 'Your costs covered');
+const voiceForRole = _voiceForRole || ((role = 'seller') => ({
+  sellerCostsCovered: (structure) => (role === 'seller' ? (structure === 'wrap' ? 'Covered?' : 'Your costs covered') : (structure === 'wrap' ? 'Covered?' : 'Seller’s costs covered')),
+}));
+export const coveredLabelOf = (structure, role = 'seller') => voiceForRole(role).sellerCostsCovered(structure);
 
 export function useSellerOffer(deal) {
   const [row, setRow] = useState(undefined);
@@ -104,19 +107,19 @@ export function InviteSeller({ deal, preview, inline = false, onInvited }) {
 }
 
 // The one offer the seller sees, with its steps. Shown to the seller and the realtor. No buyer numbers.
-export default function SellerOffer({ deal, preview, onAsk, canInvite = false, offerState = null }) {
+export default function SellerOffer({ deal, preview, onAsk, canInvite = false, offerState = null, role = 'seller', sellerOnly = role === 'seller' }) {
   const fetched = useSellerOffer(deal);
   const { loaded, row, summary } = offerState || fetched;
   if (!loaded) return null;
   const c = deal.seller_content || {};
   const invite = canInvite ? <InviteSeller deal={deal} preview={preview} /> : null;
-  if (!summary) return <div className="space-y-5"><Card><CardTitle>The offer</CardTitle><Empty>No offer yet.</Empty></Card><SellerProtectionsCard content={c} />{invite}</div>;
+  if (!summary) return <div className="space-y-5"><Card><CardTitle>The offer</CardTitle><Empty>No offer yet.</Empty></Card><SellerProtectionsCard content={c} role={role} />{invite}</div>;
   return (
     <div className="space-y-5">
       {invite}
-      <LeadOfferCard deal={deal} content={c} summary={summary} preview={preview} sellerOnly coveredLabel={coveredLabelOf(row?.structure)} onAsk={onAsk} />
-      <SellerProtectionsCard content={c} />
-      <ExecutionPlanCard content={c} summary={summary} sellerOnly />
+      <LeadOfferCard deal={deal} content={c} summary={summary} preview={preview} sellerOnly={sellerOnly} role={role} coveredLabel={coveredLabelOf(row?.structure, role)} onAsk={onAsk} />
+      <SellerProtectionsCard content={c} role={role} />
+      <ExecutionPlanCard content={c} summary={summary} sellerOnly={sellerOnly} role={role} />
     </div>
   );
 }

@@ -12,14 +12,22 @@ const MAX = 20 * 1024 * 1024;
 export function useUploads(deal) {
   const [rows, setRows] = useState(null);
   const load = async () => {
-    const { data } = await supabase.from('commercial_uploads').select('*').eq('deal_id', deal.id).order('created_at', { ascending: false });
-    const list = data || [];
-    if (list.length) {
-      const { data: signed } = await supabase.storage.from(BUCKET).createSignedUrls(list.map((r) => r.storage_path), 3600);
-      const map = Object.fromEntries((signed || []).map((s) => [s.path, s.signedUrl]));
-      list.forEach((r) => { r.url = map[r.storage_path]; });
+    try {
+      const { data, error } = await supabase.from('commercial_uploads').select('*').eq('deal_id', deal.id).order('created_at', { ascending: false });
+      const list = error ? [] : (data || []).map((r) => ({ ...r }));
+      if (list.length) {
+        try {
+          const { data: signed } = await supabase.storage.from(BUCKET).createSignedUrls(list.map((r) => r.storage_path), 3600);
+          const map = Object.fromEntries((signed || []).map((s) => [s.path, s.signedUrl]));
+          list.forEach((r) => { r.url = map[r.storage_path]; });
+        } catch {
+          // Keep rows visible even if signed URL batch fails.
+        }
+      }
+      setRows(list);
+    } catch {
+      setRows([]);
     }
-    setRows(list);
   };
   useEffect(() => {
     load();
@@ -213,9 +221,16 @@ export function PhotoGrid({ rows }) {
   );
 }
 
+export function filterUploadsForFiles(rows, only) {
+  if (!rows) return rows;
+  if (only === 'document') return rows.filter((r) => r && r.kind !== 'photo');
+  if (only) return rows.filter((r) => r && r.kind === only);
+  return rows;
+}
+
 export default function Files({ deal, role, me, title = 'Files', canShare, allowShare, readOnly, preview, only }) {
   const [rows, load] = useUploads(deal);
-  const list = rows && (only ? rows.filter((r) => r.kind === only) : rows);
+  const list = filterUploadsForFiles(rows, only);
   return (
     <Card>
       <CardTitle>{title}</CardTitle>

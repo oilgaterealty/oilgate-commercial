@@ -28,6 +28,9 @@ function loadShell() {
     if (spec === '../lib/people.js') return people;
     if (spec === '../lib/supabase.js') return { supabase: {} };
     if (spec === './Dictation.jsx') return { DictatedField: (p) => React.createElement('input', p) };
+    if (spec === './GlossaryTerm.jsx') return { Abbr: ({ children, term }) => children || term, GlossaryText: ({ text }) => text ?? null, normalizeGlossaryKey: (t) => t };
+    if (spec === '../lib/glossary.js') return { GLOSSARY: {}, abbrLines: () => [] };
+    if (spec === '../lib/voice.js') return { voiceForRole: () => ({}), translateSellerCopy: (t) => t };
     return require(spec);
   };
   new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);

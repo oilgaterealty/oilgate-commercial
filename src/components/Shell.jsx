@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { buyerTag, sellerTag, viewingRole } from '../lib/people.js';
 import { supabase } from '../lib/supabase.js';
+import { GLOSSARY, abbrLines } from '../lib/glossary.js';
 import { DictatedField } from './Dictation.jsx';
 
 // One compact top row: street + city/state on the left, gear/role + sign out on the right. No brand bar.
@@ -317,3 +318,55 @@ export function OverlayTrigger({ children, lines = [], label, className = '' }) 
     </>
   );
 }
+
+const TERM_RE = /(\bNOI\b|\bARV\b|\bLTV\b|\bLTC\b|\bDSCR\b|\bIO\b|P&I|\b[Cc]ap\s+rate\b|\bCap\b)/g;
+
+export function normalizeGlossaryKey(token) {
+  if (!token) return null;
+  if (/^cap(?:\s+rate)?$/i.test(token)) return 'Cap';
+  return GLOSSARY[token] ? token : null;
+}
+
+// Single tappable acronym/abbreviation using the shared GLOSSARY and OverlayTrigger.
+export function Abbr({ term, extra = [], children, className = '', Trigger }) {
+  const ActiveTrigger = Trigger || OverlayTrigger;
+  const key = normalizeGlossaryKey(term) || term;
+  const entry = GLOSSARY[key];
+  if (!entry) return <span className={className}>{children || term}</span>;
+  const lines = abbrLines(key, extra);
+  return (
+    <ActiveTrigger
+      label={entry.full}
+      lines={lines}
+      className={`underline decoration-dotted underline-offset-2 ${className}`.trim()}
+    >
+      {children || term}
+    </ActiveTrigger>
+  );
+}
+
+// Wraps any standard acronym (NOI, ARV, LTV, LTC, DSCR, IO, P&I, Cap rate) inside plain text with Abbr.
+export function GlossaryText({ text, Trigger, className = '' }) {
+  const str = String(text ?? '');
+  if (!str) return null;
+  const parts = str.split(TERM_RE);
+  if (parts.length === 1) return str;
+  return (
+    <>
+      {parts.map((part, idx) => {
+        if (!part) return null;
+        const key = normalizeGlossaryKey(part);
+        if (key && idx % 2 === 1) {
+          return (
+            <Abbr key={idx} term={key} Trigger={Trigger} className={className}>
+              {part}
+            </Abbr>
+          );
+        }
+        return <span key={idx}>{part}</span>;
+      })}
+    </>
+  );
+}
+
+export { voiceForRole, translateSellerCopy } from '../lib/voice.js';

@@ -9,8 +9,12 @@ import CostSummary from '../components/CostSummary.jsx';
 import UnitsRentedGuide, { isUnitsGuide } from '../components/UnitsRentedGuide.jsx';
 import { ExecutionPlanCard } from '../components/LeadOfferCard.jsx';
 import OwnerNumbersPanel from '../components/OwnerNumbersPanel.jsx';
-import { BASE_DEFAULTS, BASE_FIELDS, DEFAULT_LAUNDRY, STRUCTURES, buildLeadStory, applyGuideRefi, sharedRefiStory, evaluate, grade, money, normalizeLaundry, pct, syncOpexOverride, validateFieldValue, valueSummary } from '../lib/dealmath.js';
-import { Card, Button, Badge, Empty, InfoTip, OverlayTrigger } from '../components/Shell.jsx';
+import { BASE_DEFAULTS, BASE_FIELDS, DEFAULT_LAUNDRY, KNOWN_BASE, STRUCTURES, buildLeadStory, applyGuideRefi, sharedRefiStory, evaluate, grade, money, normalizeLaundry, pct, syncOpexOverride, validateFieldValue, valueSummary } from '../lib/dealmath.js';
+import { Card, Button, Badge, Empty, InfoTip, OverlayTrigger, GlossaryText as _GlossaryText } from '../components/Shell.jsx';
+import SharedPlanCards from '../components/SharedPlanCards.jsx';
+import { buildSharedPlanCompare } from '../lib/sharedOfferCompare.js';
+
+const GlossaryText = _GlossaryText || (({ text }) => text ?? null);
 import { plain } from '../lib/plain.js';
 import { breakEvenCount } from '../lib/occupancy.js';
 import { SITE_KIND, canAccessDealPlan } from '../lib/site.js';
@@ -99,7 +103,7 @@ function NumberRow({ field, label, unit, value, onChange, changed, locked }) {
 function Metric({ label, value, tone, overlay }) {
   return (
     <div className="rounded-2xl border border-line bg-white p-4">
-      <p className="text-xs uppercase tracking-wider text-ink-soft">{label}</p>
+      <p className="text-xs uppercase tracking-wider text-ink-soft"><GlossaryText text={label} /></p>
       <div className="mt-1 font-display text-2xl font-semibold">
         <OverlayTrigger lines={overlay}>{value}</OverlayTrigger>
       </div>
@@ -110,7 +114,7 @@ function Metric({ label, value, tone, overlay }) {
   );
 }
 
-export function Results({ r }) {
+export function Results({ r, role = 'owner' }) {
   const fmt = (v, u) => (u === '$' ? money(v) : u === '$/mo' ? (v === null ? 'Needs their loan payment' : money(v) + '/mo') : u === 'mo' ? (Number.isFinite(v) ? `${Math.ceil(v)} months` : 'Never at this credit') : v);
   const keepLabel = r.keepMonthly < 0 ? 'Short each month' : 'Left over each month after every bill';
   const keepValue = r.keepMonthly < 0 ? `${money(-r.keepMonthly)}/mo` : `${money(r.keepMonthly)}/mo`;
@@ -119,8 +123,10 @@ export function Results({ r }) {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Metric label={keepLabel} value={keepValue} tone={grade('keep', r.keepMonthly)}
           overlay={[r.operating.b.units ? `${money(r.keepMonthly / r.operating.b.units)} per unit/mo across ${r.operating.b.units} units.` : null]} />
-        <Metric label="Seller gets / mo" value={r.sellerMonthly === null ? 'At closing' : money(r.sellerMonthly)}
-          overlay={[r.sellerMonthly === null ? 'Paid in full at closing.' : r.sellerNet !== null ? `${money(r.sellerNet)} after their own loan payment.` : 'Before their own loan payment.']} />
+        {role === 'owner' && (
+          <Metric label="Seller gets / mo" value={r.sellerMonthly === null ? 'At closing' : money(r.sellerMonthly)}
+            overlay={[r.sellerMonthly === null ? 'Paid in full at closing.' : r.sellerNet !== null ? `${money(r.sellerNet)} after their own loan payment.` : 'Before their own loan payment.']} />
+        )}
         <Metric label="Rent covers the payment" value={Number.isFinite(r.dscr) ? r.dscr.toFixed(2) + 'x' : 'No payment'} tone={grade('dscr', r.dscr)}
           overlay={['Target 1.20x or more.']} />
         <Metric label="Yearly return on cash in" value={r.cashOnCash === null ? 'No cash in' : pct(r.cashOnCash, 1)} tone={r.cashOnCash === null ? 'none' : grade('cashOnCash', r.cashOnCash)}
@@ -165,6 +171,10 @@ function BuildingNumbers({ base, setBase, o, owner = false, comps, onOpenNumbers
     const nextLaundry = { ...laundryState, [k]: v };
     setBase({ ...base, laundry: nextLaundry });
   };
+  const waterBBPct = +(base.opex?.waterBillBackPct ?? 75);
+  const visibleBaseFields = (BASE_FIELDS || [])
+    .filter(([k]) => k !== 'refiFeesPct')
+    .map(([k, l, u]) => (k === 'refiFeesFlat' ? [k, 'Refi fees', u] : [k, l, u]));
   return (
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -208,31 +218,37 @@ function BuildingNumbers({ base, setBase, o, owner = false, comps, onOpenNumbers
           {open && (
             <div className="mt-3 space-y-4">
               <div className="grid gap-x-8 md:grid-cols-2">
-                {BASE_FIELDS.map(([k, l, u]) => (
-                  <NumberRow key={k} label={l} unit={u} value={base[k] ?? BASE_DEFAULTS[k]} changed={base[k] !== undefined && base[k] !== BASE_DEFAULTS[k]}
-                    onChange={(v) => {
-                      const next = syncOpexOverride ? syncOpexOverride(base, k, v) : { ...base, [k]: v };
-                      setBase(k === 'value' ? { ...next, _valueOverride: true } : next);
-                    }} />
-                ))}
+                {visibleBaseFields.map(([k, l, u]) => {
+                  const isKnownLocked = !owner && Array.isArray(KNOWN_BASE) && KNOWN_BASE.includes(k);
+                  return (
+                    <NumberRow key={k} field={k} label={l} unit={u} value={base[k] ?? BASE_DEFAULTS[k]} changed={!isKnownLocked && base[k] !== undefined && base[k] !== BASE_DEFAULTS[k]} locked={isKnownLocked}
+                      onChange={(v) => {
+                        const next = syncOpexOverride ? syncOpexOverride(base, k, v) : { ...base, [k]: v };
+                        setBase(k === 'value' ? { ...next, _valueOverride: true } : next);
+                      }} />
+                  );
+                })}
+                {!owner && (
+                  <NumberRow field="waterBillBackPct" label="Water bill-back (%)" unit="%" value={waterBBPct} changed={waterBBPct !== 75}
+                    onChange={(v) => setBase({ ...base, opex: { ...(base.opex || {}), waterBillBackPct: v } })} />
+                )}
               </div>
-              {owner && (
-                <div className="border-t border-line pt-3">
-                  <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-soft">Laundry assumptions</div>
-                  <div className="grid gap-x-8 md:grid-cols-2">
-                    {LAUNDRY_FIELDS.map(([k, l, u]) => (
-                      <NumberRow
-                        key={k}
-                        label={l}
-                        unit={u}
-                        value={laundryState[k]}
-                        changed={laundryState[k] !== DEFAULT_LAUNDRY[k]}
-                        onChange={(v) => setLaundryField(k, v)}
-                      />
-                    ))}
-                  </div>
+              <div className="border-t border-line pt-3">
+                <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-soft">Laundry assumptions</div>
+                <div className="grid gap-x-8 md:grid-cols-2">
+                  {LAUNDRY_FIELDS.map(([k, l, u]) => (
+                    <NumberRow
+                      key={k}
+                      field={k}
+                      label={l}
+                      unit={u}
+                      value={laundryState[k]}
+                      changed={laundryState[k] !== DEFAULT_LAUNDRY[k]}
+                      onChange={(v) => setLaundryField(k, v)}
+                    />
+                  ))}
                 </div>
-              )}
+              </div>
             </div>
           )}
         </div>
@@ -263,14 +279,14 @@ function StoryLines({ lines }) {
         if (line.value) {
           return (
             <div key={idx} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-              <span className="text-ink-soft">{line.label}</span>
+              <span className="text-ink-soft"><GlossaryText text={line.label} /></span>
               <OverlayTrigger lines={line.overlay} className={`font-semibold text-right ${toneCls || 'text-ink'}`}>{line.value}</OverlayTrigger>
             </div>
           );
         }
         return (
           <div key={idx} className={toneCls || 'text-ink'}>
-            <OverlayTrigger lines={line.overlay}>{line.label}</OverlayTrigger>
+            {line.overlay?.length ? <OverlayTrigger lines={line.overlay}>{line.label}</OverlayTrigger> : <GlossaryText text={line.label} />}
           </div>
         );
       })}
@@ -279,7 +295,7 @@ function StoryLines({ lines }) {
 }
 
 // Each offer reads as its units-rented table and refinance plan. All math and estimates live in tap/hover overlays.
-export function OptionCard({ o, i, story, planHref, hideUnitsTable = false, shared = false }) {
+export function OptionCard({ o, i, story, planHref, hideUnitsTable = false, shared = false, role = 'owner', refiDivider = false }) {
   const hasUnitsGuide = !hideUnitsTable && isUnitsGuide(story?.unitsGuide);
   const code = letterOf(o, i);
   const h = story?.headline;
@@ -297,7 +313,7 @@ export function OptionCard({ o, i, story, planHref, hideUnitsTable = false, shar
       <h3 className="mt-3 font-display text-2xl font-semibold leading-tight">{titleOf(o)}</h3>
 
       {hasUnitsGuide ? (
-        <UnitsRentedGuide guide={story.unitsGuide} className="mt-4" shared={shared} />
+        <UnitsRentedGuide guide={story.unitsGuide} className="mt-4" shared={shared} role={role} />
       ) : (
         <>
           {story.costSummary && <CostSummary summary={story.costSummary} className="mt-4" />}
@@ -305,7 +321,7 @@ export function OptionCard({ o, i, story, planHref, hideUnitsTable = false, shar
           <div className="mt-4 grid grid-cols-2 gap-2.5">
             {primaryHeadlines.map((item) => (
               <div key={item.label} className="rounded-2xl bg-paper p-3.5">
-                <div className="text-xs text-ink-soft">{item.label}</div>
+                <div className="text-xs text-ink-soft"><GlossaryText text={item.label} /></div>
                 <div className={`mt-1 font-display text-2xl font-semibold leading-tight ${item.positive === true ? 'text-good' : item.positive === false ? 'text-red-700' : 'text-ink'}`}>
                   <OverlayTrigger lines={item.overlay}>{noMonth(item.value)}</OverlayTrigger>
                 </div>
@@ -313,7 +329,7 @@ export function OptionCard({ o, i, story, planHref, hideUnitsTable = false, shar
             ))}
             {secondaryHeadlines.map((item) => (
               <div key={item.label} className="rounded-2xl bg-paper p-3">
-                <div className="text-xs text-ink-soft">{item.label}</div>
+                <div className="text-xs text-ink-soft"><GlossaryText text={item.label} /></div>
                 <div className="mt-1 font-display text-xl font-semibold leading-tight text-ink">
                   <OverlayTrigger lines={item.overlay}>{noMonth(item.value)}</OverlayTrigger>
                 </div>
@@ -322,26 +338,36 @@ export function OptionCard({ o, i, story, planHref, hideUnitsTable = false, shar
           </div>
 
           <ol className="mt-4 space-y-3 border-t border-line pt-4">
-            {story.steps.map((step) => (
-              <li key={step.num} className="flex gap-3">
-                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ink text-xs font-semibold text-white">{step.num}</span>
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="text-sm font-semibold text-ink">{step.title}</span>
-                  </div>
-                  {step.pills && (
-                    <div className="flex flex-wrap gap-1.5 pt-0.5">
-                      {step.pills.map((pill, idx) => (
-                        <OverlayTrigger key={idx} lines={pill.overlay} className="rounded-full border border-line bg-paper px-2.5 py-1 text-xs font-medium text-ink">
-                          {noMonth(pill.label)}
-                        </OverlayTrigger>
-                      ))}
+            {story.steps.map((step) => {
+              const isRefiStart = refiDivider && (step.title === 'Refinance' || step.title === 'Seller paid back');
+              return (
+                <li key={step.num} className={isRefiStart ? 'border-t-2 border-ink/20 pt-3' : undefined}>
+                  {isRefiStart && (
+                    <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-soft" data-section-divider="refinance">
+                      3. Refinance
                     </div>
                   )}
-                  {step.lines && <StoryLines lines={step.lines} />}
-                </div>
-              </li>
-            ))}
+                  <div className="flex gap-3">
+                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ink text-xs font-semibold text-white">{step.num}</span>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <span className="text-sm font-semibold text-ink"><GlossaryText text={step.title} /></span>
+                      </div>
+                      {step.pills && (
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          {step.pills.map((pill, idx) => (
+                            <OverlayTrigger key={idx} lines={pill.overlay} className="rounded-full border border-line bg-paper px-2.5 py-1 text-xs font-medium text-ink">
+                              {noMonth(pill.label)}
+                            </OverlayTrigger>
+                          ))}
+                        </div>
+                      )}
+                      {step.lines && <StoryLines lines={step.lines} />}
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
           </ol>
         </>
       )}
@@ -599,13 +625,13 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
     if (loadPlanLib && canPlan && planLib && sharedPlan) {
       return [o.id, planLib.offerPlanStory(o, effectiveBase, sharedPlan, comps)];
     }
-    const baseStory = buildLeadStory(o.structure, evals[o.id], { base: effectiveBase, comps });
+    const baseStory = buildLeadStory(o.structure, evals[o.id], { base: effectiveBase, comps, role });
     if (useStaticGuide) {
       const g = (effectiveLeadGuide && isUnitsGuide(effectiveLeadGuide) ? effectiveLeadGuide : null)
         || (fetchedLeadGuide && isUnitsGuide(fetchedLeadGuide) ? fetchedLeadGuide : null)
         || (isUnitsGuide(o.seller_summary?.guide) ? o.seller_summary.guide : null);
       if (g) {
-        if (g.refi) Object.assign(baseStory, applyGuideRefi(baseStory, g.refi, g));
+        if (g.refi) Object.assign(baseStory, applyGuideRefi(baseStory, g.refi, g, { role }));
         baseStory.unitsGuide = g;
         if (g.costSummary) baseStory.costSummary = g.costSummary;
         else if (g.cost?.length) baseStory.costSummary = { heading: g.costHeading, headingOverlay: g.costHeadingOverlay || [], lines: g.cost };
@@ -614,9 +640,33 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
         baseStory.costSummary = { heading: guide.costHeading, headingOverlay: guide.costHeadingOverlay || [], lines: guide.cost };
       }
     }
-    if (!owner) Object.assign(baseStory, sharedRefiStory(baseStory, { loanOption: role === 'reviewer' }));
+    if (!owner) Object.assign(baseStory, sharedRefiStory(baseStory, { loanOption: role === 'reviewer', keepRefi: role === 'reviewer' || role === 'realtor', role }));
     return [o.id, baseStory];
-  })), [sortedOffers, evals, base, comps, canPlan, planLib, sharedPlan, effectiveLeadGuide, fetchedLeadGuide, useStaticGuide]);
+  })), [sortedOffers, evals, base, comps, canPlan, planLib, sharedPlan, effectiveLeadGuide, fetchedLeadGuide, useStaticGuide, role]);
+
+  const sharedCompare = useMemo(() => {
+    if (owner) return null;
+    const leadWrap = sortedOffers.find((x) => x.structure === 'wrap' && x.is_lead)
+      || sortedOffers.find((x) => x.structure === 'wrap')
+      || sortedOffers[0]
+      || null;
+    if (!leadWrap) return null;
+    const g = (effectiveLeadGuide && isUnitsGuide(effectiveLeadGuide) ? effectiveLeadGuide : null)
+      || (fetchedLeadGuide && isUnitsGuide(fetchedLeadGuide) ? fetchedLeadGuide : null)
+      || (isUnitsGuide(leadWrap.seller_summary?.guide) ? leadWrap.seller_summary.guide : null);
+    const bridgeOpt = sortedOffers.find((x) => x.structure !== 'wrap' && (/bridge|1B/i.test(x.name || '') || x.structure === 'cash')) || null;
+    return buildSharedPlanCompare({
+      deal,
+      base: effectiveBase,
+      plan: sharedPlan,
+      offer: leadWrap,
+      bridgeOffer: bridgeOpt,
+      guide: g,
+      comps,
+      touched: model.touched,
+      role,
+    });
+  }, [owner, sortedOffers, deal, effectiveBase, sharedPlan, effectiveLeadGuide, fetchedLeadGuide, comps, model.touched, role]);
 
   if (offers === null) return <Empty>Loading…</Empty>;
   const cur = sortedOffers.find((o) => o.id === active) || sortedOffers[0];
@@ -909,11 +959,27 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
       {leadErr && <p role="alert" className="text-sm text-red-700">{leadErr}</p>}
       {!sortedOffers.length && <Card><Empty>{owner ? 'Add an offer to start.' : 'No lead offer has been shared with you yet.'}</Empty></Card>}
       {owner && offers.length > 0 && view === 'table' && <OptionTable offers={sortedOffers} stories={stories} planHrefOf={planHrefOf} />}
-      {offers.length > 0 && (view === 'cards' || (!owner && view === 'table')) && (
-        <div className={owner ? 'grid items-start gap-4 lg:grid-cols-2' : 'max-w-xl'}>
-          {(owner ? sortedOffers : sortedOffers.slice(0, 1)).map((x, i) => (
-            <OptionCard key={x.id} o={x} i={i} story={stories[x.id]} planHref={planHrefOf(x)} hideUnitsTable={role === 'reviewer'} shared={!owner} />
+      {owner && offers.length > 0 && view === 'cards' && (
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          {sortedOffers.map((x, i) => (
+            <OptionCard key={x.id} o={x} i={i} story={stories[x.id]} planHref={planHrefOf(x)} hideUnitsTable={role === 'reviewer'} shared={!owner} role={role} />
           ))}
+        </div>
+      )}
+      {!owner && offers.length > 0 && (view === 'cards' || view === 'table') && (
+        <div className="space-y-5">
+          {sharedCompare && (
+            <section className="space-y-3" data-offer-section="purchase-financing-terms">
+              <h3 className="font-display text-lg font-semibold text-ink">1. Purchase &amp; financing terms</h3>
+              <SharedPlanCards compare={sharedCompare} />
+            </section>
+          )}
+          <section className="space-y-3 max-w-2xl" data-offer-section="the-plan">
+            <h3 className="font-display text-lg font-semibold text-ink">2. The plan</h3>
+            {sortedOffers.slice(0, 1).map((x, i) => (
+              <OptionCard key={x.id} o={x} i={i} story={stories[x.id]} planHref={planHrefOf(x)} hideUnitsTable={role === 'reviewer'} shared={!owner} role={role} refiDivider />
+            ))}
+          </section>
         </div>
       )}
 
@@ -976,9 +1042,32 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
                     </div>
                   </>
                 )}
+                {!owner && cur && (
+                  <div className="mt-4 space-y-1 border-t border-line pt-3">
+                    <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-ink-soft">What-if rent &amp; refi</div>
+                    <NumberRow field="rent" label="Rent per unit ($)" unit="$" value={effectiveBase.rent ?? BASE_DEFAULTS.rent}
+                      changed={base.rent !== undefined && base.rent !== BASE_DEFAULTS.rent}
+                      onChange={(nv) => setBase(syncOpexOverride ? syncOpexOverride(base, 'rent', nv) : { ...base, rent: nv })} />
+                    <NumberRow field="units" label="Units rented" unit="n" value={effectiveBase.units ?? BASE_DEFAULTS.units}
+                      changed={base.units !== undefined && base.units !== BASE_DEFAULTS.units}
+                      onChange={(nv) => setBase({ ...base, units: Math.max(0, Math.min(10, Math.round(+nv || 0))) })} />
+                    <NumberRow field="waterBillBackPct" label="Water bill-back (%)" unit="%" value={+(effectiveBase.opex?.waterBillBackPct ?? 75)}
+                      changed={(effectiveBase.opex?.waterBillBackPct ?? 75) !== 75}
+                      onChange={(nv) => setBase({ ...base, opex: { ...(base.opex || {}), waterBillBackPct: nv } })} />
+                    <NumberRow field="refiRate" label="Refinance rate (%)" unit="%" value={effectiveBase.refiRate ?? BASE_DEFAULTS.refiRate}
+                      changed={base.refiRate !== undefined && base.refiRate !== BASE_DEFAULTS.refiRate}
+                      onChange={(nv) => setBase({ ...base, refiRate: nv })} />
+                    <NumberRow field="refiLtv" label="Refinance LTV (%)" unit="%" value={effectiveBase.refiLtv ?? BASE_DEFAULTS.refiLtv}
+                      changed={base.refiLtv !== undefined && base.refiLtv !== BASE_DEFAULTS.refiLtv}
+                      onChange={(nv) => setBase({ ...base, refiLtv: nv })} />
+                    <NumberRow field="refiDscr" label="Refinance DSCR" unit="x" value={effectiveBase.refiDscr ?? BASE_DEFAULTS.refiDscr}
+                      changed={base.refiDscr !== undefined && base.refiDscr !== BASE_DEFAULTS.refiDscr}
+                      onChange={(nv) => setBase({ ...base, refiDscr: nv })} />
+                  </div>
+                )}
               </Card>
               <div className="space-y-5">
-                <Results r={r} />
+                <Results r={r} role={role} />
                 <div className="flex justify-end">
                   <InfoTip label="Underwriting benchmarks" lines={['Targets: 1.20x+ DSCR, 85% or fewer units to break even, 8–12% cash-on-cash, 75% or less total cost vs value after repairs.']} />
                 </div>

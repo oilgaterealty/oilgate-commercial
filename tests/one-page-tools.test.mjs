@@ -125,8 +125,10 @@ async function makeOfferMocks(touched = false) {
     '../components/CostSummary.jsx': costSummaryMod,
     '../components/LeadOfferCard.jsx': { ExecutionPlanCard: () => null },
     '../components/OwnerNumbersPanel.jsx': { __esModule: true, default: () => null },
+    '../components/SharedPlanCards.jsx': { __esModule: true, default: () => null },
     '../components/UnitsRentedGuide.jsx': unitsGuideMod,
     '../lib/dealmath.js': { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, buildLeadStory, applyGuideRefi, sharedRefiStory, evaluate, grade, money, pct, valueSummary },
+    '../lib/sharedOfferCompare.js': { buildSharedPlanCompare: () => null },
     '../components/Shell.jsx': SHELL_MOCK,
     '../lib/plain.js': { plain },
     '../lib/occupancy.js': { breakEvenCount },
@@ -148,6 +150,7 @@ test('reviewer and lender render Offers and SendWhatIf on one page without savin
     '../lib/useDealModel.js': { useDealModel: () => ({ offers: SAMPLE_OFFERS, base: SAMPLE_BASE }) },
     '../lib/site.js': { SITE_KIND: '', canAccessCityRecords: () => true },
     '../components/Shell.jsx': SHELL_MOCK,
+    '../components/CostSummary.jsx': costSummaryMod,
     '../components/Dictation.jsx': { DictatedField: ({ as: Tag = 'input', ...p }) => React.createElement(Tag, p) },
     '../components/Messages.jsx': { __esModule: true, default: () => React.createElement('div', { 'data-mock': 'Messages' }), sendToOwner: async () => null },
     '../components/Files.jsx': {
@@ -176,8 +179,7 @@ test('reviewer and lender render Offers and SendWhatIf on one page without savin
   assert.match(revHtml, /data-section="comps"/);
   assert.match(revHtml, /data-section="deal-room"/);
   assert.match(revHtml, /data-mock="DealRoomPanel"/);
-  assert.match(revHtml, /data-quick-opinion/);
-  assert.match(revHtml, /data-quick-opinion-note-toggle/);
+  assert.doesNotMatch(revHtml, /data-quick-opinion/);
   assert.match(revHtml, /Building numbers/);
   assert.match(revHtml, /NOI/);
   assert.match(revHtml, /ARV/);
@@ -263,6 +265,8 @@ test('realtor renders WorkBoard, SellerPulse, Latest, SellerOffer, and WhatIfNum
     './Walkthrough.jsx': { __esModule: true, default: () => React.createElement('div', { 'data-mock': 'Walkthrough' }) },
     './Tenants.jsx': { __esModule: true, default: () => React.createElement('div', { 'data-mock': 'Tenants' }) },
     './Comps.jsx': { __esModule: true, default: () => React.createElement('div', { 'data-mock': 'Comps' }) },
+    '../components/SharedPlanCards.jsx': { __esModule: true, default: () => null },
+    '../lib/sharedOfferCompare.js': { buildSharedPlanCompare: () => null },
     '../components/Shell.jsx': SHELL_MOCK,
     '../components/Messages.jsx': {
       __esModule: true,
@@ -332,9 +336,9 @@ test('owner Building numbers include editable rent and exclude tenthUnitRepair; 
   assert.ok(!BASE_FIELDS.some(([k]) => k === 'tenthUnitRepair'));
 
   const offersSrc = read('src/views/Offers.jsx');
-  assert.match(offersSrc, /BASE_FIELDS\.map\(/);
+  assert.match(offersSrc, /visibleBaseFields\.map\(/);
   assert.match(offersSrc, /const \[open, setOpen\] = useState\(false\)/);
-  assert.doesNotMatch(offersSrc, /BASE_FIELDS\.filter\(/);
+  assert.match(offersSrc, /refiFeesPct/);
 
   const ownerSrc = read('src/views/Owner.jsx');
   assert.match(ownerSrc, /<OwnerRentValue deal=\{deal\} \/>/);

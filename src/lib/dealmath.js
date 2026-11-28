@@ -12,6 +12,8 @@ import {
   resolveCanonicalUpside,
   syncOpexOverride,
 } from './opex.js';
+import { voiceForRole } from './voice.js';
+export { voiceForRole, translateSellerCopy, translateBuyerCopy } from './voice.js';
 export {
   DEFAULT_LAUNDRY,
   computeLaundry,
@@ -708,12 +710,15 @@ export function valueSummary({ base = {}, noi = 0, units = 0, comps = [] } = {})
 }
 
 // Snapshot story for non-owner roles (never imports dealplan).
-export function buildLeadStory(structure, evalResult, { base = {}, comps = [] } = {}) {
+export function buildLeadStory(structure, evalResult, { base = {}, comps = [], role = 'owner' } = {}) {
+  const v = voiceForRole(role);
   const o = evalResult.operating;
   const b = o.b;
   const x = evalResult.inputs;
   const val = valueSummary({ base: { ...b, ...base }, noi: o.noi, units: b.units, comps });
   const rentMo = o.egi / 12;
+  const waterBillBackMo = o.opexCalc ? Math.max(0, num(o.opexCalc.waterBillBackMonthly, 0)) : 0;
+  const laundryNetMo = o.opexCalc ? Math.max(0, num(o.opexCalc.laundryNetMonthly, 0)) : 0;
   const taxesMo = b.taxes / 12;
   const insMo = b.insurance / 12;
   const waterMo = num(b.waterMo, 0);
@@ -751,6 +756,7 @@ export function buildLeadStory(structure, evalResult, { base = {}, comps = [] } 
   const refiLeft = structure === 'cash' ? null : o.refiNet - sellerPayoffEst - closingCost;
   const maxSellerAtRefi = structure === 'cash' ? null : o.refiNet - closingCost;
   const afterLeft = structure === 'cash' ? fullLeft : o.cashFlow / 12 - o.refiPayment;
+  const refiFeesTotal = (o.refiLoan * b.refiFeesPct) / 100 + b.refiFeesFlat;
 
   const purchaseNoteMo = structure === 'wrap'
     ? (x.amortYears > 0 ? pmt(x.rate, x.amortYears, x.note) : (x.note * x.rate) / 100 / 12)
@@ -816,13 +822,15 @@ export function buildLeadStory(structure, evalResult, { base = {}, comps = [] } 
           ]
         : [
             { label: 'Rent in', value: `${money(rentMo)}/mo`, overlay: [`${b.units} units after ${b.vacancyPct}% vacancy = ${money(rentMo)}/mo.`] },
+            ...(waterBillBackMo > 0 ? [{ label: 'Water bill-back', value: `${money(waterBillBackMo)}/mo`, overlay: [`${o.opexCalc?.waterBillBackPct ?? 75}% of ${money(o.opexCalc?.waterSewerTrashAnnual ? o.opexCalc.waterSewerTrashAnnual / 12 : waterMo)}/mo water/sewer/trash = ${money(waterBillBackMo)}/mo.`] }] : []),
+            ...(laundryNetMo > 0 ? [{ label: 'Laundry', value: `${money(laundryNetMo)}/mo`, overlay: [`Net laundry income: ${money(laundryNetMo)}/mo.`] }] : []),
             ...(runningMo > 0 ? [{ label: 'Running costs', value: `${money(runningMo)}/mo`, overlay: runningOverlay }] : []),
-            { label: structure === 'cash' ? 'Bank payment' : 'Seller payment', value: `${money(paymentMo)}/mo`, overlay: sellerOverlay },
+            { label: structure === 'cash' ? 'Bank payment' : (renoNoteEst > 0 ? 'Both note payments' : 'Seller payment'), value: `${money(paymentMo)}/mo`, overlay: sellerOverlay },
             {
               label: fullLeft >= 0 ? 'Left over each month after every bill' : `Short ${money(-fullLeft)} a month`,
               value: `${money(fullLeft)}/mo`,
               tone: fullLeft >= 0 ? 'pass' : 'fail',
-              overlay: [`${money(rentMo)} rent − ${money(runningMo)} running costs − ${money(paymentMo)} payment = ${money(fullLeft)}/mo.`],
+              overlay: [`${money(rentMo)} rent${waterBillBackMo > 0 ? ` + ${money(waterBillBackMo)} water bill-back` : ''}${laundryNetMo > 0 ? ` + ${money(laundryNetMo)} laundry` : ''} − ${money(runningMo)} running costs − ${money(paymentMo)} payment = ${money(fullLeft)}/mo.`],
             },
           ],
     },
@@ -838,19 +846,20 @@ export function buildLeadStory(structure, evalResult, { base = {}, comps = [] } 
         : [
             { label: val.incomeLine, value: '', overlay: [...val.incomeOverlay, 'No lender has confirmed yet. A lender still has to confirm terms; the math still runs on today’s numbers.'] },
             ...(val.compsLine ? [{ label: val.compsLine, value: '', overlay: val.compsOverlay }] : []),
-            { label: 'Loan', value: money(o.refiLoan), overlay: [`${money(o.refiLoan)} (${o.refiLimitedBy === 'LTV' ? `${b.refiLtv}% of value` : `${b.refiDscr}x rent coverage`}) − ${b.refiReserve > 0 ? 'fees & holdback' : `${money((o.refiLoan * b.refiFeesPct) / 100 + b.refiFeesFlat)} fees`} = ${money(o.refiNet)} net.`] },
+            { label: 'Loan', value: money(o.refiLoan), overlay: [`${money(o.refiLoan)} (${o.refiLimitedBy === 'LTV' ? `${b.refiLtv}% LTV` : `${b.refiDscr}x DSCR`}) − ${b.refiReserve > 0 ? 'fees & holdback' : `${money(refiFeesTotal)} refi fees`} = ${money(o.refiNet)} net.`] },
+            ...(refiFeesTotal > 0 ? [{ label: 'Refi fees', value: money(refiFeesTotal), overlay: [`Refinance closing fees: ${money(refiFeesTotal)}.`] }] : []),
             {
               label: 'Pays seller',
               value: structure === 'seller_rehab'
                 ? (x.addFundToBuyout ? `${money(x.sellerFund)} + his loan` : 'His loan')
                 : money(sellerPayoffEst),
               overlay: structure === 'seller_rehab'
-                ? ['His remaining loan balance at refinance is paid off.', 'His rehab money is only paid back through his share of the rent. It is not added to the buyout unless you turn that on.']
+                ? ['Seller remaining loan balance at refinance is paid off.', 'Seller rehab money is only paid back through rent share unless added to buyout.']
                 : [`Payoff ${money(sellerPayoffEst)} before monthly credits.`],
             },
             { label: 'Closing', value: money(closingCost), overlay: [`Closing costs at refinance: ${money(closingCost)}.`] },
             {
-              label: refiLeft >= 0 ? `You take home ${money(refiLeft)}` : `You bring ${money(-refiLeft)}`,
+              label: refiLeft >= 0 ? v.takeHome(money(refiLeft)) : v.bring(money(-refiLeft)),
               value: '',
               big: true,
               tone: refiLeft >= 0 ? 'pass' : 'fail',
@@ -861,21 +870,59 @@ export function buildLeadStory(structure, evalResult, { base = {}, comps = [] } 
     {
       num: 7,
       title: 'After',
-      lines: [
-        {
-          label: afterLeft >= 0 ? 'Left over each month after every bill' : `Short ${money(-afterLeft)} a month after every bill`,
-          value: `${money(afterLeft)}/mo`,
-          tone: afterLeft >= 0 ? 'pass' : 'fail',
-          overlay: [`${money(rentMo)} rent − ${money(runningMo)} running costs − ${money(structure === 'cash' ? paymentMo : o.refiPayment)} bank payment = ${money(afterLeft)}/mo.`],
-        },
-      ],
+      lines: structure === 'cash'
+        ? [
+            {
+              label: afterLeft >= 0 ? 'Left over each month after every bill' : `Short ${money(-afterLeft)} a month after every bill`,
+              value: `${money(afterLeft)}/mo`,
+              tone: afterLeft >= 0 ? 'pass' : 'fail',
+              overlay: [`${money(rentMo)} rent − ${money(runningMo)} running costs − ${money(paymentMo)} bank payment = ${money(afterLeft)}/mo.`],
+            },
+          ]
+        : [
+            {
+              label: 'NOI',
+              value: `${money(o.noi / 12)}/mo`,
+              overlay: [`${money(o.noi)}/yr ÷ 12 = ${money(o.noi / 12)}/mo.`],
+            },
+            {
+              label: 'New refinance loan (P&I)',
+              value: `−${money(o.refiPayment)}/mo`,
+              overlay: [`${money(o.refiLoan)} at ${b.refiRate}% / ${b.refiYears} yrs = ${money(o.refiPayment)}/mo P&I.`],
+            },
+            {
+              label: afterLeft >= 0 ? 'Left over each month after every bill' : `Short ${money(-afterLeft)} a month after every bill`,
+              value: `${money(afterLeft)}/mo`,
+              tone: afterLeft >= 0 ? 'pass' : 'fail',
+              overlay: [`${money(o.noi / 12)} NOI − ${money(o.refiPayment)} refi P&I = ${money(afterLeft)}/mo.`],
+            },
+            {
+              label: 'Cash out at refinance',
+              value: refiLeft >= 0 ? money(refiLeft) : v.bring(money(-refiLeft)),
+              tone: refiLeft >= 0 ? 'pass' : 'fail',
+              overlay: [`Larger refinance loan (${money(o.refiLoan)}) replaces the seller notes and returns ${refiLeft >= 0 ? money(refiLeft) : '$0'} cash at refinance.`],
+            },
+          ],
     },
   ];
 
   return {
+    _purchasePrincipal: structure === 'wrap' ? x.note : 0,
+    _fullOperating: {
+      rentMo,
+      waterBillBackMo,
+      laundryNetMo,
+      runningMo,
+      noiMo: o.noi / 12,
+      refiLoan: o.refiLoan,
+      refiPayment: o.refiPayment,
+      refiRate: b.refiRate,
+      refiYears: b.refiYears,
+      refiFeesTotal,
+    },
     headline: {
       moneyIn: {
-        label: 'Your money in',
+        label: v.moneyIn,
         value: evalResult.cashIn > 0 ? money(evalResult.cashIn) : '$0',
         overlay: [evalResult.cashIn > 0 ? `${money(evalResult.cashIn)} buyer cash in.` : '$0 buyer cash in upfront.'],
       },
@@ -893,11 +940,11 @@ export function buildLeadStory(structure, evalResult, { base = {}, comps = [] } 
           ? (x.addFundToBuyout ? `${money(x.sellerFund)} + his loan` : 'His loan')
           : money(sellerPayoffEst),
         overlay: structure === 'seller_rehab'
-          ? ['Seller loan payoff at refinance plus monthly rent share.', 'His rehab money is only paid back through his share of the rent. It is not added to the buyout unless you turn that on.']
+          ? ['Seller loan payoff at refinance plus monthly rent share.', 'Seller rehab money is only paid back through rent share unless added to buyout.']
           : [`${money(sellerPayoffEst)} at closing/refinance, plus monthly payments along the way.`],
       },
       maxSellerAtRefi: {
-        label: 'Most the seller can get at refi with $0 from you',
+        label: v.maxSellerAtRefi,
         value: maxSellerAtRefi !== null ? money(maxSellerAtRefi) : '—',
         overlay: maxSellerAtRefi !== null ? [`${money(o.refiNet)} net loan − ${money(closingCost)} closing = ${money(maxSellerAtRefi)}.`] : [],
       },
@@ -909,22 +956,29 @@ export function buildLeadStory(structure, evalResult, { base = {}, comps = [] } 
 
 // Snapshot story for non-owner roles: when the saved units-rented guide has refi numbers, use them so every
 // role shows the same payoff and the story adds up step by step (purchase note, repairs, lease-up, full, payoff).
-export function applyGuideRefi(story, rf, guide = null) {
+export function applyGuideRefi(story, rf, guide = null, { role = story?.role || 'owner' } = {}) {
   if (!story || !rf || !Number.isFinite(+rf.leftForYou)) return story;
+  const v = voiceForRole(role);
   const left = +rf.leftForYou;
   const sellerTotal = +(rf.sellerTotalPayoff ?? rf.sellerPayoff ?? 0);
   const leftLines = Array.isArray(rf.leftForYouOverlay) ? rf.leftForYouOverlay : [];
   const purchase = +(rf.sellerNotePrincipal ?? 0);
+  const purchaseOriginal = +(story?._purchasePrincipal || purchase || 0);
   const reno = rf.renoFromSeller ? +(rf.renoNotePrincipal ?? 0) : 0;
   const deferred = +(rf.sellerCarriedBills ?? 0);
+  const purchasePayoffOverlay = Array.isArray(rf.sellerPayoffOverlay) && rf.sellerPayoffOverlay.length
+    ? rf.sellerPayoffOverlay
+    : (purchaseOriginal > 0 && Math.round(purchaseOriginal) !== Math.round(purchase)
+        ? [`Original ${money(purchaseOriginal)} purchase note minus principal paid down before refinance = ${money(purchase)} remaining balance.`]
+        : []);
   const payoffLines = [
-    { label: 'Purchase note', value: money(purchase), overlay: Array.isArray(rf.sellerPayoffOverlay) ? rf.sellerPayoffOverlay : [], payback: true },
+    { label: 'Purchase note', value: money(purchase), overlay: purchasePayoffOverlay, payback: true },
     ...(reno > 0 ? [{ label: 'Renovation note', value: money(reno), overlay: Array.isArray(rf.repairLoanOverlay) ? rf.repairLoanOverlay : [], payback: true }] : []),
     ...(deferred > 0 ? [{ label: 'Bills and payments that waited', value: money(deferred), overlay: Array.isArray(rf.sellerCarriedBillsOverlay) ? rf.sellerCarriedBillsOverlay : [], payback: true }] : []),
     { label: 'Pays seller', value: money(sellerTotal), overlay: [`${money(purchase)} + ${money(reno)} + ${money(deferred)} = ${money(sellerTotal)}.`], payback: true },
   ];
-  const next = { ...story, headline: { ...story.headline } };
-  next.headline.cashOut = { ...story.headline.cashOut, value: left >= 0 ? money(left) : `Bring ${money(-left)}`, positive: left >= 0, overlay: leftLines };
+  const next = { ...story, role, headline: { ...story.headline } };
+  next.headline.cashOut = { ...story.headline.cashOut, value: left >= 0 ? money(left) : v.bring(money(-left)), positive: left >= 0, overlay: leftLines };
   next.headline.sellerTotal = { ...story.headline.sellerTotal, value: money(sellerTotal), overlay: payoffLines.map((l) => `${l.label}: ${l.value}`) };
 
   const last = guide && Array.isArray(guide.rows) && guide.rows.length ? guide.rows[guide.rows.length - 1] : null;
@@ -932,22 +986,57 @@ export function applyGuideRefi(story, rf, guide = null) {
   const renoPay = last ? +(last.renoPaid ?? 0) : 0;
   const rc = rf.renoCompare || null;
   const budget = guide?.costSummary?.total ?? null;
+  const contingency = +(guide?.costSummary?.contingency ?? 0);
+  const op = story._fullOperating || null;
+  const refiFeesTotal = +(op?.refiFeesTotal ?? rf.refiFeesTotal ?? 0);
+  const fullLeftNote = op ? +(op.noiMo ?? rf.dscrNoiMo ?? 0) - ((notePay ?? 0) + renoPay) : +(rf.dscrNoiMo ?? 0) - ((notePay ?? 0) + renoPay);
+
   let steps = (story.steps || []).map((s) => {
     if (s.title === 'Refinance') {
+      const refiHead = s.lines.filter((l) => !['Pays seller', 'Closing', 'Refi fees'].includes(l.label) && !l.big);
       return {
         ...s,
         lines: [
-          ...s.lines.filter((l) => !['Pays seller', 'Closing'].includes(l.label) && !l.big),
+          ...refiHead,
+          ...(refiFeesTotal > 0 ? [{ label: 'Refi fees', value: money(refiFeesTotal), overlay: [`Refinance closing fees: ${money(refiFeesTotal)}.`] }] : []),
           ...payoffLines,
           { label: 'Closing', value: money(+(rf.closing ?? 0)), overlay: [`Closing costs at refinance: ${money(+(rf.closing ?? 0))}.`] },
-          { label: left >= 0 ? `You take home ${money(left)}` : `You bring ${money(-left)}`, value: '', big: true, tone: left >= 0 ? 'pass' : 'fail', overlay: leftLines },
+          { label: left >= 0 ? v.takeHome(money(left)) : v.bring(money(-left)), value: '', big: true, tone: left >= 0 ? 'pass' : 'fail', overlay: leftLines },
+        ],
+      };
+    }
+    if (s.title === 'After' && op && op.refiLoan > 0) {
+      const afterLeft = (op.noiMo ?? 0) - (op.refiPayment ?? 0);
+      return {
+        ...s,
+        lines: [
+          { label: 'NOI', value: `${money(op.noiMo)}/mo`, overlay: [`${money(op.noiMo * 12)}/yr ÷ 12 = ${money(op.noiMo)}/mo.`] },
+          { label: 'New refinance loan (P&I)', value: `−${money(op.refiPayment)}/mo`, overlay: [`${money(op.refiLoan)} at ${op.refiRate}% / ${op.refiYears} yrs = ${money(op.refiPayment)}/mo P&I.`] },
+          {
+            label: afterLeft >= 0 ? 'Left over each month after every bill' : `Short ${money(-afterLeft)} a month after every bill`,
+            value: `${money(afterLeft)}/mo`,
+            tone: afterLeft >= 0 ? 'pass' : 'fail',
+            overlay: [`${money(op.noiMo)} NOI − ${money(op.refiPayment)} refi P&I = ${money(afterLeft)}/mo.`],
+          },
+          {
+            label: 'Cash out at refinance',
+            value: left >= 0 ? money(left) : v.bring(money(-left)),
+            tone: left >= 0 ? 'pass' : 'fail',
+            overlay: leftLines.length ? leftLines : [`Net refi proceeds minus seller payoff and closing = ${left >= 0 ? money(left) : v.bring(money(-left))}.`],
+          },
         ],
       };
     }
     if (!rf.renoFromSeller) return s;
     if (s.title === 'Take over' && notePay !== null) {
       return { ...s, lines: [
-        { label: 'Seller financing: purchase note', value: money(purchase), overlay: [] },
+        {
+          label: 'Seller financing: purchase note',
+          value: money(purchaseOriginal),
+          overlay: purchaseOriginal !== purchase && purchase > 0
+            ? [`Original ${money(purchaseOriginal)} purchase note at closing (remaining balance at refinance: ${money(purchase)}).`, `Purchase note payment: ${money(notePay)}/mo.`]
+            : [`Purchase note payment: ${money(notePay)}/mo.`],
+        },
         { label: 'Purchase note payment', value: `${money(notePay)}/mo`, overlay: ['Paid from rent once units are rented.'] },
       ] };
     }
@@ -955,16 +1044,49 @@ export function applyGuideRefi(story, rf, guide = null) {
       return { ...s, lines: [
         ...(budget !== null ? [{ label: 'Repair budget', value: money(budget), overlay: s.lines[0]?.overlay || [] }] : s.lines),
         ...(+(rf.closingInLoan ?? 0) > 0 ? [{ label: 'Closing costs rolled in', value: money(+rf.closingInLoan), overlay: [] }] : []),
-        ...(+(guide?.costSummary?.contingency ?? 0) > 0 ? [{ label: 'Contingency', value: `${money(+guide.costSummary.contingency)}, only if used`, overlay: ['Not in the note unless it is used.'] }] : []),
-        { label: 'Seller renovation note', value: rc ? `${money(reno)} at ${rc.sellerRate}%, no points` : money(reno), overlay: rc ? [`Interest only: ${money(rc.sellerMo)}/mo, paid from rent once units are rented.`] : [] },
+        ...(contingency > 0 ? [{ label: 'Contingency', value: `${money(contingency)}, only if used`, overlay: ['Not in the renovation note unless it is actually drawn.'] }] : []),
+        { label: 'Seller renovation note', value: rc ? `${money(reno)} at ${rc.sellerRate}%, no points` : money(reno), overlay: rc ? [`Interest only: ${money(rc.sellerMo)}/mo on ${money(reno)} planned repairs + closing (without contingency), paid from rent once units are rented.`] : [] },
         ...(rc ? [{ label: 'Or a repair loan', value: `${rc.regularRate}% + ${rc.regularPointsPct} points`, overlay: [`Interest only: ${money(rc.regularMo)}/mo, plus ${money(rc.regularPoints)} in points upfront.`] }] : []),
       ] };
     }
+    if (s.title === 'Lease-up') {
+      const at = guide?.sellerCoveredAt;
+      return {
+        ...s,
+        lines: [
+          { label: 'Rent pays building bills first, then both seller notes.', value: '', overlay: [] },
+          ...(at !== null && at !== undefined ? [{ label: `Both notes are covered starting at ${at} units rented.`, value: '', overlay: [] }] : []),
+          { label: `Unpaid note interest before break-even is ${v.addedToSellerPayoff}.`, value: '', overlay: [] },
+        ],
+      };
+    }
     if (s.title === 'Full' && notePay !== null) {
       const payments = notePay + renoPay;
-      const fullLeft = +(rf.dscrNoiMo ?? 0) - payments;
+      const fullLeft = fullLeftNote;
+      const notesOverlay = [
+        `Purchase note ${money(notePay)}/mo + renovation note ${money(renoPay)}/mo = ${money(payments)}/mo.`,
+        ...(contingency > 0 ? [`Contingency (${money(contingency)}) is not included unless drawn; see Break-even guide for contingency-used totals.`] : []),
+      ];
+      if (op) {
+        return {
+          ...s,
+          lines: [
+            { label: 'Rent in', value: `${money(op.rentMo)}/mo`, overlay: [] },
+            ...(op.waterBillBackMo > 0 ? [{ label: 'Water bill-back', value: `${money(op.waterBillBackMo)}/mo`, overlay: [] }] : []),
+            ...(op.laundryNetMo > 0 ? [{ label: 'Laundry', value: `${money(op.laundryNetMo)}/mo`, overlay: [] }] : []),
+            ...(op.runningMo > 0 ? [{ label: 'Running costs', value: `${money(op.runningMo)}/mo`, overlay: [] }] : []),
+            { label: 'Both note payments', value: `${money(payments)}/mo`, overlay: notesOverlay },
+            {
+              label: fullLeft >= 0 ? 'Left over each month after every bill' : `Short ${money(-fullLeft)} a month`,
+              value: `${money(fullLeft)}/mo`,
+              tone: fullLeft >= 0 ? 'pass' : 'fail',
+              overlay: [`${money(op.rentMo)} rent${op.waterBillBackMo > 0 ? ` + ${money(op.waterBillBackMo)} water bill-back` : ''}${op.laundryNetMo > 0 ? ` + ${money(op.laundryNetMo)} laundry` : ''} − ${money(op.runningMo)} running − ${money(payments)} both notes = ${money(fullLeft)}/mo.`],
+            },
+          ],
+        };
+      }
       return { ...s, lines: s.lines.map((l) => {
-        if (l.label === 'Seller payment') return { ...l, label: 'Both note payments', value: `${money(payments)}/mo`, overlay: [`Purchase note ${money(notePay)}/mo + renovation note ${money(renoPay)}/mo.`] };
+        if (l.label === 'Seller payment' || l.label === 'Both note payments') return { ...l, label: 'Both note payments', value: `${money(payments)}/mo`, overlay: notesOverlay };
         if (l.tone) return { ...l, label: fullLeft >= 0 ? 'Left over each month after every bill' : `Short ${money(-fullLeft)} a month`, value: `${money(fullLeft)}/mo`, tone: fullLeft >= 0 ? 'pass' : 'fail', overlay: [] };
         return l;
       }) };
@@ -973,27 +1095,32 @@ export function applyGuideRefi(story, rf, guide = null) {
   });
   if (rf.renoFromSeller && guide && !steps.some((s) => s.title === 'Lease-up')) {
     const at = guide.sellerCoveredAt;
-    const leaseUp = { num: 4, title: 'Lease-up', lines: [
-      { label: 'Rent pays', value: 'Bills, then both notes', overlay: [] },
-      ...(at !== null && at !== undefined ? [{ label: 'Everything covered at', value: `${at} units rented`, overlay: [] }] : []),
-      { label: 'Not covered yet', value: 'Added to the payoff', overlay: [] },
+    const leaseUp = { num: 3, title: 'Lease-up', lines: [
+      { label: 'Rent pays building bills first, then both seller notes.', value: '', overlay: [] },
+      ...(at !== null && at !== undefined ? [{ label: `Both notes are covered starting at ${at} units rented.`, value: '', overlay: [] }] : []),
+      { label: `Unpaid note interest before break-even is ${v.addedToSellerPayoff}.`, value: '', overlay: [] },
     ] };
-    const i = steps.findIndex((s) => s.num > 4);
+    const i = steps.findIndex((s) => s.num > 3);
     steps = i < 0 ? [...steps, leaseUp] : [...steps.slice(0, i), leaseUp, ...steps.slice(i)];
   }
   next.steps = steps.map((s, i) => ({ ...s, num: i + 1 }));
   return next;
 }
 
-// Shared views (realtor, reviewer, lender): the refinance step only says the seller is paid back in full.
-// What the buyer clears at the refi is owner-only. The repair-loan alternative shows only when loanOption is on (reviewer).
-export function sharedRefiStory(story, { loanOption = false } = {}) {
+// Shared views (realtor, reviewer, lender):
+// - Default (`keepRefi: false`): only says seller is paid back in full (backwards-compat with older shared assertions).
+// - Reviewer / Realtor (`keepRefi: true`): preserves Refinance section with role voice while keeping owner-private limits hidden.
+export function sharedRefiStory(story, { loanOption = false, keepRefi = false, role = 'reviewer' } = {}) {
   if (!story) return story;
   const h = story.headline || {};
-  const next = { ...story, headline: { ...h, cashOut: null, maxSellerAtRefi: null } };
+  const next = {
+    ...story,
+    role,
+    headline: keepRefi ? { ...h, maxSellerAtRefi: null } : { ...h, cashOut: null, maxSellerAtRefi: null },
+  };
   next.steps = (story.steps || []).map((s) => {
     if (s.title === 'Rehab' && !loanOption) return { ...s, lines: s.lines.filter((l) => l.label !== 'Or a repair loan') };
-    if (s.title !== 'Refinance') return s;
+    if (s.title !== 'Refinance' || keepRefi) return s;
     const pays = s.lines.filter((l) => l.payback || l.label === 'Pays seller');
     if (!pays.length) return s;
     return { ...s, title: 'Seller paid back', lines: pays.map((l) => (l.label === 'Pays seller' ? { ...l, label: 'Paid back in full' } : l)) };

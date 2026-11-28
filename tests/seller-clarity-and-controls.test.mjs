@@ -191,7 +191,7 @@ test('Section 3: SellerProtectionsCard defaults OPEN on Seller and COLLAPSED on 
   const sellerSrc = read('src/views/Seller.jsx');
   assert.match(sellerSrc, /<SellerProtectionsCard content=\{c\} defaultOpen \/>/);
   const sellerOfferSrc = read('src/components/SellerOffer.jsx');
-  assert.match(sellerOfferSrc, /<SellerProtectionsCard content=\{c\} \/>/);
+  assert.match(sellerOfferSrc, /<SellerProtectionsCard content=\{c\} role=\{role\} \/>/);
 });
 
 test('Sections 4 & 5: Paperwork $6,800 collapsed breakdown + Week 1 Unit 3 ($2,750) and Unit 10 ($0 unless needed)', () => {

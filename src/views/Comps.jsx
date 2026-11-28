@@ -4,8 +4,10 @@ import { CAP_RATES, arvEstimate, compWhatIfMessage, pricePerUnit, unitCount, v5A
 import { money, operating } from '../lib/dealmath.js';
 import { roleLabel } from '../lib/format.js';
 import { COMP_SORTS, checkedLabel, compSource, compsForView, latestCompDate, milesLabel, nextCompSort, perUnitOf, pickers, picksByComp, soldLabel, sortComps, yearOf } from '../lib/v63.js';
-import { Button, Card, CardTitle, Empty, Field, InfoTip, OverlayTrigger } from '../components/Shell.jsx';
+import { Button, Card, CardTitle, Empty, Field, InfoTip, OverlayTrigger, GlossaryText as _GlossaryText } from '../components/Shell.jsx';
 import { sendToOwner } from '../components/Messages.jsx';
+
+const GlossaryText = _GlossaryText || (({ text }) => text ?? null);
 import { buyerName, possessive } from '../lib/people.js';
 
 const BLANK = { address: '', city: '', units: '', sale_price: '', sale_date: '', distance_mi: '', source: '' };
@@ -316,7 +318,7 @@ export default function Comps({ deal, me, role, preview }) {
 
         <div className="mt-4 flex flex-wrap items-end gap-x-6 gap-y-3 rounded-2xl bg-paper p-4">
           <div>
-            <p className="mb-1 text-xs text-ink-soft">Cap rate</p>
+            <p className="mb-1 text-xs text-ink-soft"><GlossaryText text="Cap rate" /></p>
             <div className="inline-flex flex-wrap rounded-full border border-line bg-white p-0.5" role="group" aria-label="Cap rate">
               {CAP_RATES.map((rate) => (
                 <button key={rate} type="button" aria-pressed={cap === rate} onClick={() => setCapRate(rate)}

@@ -453,7 +453,7 @@ export default function Owner({ deal: initial, me, tab }) {
     lenders: tab === 'lenders',
   }));
   const [rows] = useUploads(deal);
-  const docs = (rows || []).filter((r) => r.kind === 'document');
+  const docs = (rows || []).filter((r) => r.kind !== 'photo');
   const { docBadge, msgBadge, markDocsSeen, markMsgsSeen } = useSheetBadges({ deal, me, role: 'owner', preview: false, docs });
 
   useEffect(() => {
@@ -632,7 +632,7 @@ export default function Owner({ deal: initial, me, tab }) {
         <section id="sec-deal-room" data-section="deal-room" className="scroll-mt-20">
           <DealRoomPanel tabs={dealRoomTabs} active={dealRoomTab} onSelect={openDealRoom}>
             {dealRoomTab === 'documents' && (
-              <Files deal={deal} role="owner" me={me} title="Every upload" canShare allowShare />
+              <Files deal={deal} role="owner" me={me} title="Documents" only="document" canShare allowShare />
             )}
             {dealRoomTab === 'messages' && (
               <Messages deal={deal} me={me} role="owner" />

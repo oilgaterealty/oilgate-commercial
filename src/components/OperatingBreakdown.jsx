@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Card, CardTitle, OverlayTrigger } from './Shell.jsx';
+import { Card, CardTitle, OverlayTrigger, Abbr as _Abbr } from './Shell.jsx';
 import { money } from '../lib/dealmath.js';
 import { groupOpexCalc } from '../lib/opex.js';
+
+const Abbr = _Abbr || (({ term, children }) => children || term);
 
 // Shared grouped, collapsed-by-default "Operating costs & laundry" component across all roles.
 export default function OperatingBreakdown({ calc, Trigger = OverlayTrigger, card = false, className = '' }) {
@@ -58,12 +60,12 @@ export default function OperatingBreakdown({ calc, Trigger = OverlayTrigger, car
       })}
 
       <div data-opex-summary="noi" className="flex items-baseline justify-between gap-x-3 border-t-2 border-ink/20 pt-3 pb-1.5 font-semibold">
-        <span className="min-w-0 text-ink">NOI</span>
+        <span className="min-w-0 text-ink"><Abbr term="NOI" Trigger={Trigger} /></span>
         <span className="shrink-0 whitespace-nowrap font-display text-lg text-ink">{money(calc.noiAnnual)}/yr</span>
       </div>
 
       <div data-opex-summary="value" className="flex items-baseline justify-between gap-x-3 pt-2 font-semibold">
-        <span className="min-w-0 text-ink">Value at {capRate}% cap</span>
+        <span className="min-w-0 text-ink">Value at {capRate}% <Abbr term="Cap" Trigger={Trigger}>cap</Abbr></span>
         <span className="shrink-0 whitespace-nowrap font-display text-xl text-ink">
           <Trigger lines={[`${money(calc.noiAnnual)}/yr ÷ ${capRate}% cap rate = ${money(calc.value)}`]}>
             {money(calc.value)}

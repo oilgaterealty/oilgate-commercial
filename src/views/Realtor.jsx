@@ -12,6 +12,8 @@ import UnitGallery from '../components/UnitGallery.jsx';
 import Activity from '../components/Activity.jsx';
 import { SellerPulse, AlertsCard } from '../components/Pulse.jsx';
 import SellerOffer, { useSellerOffer } from '../components/SellerOffer.jsx';
+import SharedPlanCards from '../components/SharedPlanCards.jsx';
+import { buildSharedPlanCompare } from '../lib/sharedOfferCompare.js';
 import { WorkBoard } from '../components/DealWorkspace.jsx';
 import { WhatIfNumbers } from '../components/Switches.jsx';
 import { useDealModel } from '../lib/useDealModel.js';
@@ -90,8 +92,9 @@ function RealtorOverview({ deal, me, preview, root, onJump, onOpenPanel, offerSt
         </div>
         <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
           <div className="rounded-xl bg-ink p-2 text-white sm:p-2.5">
-            <dt className="truncate text-[11px] leading-tight text-warm">Lead offer</dt>
+            <dt className="truncate text-[11px] leading-tight text-warm">Buyer’s plans</dt>
             <dd className="mt-0.5 truncate font-display text-sm font-semibold leading-tight sm:text-base">{leadHeadline}</dd>
+            <dd className="mt-0.5 truncate text-[11px] leading-tight text-white/80">1A Seller financing (lead) · 1B Bridge</dd>
           </div>
           <div className="rounded-xl bg-paper p-2 sm:p-2.5">
             <dt className="truncate text-[11px] leading-tight text-ink-soft">Seller’s offer</dt>
@@ -157,10 +160,23 @@ export default function Realtor({ deal, me, member, preview, tab }) {
   });
   const fetchedOfferState = useSellerOffer(deal);
   const model = useDealModel(deal, { owner: false, onlyShared: preview ? 'realtor' : undefined });
+  const leadWrapOffer = (model.offers || []).find((o) => o.is_lead) || model.offers?.[0] || fetchedOfferState.row || null;
   const offerState = model.liveSummary
-    ? { loaded: true, row: (model.offers || []).find((o) => o.is_lead) || model.offers?.[0] || fetchedOfferState.row || null, summary: model.liveSummary }
+    ? { loaded: true, row: leadWrapOffer, summary: model.liveSummary }
     : fetchedOfferState;
   const planRepairBudget = +(offerState.summary?.stepBudgets?.total || offerState.summary?.guide?.costSummary?.total || 0);
+  const effectiveBase = planRepairBudget > 0 ? { ...model.base, rehab: planRepairBudget } : model.base;
+  const compareGuide = model.liveGuide || offerState.summary?.guide || null;
+  const sharedCompare = offerState.summary || model.offers?.length
+    ? buildSharedPlanCompare({
+        deal,
+        base: effectiveBase,
+        offer: leadWrapOffer || { structure: 'wrap', inputs: {}, is_lead: true },
+        guide: compareGuide,
+        touched: model.touched,
+        role: 'realtor',
+      })
+    : null;
 
   useEffect(() => {
     setPanel(PANEL_ALIASES[tab] || null);
@@ -254,7 +270,13 @@ export default function Realtor({ deal, me, member, preview, tab }) {
             </section>
 
             <section id="sec-offers" data-section="offers" className="scroll-mt-20 space-y-5">
-              <SellerOffer deal={deal} preview={preview} canInvite offerState={offerState} onAsk={(q) => sendToOwner(deal, me, 'realtor', q, 'Offer question')} />
+              {sharedCompare && (
+                <div className="space-y-3" data-realtor-plans="1a-1b">
+                  <h2 className="font-display text-xl font-semibold text-ink">Buyer’s plans: 1A &amp; 1B</h2>
+                  <SharedPlanCards compare={sharedCompare} showRefiBlock />
+                </div>
+              )}
+              <SellerOffer deal={deal} preview={preview} canInvite role="realtor" sellerOnly={false} offerState={offerState} onAsk={(q) => sendToOwner(deal, me, 'realtor', q, 'Offer question')} />
               <Card>
                 <button
                   type="button"

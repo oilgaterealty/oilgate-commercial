@@ -569,7 +569,7 @@ test('Signed-in viewer mode uses PropertyFacts, removes bare property card, and 
   const revSrc = read('src/views/Reviewer.jsx');
   const viewerReqBlock = revSrc.slice(
     revSrc.indexOf('function ViewerAccessRequest'),
-    revSrc.indexOf('function QuickOpinion'),
+    revSrc.indexOf('const REVIEWER_PANELS'),
   );
   assert.match(revSrc, /import\s+PropertyFacts\s+from\s+'\.\.\/components\/PropertyFacts\.jsx'/);
   assert.match(revSrc, /import\s+\{\s*VIEWER_REQUEST_ROLES\s*\}\s+from\s+'\.\.\/lib\/requestRoles\.js'/);
@@ -596,6 +596,17 @@ test('Signed-in viewer mode uses PropertyFacts, removes bare property card, and 
     '../lib/people.js': { buyerName: () => 'Buyer' },
     './Comps.jsx': { __esModule: true, default: () => null },
     './Offers.jsx': { __esModule: true, default: () => null },
+    '../components/CostSummary.jsx': { __esModule: true, default: () => null },
+    '../components/Shell.jsx': {
+      Button: ({ children, ...p }) => React.createElement('button', p, children),
+      Card: ({ children }) => React.createElement('div', null, children),
+      CardTitle: ({ children }) => React.createElement('h2', null, children),
+      Empty: ({ children }) => React.createElement('p', null, children),
+      Field: (p) => React.createElement('input', p),
+      JumpNav: () => null,
+      OverlayTrigger: ({ children }) => React.createElement('span', null, children),
+      useSectionScroll: () => ({ activeSection: 'overview', jumpTo: () => {} }),
+    },
     '../lib/supabase.js': { supabase: { rpc: async () => ({ data: null, error: null }) } },
     '../lib/dealmath.js': { evaluate: () => ({}), operating: () => ({ b: { rent: 0, value: 0, rehab: 0, refiRate: 0, refiYears: 0 }, noi: 0, capRate: 0 }), money: (v) => String(v), pct: (v) => String(v), valueSummary: () => ({}) },
     '../lib/glossary.js': glossaryLib,

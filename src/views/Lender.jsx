@@ -18,7 +18,9 @@ import CostSummary from '../components/CostSummary.jsx';
 import { ExecutionPlanCard } from '../components/LeadOfferCard.jsx';
 import { isUnitsGuide } from '../components/UnitsRentedGuide.jsx';
 import RentValue, { isRentValue } from '../components/RentValue.jsx';
-import { Card, CardTitle, Empty, JumpNav, OverlayTrigger, useSectionScroll } from '../components/Shell.jsx';
+import { Card, CardTitle, Empty, JumpNav, OverlayTrigger, useSectionScroll, GlossaryText as _GlossaryText } from '../components/Shell.jsx';
+
+const GlossaryText = _GlossaryText || (({ text }) => text ?? null);
 import Messages from '../components/Messages.jsx';
 import { seenBy } from '../lib/visibility.js';
 import LenderTerms from './LenderTerms.jsx';
@@ -29,7 +31,7 @@ const CityRecords = lazy(() => import('./CityRecords.jsx'));
 function Stat({ label, value, overlay }) {
   return (
     <div className="rounded-xl border border-line bg-paper p-3">
-      <dt className="text-xs text-ink-soft">{label}</dt>
+      <dt className="text-xs text-ink-soft"><GlossaryText text={label} /></dt>
       <dd className="mt-1 font-display text-2xl font-semibold leading-tight tabular-nums">
         {overlay?.length ? <OverlayTrigger lines={overlay}>{value}</OverlayTrigger> : value}
       </dd>
@@ -79,7 +81,7 @@ function LedgerRows({ rows }) {
                 <dl className="mt-1 space-y-1.5 rounded-xl bg-paper px-3 py-2 text-sm tabular-nums">
                   {row.items.map((item) => (
                     <div key={item.key || item.label} className="flex items-baseline justify-between gap-x-3 gap-y-0.5 py-0.5">
-                      <dt className="min-w-0 flex-1 text-ink-soft">{item.label}</dt>
+                      <dt className="min-w-0 flex-1 text-ink-soft"><GlossaryText text={item.label} /></dt>
                       <dd className="shrink-0 whitespace-nowrap text-right font-medium text-ink">
                         <OverlayTrigger lines={item.overlay}>{item.display}</OverlayTrigger>
                       </dd>
@@ -101,7 +103,7 @@ function LedgerRows({ rows }) {
               isTotal ? 'border-t-2 border-ink/20 pt-2 font-semibold' : isAccent ? 'rounded-xl bg-warm-soft/70 px-3 py-2 my-1 font-semibold' : ''
             }`}
           >
-            <dt className={`min-w-0 text-sm ${isTotal || isAccent ? 'font-semibold text-ink' : 'text-ink-soft'}`}>{row.label}</dt>
+            <dt className={`min-w-0 text-sm ${isTotal || isAccent ? 'font-semibold text-ink' : 'text-ink-soft'}`}><GlossaryText text={row.label} /></dt>
             <dd className={`min-w-0 max-w-full break-words tabular-nums ${isLong ? 'text-left sm:text-right' : 'text-right'} ${isTotal ? 'font-display text-lg font-semibold sm:text-xl' : 'text-sm font-semibold'} ${valCls}`}>
               <OverlayTrigger lines={row.overlay} className={valCls}>{row.display}</OverlayTrigger>
             </dd>
@@ -933,7 +935,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                         </span>
                       }
                     >
-                      DSCR refinance plan
+                      <GlossaryText text="DSCR refinance plan" />
                     </CardTitle>
 
                     <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">

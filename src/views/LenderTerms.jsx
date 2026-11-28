@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { when } from '../lib/format.js';
 import { lenderBoard } from '../lib/v63.js';
-import { Card, CardTitle, Button, Empty, OverlayTrigger } from '../components/Shell.jsx';
+import { Card, CardTitle, Button, Empty, OverlayTrigger, GlossaryText as _GlossaryText } from '../components/Shell.jsx';
+
+const GlossaryText = _GlossaryText || (({ text }) => text ?? null);
 import { BASE_DEFAULTS, money } from '../lib/dealmath.js';
 import { buildLenderPackage, computeTermsOutcome, LENDER_LENSES, moneyCents } from '../lib/lenderModel.js';
 import { sendToOwner } from '../components/Messages.jsx';
@@ -979,7 +981,7 @@ export default function LenderTerms({
                             </dd>
                           </div>
                           <div className="rounded-xl bg-white p-2.5">
-                            <dt className="text-xs text-ink-soft">DSCR</dt>
+                            <dt className="text-xs text-ink-soft"><GlossaryText text="DSCR" /></dt>
                             <dd className="mt-1 font-display text-lg font-semibold tabular-nums text-ink">
                               <OverlayTrigger lines={outcome.dscrOverlay}>{outcome.dscrLabel}</OverlayTrigger>
                             </dd>
@@ -1127,7 +1129,7 @@ export default function LenderTerms({
                             <dd className={`font-semibold ${outcome.cashFlowMonthly >= 0 ? 'text-good' : 'text-amber-800'}`}>{outcome.cashFlowLabel}</dd>
                           </div>
                           <div className="rounded-xl bg-white p-2.5">
-                            <dt className="text-xs text-ink-soft">DSCR</dt>
+                            <dt className="text-xs text-ink-soft"><GlossaryText text="DSCR" /></dt>
                             <dd className="font-semibold text-ink">{outcome.dscrLabel}</dd>
                           </div>
                           <div className="rounded-xl bg-white p-2.5">

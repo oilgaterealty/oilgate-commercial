@@ -247,10 +247,10 @@ test('Phone-first cleanup structural guards across all 15 items', () => {
   assert.match(offersSrc, /Assumptions/);
   assert.match(offersSrc, /hideUnitsTable=\{role === 'reviewer'\}/);
 
-  // 8 & 10: Reviewer has no Ideas tab and no UnitsRentedGuide
+  // 8 & 10: Reviewer has no Ideas tab and no UnitsRentedGuide; QuickOpinion replaced by CostSummary
   const revSrc = read('src/views/Reviewer.jsx');
-  assert.doesNotMatch(revSrc, /StrategyIdeas|<UnitsRentedGuide/);
-  assert.match(revSrc, /QuickOpinion/);
+  assert.doesNotMatch(revSrc, /StrategyIdeas|<UnitsRentedGuide|QuickOpinion/);
+  assert.match(revSrc, /<CostSummary/);
 
   // 11: Comps has Select all / Clear and Then by picker
   const compsSrc = read('src/views/Comps.jsx');

@@ -1,5 +1,16 @@
 import { useState } from 'react';
-import { Button, Card, CardTitle, OverlayTrigger } from './Shell.jsx';
+import { Button, Card, CardTitle, OverlayTrigger, GlossaryText as _GlossaryText, translateSellerCopy as _translateSellerCopy, voiceForRole as _voiceForRole } from './Shell.jsx';
+
+const GlossaryText = (typeof _GlossaryText !== 'undefined' && _GlossaryText) || (({ text }) => text ?? null);
+const voiceForRole = (typeof _voiceForRole !== 'undefined' && _voiceForRole) || ((role = 'seller') => ({
+  sellerProtections: role === 'seller' ? 'Your protections' : 'Seller’s protections',
+  whatSellerContributes: role === 'seller' ? 'What you contribute and receive' : 'What the seller contributes and receives',
+  paidToSeller: role === 'seller' ? 'Paid to you' : 'Paid to the seller',
+  addedToSellerPayoff: role === 'seller' ? 'added to your payoff' : 'added to the seller’s payoff',
+  sellerLoanQuestionAria: role === 'seller' ? 'Your question about the offer' : 'Question about the offer',
+  sellerCostsCovered: (s) => (role === 'seller' ? (s === 'wrap' ? 'Covered?' : 'Your costs covered') : (s === 'wrap' ? 'Covered?' : 'Seller’s costs covered')),
+}));
+const translateSellerCopy = (typeof _translateSellerCopy !== 'undefined' && _translateSellerCopy) || ((t) => String(t ?? ''));
 
 export const CHARLOTTE_PARCELS = '6801234 and 6807893';
 
@@ -288,8 +299,9 @@ export function normalizeProtections(content = {}) {
   return content.protections.map((item) => String(item ?? '').trim()).filter(Boolean);
 }
 
-export function SellerProtectionsCard({ content, defaultOpen = false }) {
+export function SellerProtectionsCard({ content, defaultOpen = false, role = 'seller' }) {
   const [open, setOpen] = useState(Boolean(defaultOpen));
+  const v = voiceForRole(role);
   const items = normalizeProtections(content);
   if (items.length === 0) return null;
   return (
@@ -298,21 +310,21 @@ export function SellerProtectionsCard({ content, defaultOpen = false }) {
         type="button"
         aria-expanded={open}
         data-protections-group="seller"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => setOpen((o) => !o)}
         className="flex min-h-[44px] w-full items-center justify-between gap-3 text-left"
       >
         <span className="flex items-center gap-2 font-display text-lg font-semibold text-ink">
           <span aria-hidden="true" className="text-xs text-ink-soft">{open ? '▴' : '▾'}</span>
-          <span>Your protections</span>
+          <span>{v.sellerProtections}</span>
         </span>
         <span className="text-xs font-medium text-ink-soft">{items.length} items</span>
       </button>
       {open && (
-        <ul aria-label="Your protections" className="mt-3 space-y-2.5 border-t border-line pt-3 text-sm leading-relaxed text-ink">
+        <ul aria-label={v.sellerProtections} className="mt-3 space-y-2.5 border-t border-line pt-3 text-sm leading-relaxed text-ink">
           {items.map((item, idx) => (
             <li key={idx} className="flex items-start gap-2.5">
               <span aria-hidden="true" className="mt-[0.65em] h-1.5 w-1.5 shrink-0 rounded-full bg-ink" />
-              <span>{item}</span>
+              <span><GlossaryText text={translateSellerCopy(item, role)} /></span>
             </li>
           ))}
         </ul>
@@ -324,7 +336,10 @@ export function SellerProtectionsCard({ content, defaultOpen = false }) {
 export const coveredWord = (c) => (c === 'yes' ? 'Yes' : c === 'partly' ? 'Partly' : c === 'no' ? 'No' : c);
 
 // Single plain-English offer card shown to the seller. Never renders multiple options.
-export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOnly = false, coveredLabel = 'Covered?' }) {
+export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOnly = false, coveredLabel, role }) {
+  const activeRole = role || (sellerOnly ? 'seller' : 'realtor');
+  const v = voiceForRole(activeRole);
+  const effectiveCoveredLabel = coveredLabel || v.sellerCostsCovered('wrap');
   const lead = normalizeLeadOffer(content);
   const [asking, setAsking] = useState(false);
   const [question, setQuestion] = useState('');
@@ -339,15 +354,17 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
   const billsFromRent = Boolean(summary?.billsFromRent);
   const rows = hasSummary
     ? summary.terms.map((t) => ({
-        label: String(t?.label || '').trim(),
-        value: String(t?.value || '').trim(),
-        overlay: t?.overlay ? (Array.isArray(t.overlay) ? t.overlay : String(t.overlay).split('\n').filter(Boolean)) : [],
+        label: translateSellerCopy(String(t?.label || '').trim(), activeRole),
+        value: translateSellerCopy(String(t?.value || '').trim(), activeRole),
+        overlay: t?.overlay
+          ? (Array.isArray(t.overlay) ? t.overlay : String(t.overlay).split('\n').filter(Boolean)).map((line) => translateSellerCopy(line, activeRole))
+          : [],
       })).filter((t) => t.label || t.value)
     : [
         { label: 'Parcels included', value: `Both parcels: ${CHARLOTTE_PARCELS}`, overlay: [] },
         { label: 'Purchase price', value: lead.price || 'To be agreed upfront in writing', overlay: [] },
         { label: 'What the buyer takes on', value: lead.buyer_takes_on, overlay: [] },
-        { label: 'What you contribute and receive', value: lead.seller_contributes_receives, overlay: [] },
+        { label: v.whatSellerContributes, value: lead.seller_contributes_receives, overlay: [] },
         { label: 'Where payments come from', value: lead.payment_source, overlay: [] },
         { label: 'When the purchase happens', value: lead.closing_timing, overlay: [] },
         { label: 'If the timeline slips', value: lead.timeline_slip, overlay: [] },
@@ -384,11 +401,11 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
             <dl className={`grid grid-cols-2 gap-1.5 sm:gap-2 ${gridCols}`}>
               {rows.map((row) => (
                 <div key={row.label} className="rounded-xl bg-paper p-2 text-center">
-                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{row.label}</dt>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><GlossaryText text={row.label} /></dt>
                   <dd className="mt-0.5 text-xs font-semibold leading-snug text-ink sm:text-sm">
                     {row.overlay.length > 0 && OverlayTrigger
                       ? <OverlayTrigger lines={row.overlay}>{row.value}</OverlayTrigger>
-                      : row.value}
+                      : <GlossaryText text={row.value} />}
                   </dd>
                 </div>
               ))}
@@ -400,17 +417,17 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
                 <tr>
                   <th scope="col" className="px-1.5 py-2 text-center sm:px-3 sm:py-2.5" aria-label="Units rented">Units</th>
                   <th scope="col" className="px-1.5 py-2 text-center sm:px-3 sm:py-2.5">Rent in</th>
-                  {hasCosts && <th scope="col" className="px-1.5 py-2 text-center sm:px-3 sm:py-2.5">Paid to you</th>}
+                  {hasCosts && <th scope="col" className="px-1.5 py-2 text-center sm:px-3 sm:py-2.5">{v.paidToSeller}</th>}
                   {hasCosts && (
                     <th scope="col" className="px-1.5 py-2 text-center sm:px-3 sm:py-2.5">
                       {billsFromRent
                         ? (OverlayTrigger
-                            ? <OverlayTrigger className="text-white" lines={['Any unpaid property tax, insurance, water, trash, or monthly note payments while units fill are added to your final payoff — you never pay out of pocket.']}>Added to payoff</OverlayTrigger>
+                            ? <OverlayTrigger className="text-white" lines={[translateSellerCopy('Any unpaid property tax, insurance, water, trash, or monthly note payments while units fill are added to your final payoff — you never pay out of pocket.', activeRole)]}>Added to payoff</OverlayTrigger>
                             : 'Added to payoff')
                         : 'Buyer pays bills'}
                     </th>
                   )}
-                  <th scope="col" className="px-1.5 py-2 text-center sm:px-3 sm:py-2.5">{coveredLabel}</th>
+                  <th scope="col" className="px-1.5 py-2 text-center sm:px-3 sm:py-2.5">{effectiveCoveredLabel}</th>
                 </tr>
               </thead>
               <tbody>
@@ -420,11 +437,11 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
                     <tr key={row.units} className={`border-t border-line ${isFirstYes ? 'bg-emerald-50 font-semibold' : 'bg-white'}`}>
                       <th scope="row" className="px-1.5 py-2 text-center sm:px-3">{row.units}</th>
                       <td className="px-1.5 py-2 text-center sm:px-3">{fmtDollars(row.rentIn)}</td>
-                      {hasCosts && <td className="px-1.5 py-2 text-center sm:px-3">{row.noteWaits > 0 && OverlayTrigger ? <OverlayTrigger lines={[`Paid from rent: ${fmtDollars(row.note)}/mo`, `${fmtDollars(row.noteWaits)}/mo added to your payoff`]}>{fmtDollars(row.note)}</OverlayTrigger> : fmtDollars(row.note)}</td>}
+                      {hasCosts && <td className="px-1.5 py-2 text-center sm:px-3">{row.noteWaits > 0 && OverlayTrigger ? <OverlayTrigger lines={[`Paid from rent: ${fmtDollars(row.note)}/mo`, `${fmtDollars(row.noteWaits)}/mo ${v.addedToSellerPayoff}`]}>{fmtDollars(row.note)}</OverlayTrigger> : fmtDollars(row.note)}</td>}
                       {hasCosts && (
                         <td className="px-1.5 py-2 text-center sm:px-3">
                           {Array.isArray(row.billsLines) && row.billsLines.length > 0 && OverlayTrigger
-                            ? <OverlayTrigger lines={row.billsLines}>{fmtDollars(row.bills)}</OverlayTrigger>
+                            ? <OverlayTrigger lines={row.billsLines.map((line) => translateSellerCopy(line, activeRole))}>{fmtDollars(row.bills)}</OverlayTrigger>
                             : fmtDollars(row.bills)}
                         </td>
                       )}
@@ -439,7 +456,7 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
           </div>
           {summary.refiLine && (
             <div className="rounded-2xl bg-paper p-3 text-center text-sm font-medium text-ink">
-              {summary.refiLine}
+              <GlossaryText text={translateSellerCopy(summary.refiLine, activeRole)} />
             </div>
           )}
         </div>
@@ -447,11 +464,11 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
         <dl className="divide-y divide-line">
           {rows.map((row) => (
             <div key={row.label} className="grid gap-1 py-3 first:pt-0 last:pb-0 sm:grid-cols-[220px_1fr] sm:gap-4">
-              <dt className="text-sm font-semibold text-ink">{row.label}</dt>
+              <dt className="text-sm font-semibold text-ink"><GlossaryText text={row.label} /></dt>
               <dd className="text-sm leading-relaxed text-ink">
                 {row.overlay.length > 0 && OverlayTrigger
                   ? <OverlayTrigger lines={row.overlay}>{row.value}</OverlayTrigger>
-                  : row.value}
+                  : <GlossaryText text={row.value} />}
               </dd>
             </div>
           ))}
@@ -460,7 +477,7 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
       {onAsk && (
         <div className="mt-5 space-y-3 border-t border-line pt-4">
           <div className="flex flex-wrap gap-2">
-            <Button type="button" kind="secondary" disabled={preview} onClick={() => setAsking((v) => !v)}>
+            <Button type="button" kind="secondary" disabled={preview} onClick={() => setAsking((o) => !o)}>
               {asking ? 'Close question' : 'Ask a question about this offer'}
             </Button>
           </div>
@@ -469,7 +486,7 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
               <textarea
                 rows={3}
                 maxLength={4000}
-                aria-label="Your question about the offer"
+                aria-label={v.sellerLoanQuestionAria}
                 placeholder="Ask anything about how this offer works…"
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
@@ -544,7 +561,8 @@ export function resolvePaperworkItems(source) {
 }
 
 // "The plan" right below the offer; verified proof renders ONLY when owner-approved entries exist.
-export function ExecutionPlanCard({ content, summary, sellerOnly = false, lenderMode = false, plan = null, stepBudgets = null }) {
+export function ExecutionPlanCard({ content, summary, sellerOnly = false, lenderMode = false, plan = null, stepBudgets = null, role }) {
+  const activeRole = role || (sellerOnly ? 'seller' : 'realtor');
   const [openSteps, setOpenSteps] = useState({});
   const [openLaundry, setOpenLaundry] = useState({});
   const [openPaperwork, setOpenPaperwork] = useState({});
@@ -565,19 +583,29 @@ export function ExecutionPlanCard({ content, summary, sellerOnly = false, lender
       : resolvePaperworkItems(stepBudgets);
   const toLines = (v) => (Array.isArray(v) ? v : v ? String(v).split('\n') : []).map((x) => String(x || '').trim()).filter(Boolean);
   const rawSteps = hasContentSteps
-    ? normalizeExecutionSteps(content, budgetSource).map((s) => ({ ...s, overlay: [] }))
+    ? normalizeExecutionSteps(content, budgetSource).map((s) => ({
+        ...s,
+        title: translateSellerCopy(s.title, activeRole),
+        detail: translateSellerCopy(s.detail, activeRole),
+        overlay: [],
+      }))
     : hasSummarySteps
       ? summary.steps.map((s, i) => ({
           key: `sum-${i}`,
           week: String(s?.week || '').trim(),
-          title: String(s?.title || '').trim(),
-          detail: String(s?.detail || '').trim(),
+          title: translateSellerCopy(String(s?.title || '').trim(), activeRole),
+          detail: translateSellerCopy(String(s?.detail || '').trim(), activeRole),
           amount: Number.isFinite(+s?.amount) && +s.amount > 0 ? +s.amount : null,
-          overlay: toLines(s?.overlay),
+          overlay: toLines(s?.overlay).map((line) => translateSellerCopy(line, activeRole)),
           items: [],
           structured: false,
         })).filter((s) => s.title)
-      : normalizeExecutionSteps(content, budgetSource).map((s) => ({ ...s, overlay: [] }));
+      : normalizeExecutionSteps(content, budgetSource).map((s) => ({
+          ...s,
+          title: translateSellerCopy(s.title, activeRole),
+          detail: translateSellerCopy(s.detail, activeRole),
+          overlay: [],
+        }));
   const steps = lenderMode
     ? rawSteps.map((s) => (s.key === 'within_1_year_payoff'
         ? { ...s, week: 'Within the 1-year term', title: 'Paid off in full by refinance.' }

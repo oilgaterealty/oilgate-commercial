@@ -39,9 +39,18 @@ function Ranges({ data, showMarket, sourceLines, Trigger, rent, setRent }) {
   const rentMo = summary ? summary.rentMo : (mr ? grossMo * (1 - mr.vacancyPct / 100) : 0);
   const activeCostsMo = summary ? summary.costsMo : (mr ? mr.costsMo : 0);
   const activeVacPct = summary ? summary.vacancyPct : (mr ? mr.vacancyPct : 0);
-  const rentOverlayLines = summary?.rentOverlay?.length
+  const wifiAdd = Math.max(0, Number(data?.opex?.wifiRentAddPerUnit) || 0);
+  const unitsCnt = Math.max(1, Number(mr?.units || data?.units?.length || 10));
+  const opexForTenant = typeof operatingBreakdownFor === 'function' ? operatingBreakdownFor(data, rent) : null;
+  const waterBBPerUnit = opexForTenant?.waterBillBackMonthly > 0 ? opexForTenant.waterBillBackMonthly / unitsCnt : 0;
+  const tenantAllIn = rent + wifiAdd + waterBBPerUnit;
+  const tenantAllInLine = (wifiAdd > 0 || waterBBPerUnit > 0) && rent > 0
+    ? `Tenant all-in: ~${money(tenantAllIn)}/unit/mo (${money(rent)} base${wifiAdd > 0 ? ` + ${money(wifiAdd)} Wi-Fi` : ''}${waterBBPerUnit > 0 ? ` + ${money(waterBBPerUnit)} water bill-back` : ''}).`
+    : null;
+  const baseRentLines = summary?.rentOverlay?.length
     ? summary.rentOverlay
     : [`${mr?.units ?? 0} × ${money(rent)}/mo = ${money(grossMo)}/mo`, `Less ${activeVacPct}% vacancy: ${money(rentMo)}/mo`];
+  const rentOverlayLines = tenantAllInLine ? [...baseRentLines, tenantAllInLine] : baseRentLines;
   return (
     <Card>
       <CardTitle>Value and market rent</CardTitle>
@@ -149,9 +158,13 @@ export default function RentValue({ data, editable = false, onSave, Trigger = Ov
   const activeRent = useSlider ? rent : data.ourRent;
   const wifiAddPerUnit = Math.max(0, Number(data?.opex?.wifiRentAddPerUnit) || 0);
   const opexBreakdown = typeof operatingBreakdownFor === 'function' ? operatingBreakdownFor(data, activeRent) : null;
+  const unitsTotalCnt = Math.max(1, Number(data?.units?.length || 10));
+  const waterBBUnitMo = opexBreakdown?.waterBillBackMonthly > 0 ? opexBreakdown.waterBillBackMonthly / unitsTotalCnt : 0;
   const rows = [
     ['Units rented', (v) => `${v.rented} of ${v.total}`, (v) => v.rentOverlay],
-    ['Rent in /mo', (v) => money(v.rentMo), (v) => v.rentOverlay],
+    ['Rent in /mo', (v) => money(v.rentMo), (v) => (v.rented > 0 && (wifiAddPerUnit > 0 || waterBBUnitMo > 0)
+      ? [...(v.rentOverlay || []), `Tenant all-in: ~${money(activeRent + wifiAddPerUnit + waterBBUnitMo)}/unit/mo (${money(activeRent)} base${wifiAddPerUnit > 0 ? ` + ${money(wifiAddPerUnit)} Wi-Fi` : ''}${waterBBUnitMo > 0 ? ` + ${money(waterBBUnitMo)} water bill-back` : ''}).`]
+      : v.rentOverlay)],
     ['Costs /mo', (v) => money(v.costsMo), (v) => v.costsOverlay],
     ['Net /yr', (v) => money(v.netYr), (v) => v.netOverlay],
     ['Value', (v) => money(v.value), (v) => v.valueOverlay],
@@ -179,8 +192,11 @@ export default function RentValue({ data, editable = false, onSave, Trigger = Ov
               <td className="px-3 py-2">{money(u.repairs)}</td>
               <td className="px-3 py-2">{editable ? input(u, 'rentToday', 'rent today') : u.rentToday === null && !u.occupied ? 'Empty' : cash(u.rentToday)}</td>
               <td className="px-3 py-2 font-semibold">
-                {wifiAddPerUnit > 0 && Number.isFinite(+u.ourRent) && +u.ourRent > 0 ? (
-                  <Trigger lines={[`${money(u.ourRent)} base + ${money(wifiAddPerUnit)} Wi-Fi`]}>
+                {(wifiAddPerUnit > 0 || waterBBUnitMo > 0) && Number.isFinite(+u.ourRent) && +u.ourRent > 0 ? (
+                  <Trigger lines={[
+                    `${money(u.ourRent)} base${wifiAddPerUnit > 0 ? ` + ${money(wifiAddPerUnit)} Wi-Fi` : ''}${waterBBUnitMo > 0 ? ` + ${money(waterBBUnitMo)} water bill-back` : ''}`,
+                    `Tenant all-in: ~${money(+u.ourRent + wifiAddPerUnit + waterBBUnitMo)}/mo`,
+                  ]}>
                     {money(+u.ourRent + wifiAddPerUnit)}
                   </Trigger>
                 ) : (

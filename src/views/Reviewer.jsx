@@ -1,4 +1,3 @@
-import { buyerName } from '../lib/people.js';
 import Comps from './Comps.jsx';
 import Offers from './Offers.jsx';
 import { Suspense, lazy, useEffect, useState } from 'react';
@@ -8,8 +7,8 @@ import { GLOSSARY, abbrLines } from '../lib/glossary.js';
 import { useDealModel } from '../lib/useDealModel.js';
 import { SITE_KIND, canAccessCityRecords } from '../lib/site.js';
 import { Button, Card, CardTitle, Empty, Field, JumpNav, OverlayTrigger, useSectionScroll } from '../components/Shell.jsx';
-import { DictatedField } from '../components/Dictation.jsx';
-import Messages, { sendToOwner } from '../components/Messages.jsx';
+import CostSummary from '../components/CostSummary.jsx';
+import Messages from '../components/Messages.jsx';
 import { useUploads, Uploader, FileList } from '../components/Files.jsx';
 import { Cover, useDealGallery } from '../components/Photos.jsx';
 import { DealRoomPanel, InPagePanel } from '../components/OverlaySheet.jsx';
@@ -23,7 +22,6 @@ import { VIEWER_REQUEST_ROLES } from '../lib/requestRoles.js';
 
 const CityRecords = lazy(() => import('./CityRecords.jsx'));
 
-const OPINIONS = ['Looks good', 'Needs changes', 'Pass'];
 const VIEWER_REQUEST_LABEL = {
   idle: 'Request access',
   sending: 'Sending…',
@@ -175,85 +173,6 @@ function ViewerAccessRequest({ deal, me, member, preview }) {
         </form>
       )}
     </Card>
-  );
-}
-
-function QuickOpinion({ deal, me, role, preview }) {
-  const [pick, setPick] = useState('');
-  const [note, setNote] = useState('');
-  const [noteOpen, setNoteOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState('');
-
-  const send = async (e) => {
-    e.preventDefault();
-    if (preview || busy || (!pick && !note.trim())) return;
-    setBusy(true);
-    setStatus('');
-    const parts = [pick ? `Quick opinion: ${pick}` : null, note.trim() || null].filter(Boolean);
-    try {
-      const error = await sendToOwner(deal, me, role, parts.join('\n'), 'Quick opinion');
-      setStatus(error ? 'Could not send. Try again.' : `Sent to ${buyerName()}.`);
-      if (!error) { setPick(''); setNote(''); setNoteOpen(false); }
-    } catch {
-      setStatus('Could not send. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <section data-quick-opinion className="rounded-2xl border border-line bg-white px-2.5 py-2 shadow-[0_1px_0_rgba(20,33,61,0.04)]">
-      <form onSubmit={send} className="space-y-2">
-        <div className="flex flex-nowrap items-center gap-1 text-[11px] sm:gap-1.5 sm:text-xs" role="group" aria-label="Quick opinion">
-          {OPINIONS.map((label) => (
-            <button
-              key={label}
-              type="button"
-              aria-pressed={pick === label}
-              onClick={() => setPick((cur) => (cur === label ? '' : label))}
-              className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-full border px-2 py-1 font-medium transition sm:px-3 ${
-                pick === label ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:border-ink'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-          <button
-            type="button"
-            data-quick-opinion-note-toggle
-            aria-label="Add note"
-            aria-expanded={noteOpen}
-            title="Add note"
-            onClick={() => setNoteOpen((v) => !v)}
-            className={`inline-flex min-h-[32px] min-w-[32px] shrink-0 items-center justify-center rounded-full border transition ${
-              noteOpen || note.trim() ? 'border-ink bg-warm-soft text-ink' : 'border-line bg-white text-ink-soft hover:border-ink hover:text-ink'
-            }`}
-          >
-            <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M13.5 3.5a1.8 1.8 0 0 1 2.5 2.5L6.8 15.2l-3.3.8.8-3.3z" />
-            </svg>
-          </button>
-          <button
-            type="submit"
-            disabled={preview || busy || (!pick && !note.trim())}
-            className="ml-auto min-h-[32px] shrink-0 whitespace-nowrap rounded-full bg-ink px-2.5 py-1 font-medium text-white transition hover:bg-ink-soft disabled:opacity-40 sm:px-3"
-          >
-            {busy ? 'Sending…' : 'Send'}
-          </button>
-        </div>
-        {noteOpen && (
-          <DictatedField
-            aria-label="Quick note"
-            maxLength={1000}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Optional note…"
-          />
-        )}
-        {status && <p role="status" className="text-xs text-ink-soft">{status}</p>}
-      </form>
-    </section>
   );
 }
 
@@ -459,6 +378,7 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
                       <dd className="mt-0.5 font-display text-sm font-semibold leading-tight tabular-nums sm:text-base">
                         {base.askPrice ? money(+base.askPrice) : '—'}
                       </dd>
+                      <dd className="mt-0.5 truncate text-[11px] leading-tight text-white/80">1A Seller financing · 1B Bridge</dd>
                     </div>
                     <div className="rounded-xl bg-paper p-2 sm:p-2.5">
                       <dt className="truncate text-[11px] leading-tight text-ink-soft">Units</dt>
@@ -467,9 +387,14 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
                     <div className="rounded-xl bg-paper p-2 sm:p-2.5">
                       <dt className="truncate text-[11px] leading-tight text-ink-soft">Rent</dt>
                       <dd className="mt-0.5 font-display text-sm font-semibold leading-tight tabular-nums sm:text-base">
-                        {(o.opexCalc?.wifiRentAddPerUnit || 0) > 0 ? (
-                          <OverlayTrigger lines={[`${money(o.b.rent)} base + ${money(o.opexCalc.wifiRentAddPerUnit)} Wi-Fi = ${money(o.b.rent + o.opexCalc.wifiRentAddPerUnit)}/unit/mo`]}>
-                            {money(o.b.rent + o.opexCalc.wifiRentAddPerUnit)}/unit/mo
+                        {(o.opexCalc?.wifiRentAddPerUnit || 0) > 0 || (o.opexCalc?.waterBillBackMonthly || 0) > 0 ? (
+                          <OverlayTrigger lines={[
+                            `${money(o.b.rent)} base${(o.opexCalc?.wifiRentAddPerUnit || 0) > 0 ? ` + ${money(o.opexCalc.wifiRentAddPerUnit)} Wi-Fi` : ''} = ${money(o.b.rent + (o.opexCalc?.wifiRentAddPerUnit || 0))}/unit/mo`,
+                            (o.opexCalc?.waterBillBackMonthly || 0) > 0
+                              ? `Tenant all-in cost: ~${money(o.b.rent + (o.opexCalc?.wifiRentAddPerUnit || 0) + ((o.opexCalc?.waterBillBackMonthly || 0) / Math.max(1, o.b.units || 10)))}/unit/mo (incl. ${money((o.opexCalc?.waterBillBackMonthly || 0) / Math.max(1, o.b.units || 10))} water bill-back).`
+                              : null,
+                          ].filter(Boolean)}>
+                            {money(o.b.rent + (o.opexCalc?.wifiRentAddPerUnit || 0))}/unit/mo
                           </OverlayTrigger>
                         ) : (
                           `${money(o.b.rent)}/unit/mo`
@@ -513,7 +438,7 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
                   </dl>
                 </Card>
 
-                <QuickOpinion deal={deal} me={me} role={role} preview={preview} />
+                {activeGuide?.costSummary && <CostSummary summary={activeGuide.costSummary} />}
               </>
             )}
           </section>

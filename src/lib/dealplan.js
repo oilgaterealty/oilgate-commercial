@@ -1046,14 +1046,19 @@ export function buildOfferStory(result, { base = {}, comps = [], offer = null } 
         : [sellerFormula];
 
   const fullOpexCalc = result.operating?.opexCalc || null;
+  const fullWaterBackMo = +(fullOpexCalc?.waterBillBackMonthly ?? 0);
+  const fullLaundryMo = +(fullOpexCalc?.laundryNetMonthly ?? 0);
+  const fullGrossRunning = fullRunning + fullWaterBackMo + fullLaundryMo;
   const fullLines = [
     { label: 'Rent in', value: `${money(full.collected)}/mo`, overlay: [`${result.units.length} units after ${b.vacancyPct}% vacancy = ${money(full.collected)}/mo.`] },
+    ...(fullWaterBackMo > 0 ? [{ label: 'Water bill-back', value: `${money(fullWaterBackMo)}/mo`, overlay: [`Tenant water/sewer/trash bill-back: ${money(fullWaterBackMo)}/mo.`] }] : []),
+    ...(fullLaundryMo > 0 ? [{ label: 'Laundry', value: `${money(fullLaundryMo)}/mo`, overlay: [`Net laundry income: ${money(fullLaundryMo)}/mo.`] }] : []),
     {
       label: 'Running costs',
-      value: `${money(fullRunning)}/mo`,
+      value: `${money(fullGrossRunning)}/mo`,
       overlay: fullOpexCalc
         ? fullOpexCalc.costsOverlay
-        : [`${b.mgmtPct > 0 ? `Management ${money(full.collected * (b.mgmtPct / 100))}/mo + ` : ''}taxes, insurance and water and trash ${money((b.taxes + b.insurance + b.utilities + b.admin + b.turns) / 12)}/mo + reserves ${money(full.reserves)}/mo = ${money(fullRunning)}/mo.`],
+        : [`${b.mgmtPct > 0 ? `Management ${money(full.collected * (b.mgmtPct / 100))}/mo + ` : ''}taxes, insurance and water and trash ${money((b.taxes + b.insurance + b.utilities + b.admin + b.turns) / 12)}/mo + reserves ${money(full.reserves)}/mo = ${money(fullGrossRunning)}/mo.`],
     },
     ...(result.structure === 'seller_rehab' && result.sellerLoanPayment > 0
       ? [{ label: 'Seller loan payment', value: `${money(result.sellerLoanPayment)}/mo`, overlay: [`Paid from rent toward ${sellerLoanText(plan.sellerLoanBalance, false)}.`] }]
@@ -1067,7 +1072,7 @@ export function buildOfferStory(result, { base = {}, comps = [], offer = null } 
       label: fullLeft >= 0 ? 'Left over each month after every bill' : `Short ${money(-fullLeft)} a month (covered by ${coveredBy})`,
       value: fullLeft >= 0 ? `${money(fullLeft)}/mo` : '',
       tone: fullLeft >= 0 ? 'pass' : 'fail',
-      overlay: [`${money(full.collected)} rent − ${money(fullRunning)} running costs${result.structure === 'seller_rehab' ? ` − ${money(result.sellerLoanPayment)} seller loan` : ''} − ${money(fullPayment)} payment = ${money(fullLeft)}/mo.`],
+      overlay: [`${money(full.collected)} rent${fullWaterBackMo > 0 ? ` + ${money(fullWaterBackMo)} water bill-back` : ''}${fullLaundryMo > 0 ? ` + ${money(fullLaundryMo)} laundry` : ''} − ${money(fullGrossRunning)} running costs${result.structure === 'seller_rehab' ? ` − ${money(result.sellerLoanPayment)} seller loan` : ''} − ${money(fullPayment)} payment = ${money(fullLeft)}/mo.`],
     },
   ];
 
@@ -1123,14 +1128,31 @@ export function buildOfferStory(result, { base = {}, comps = [], offer = null } 
   // Step 7: After
   const afterPayment = exit ? full.refiPayment : result.bankPayment;
   const afterLeft = full.cashFlow - afterPayment;
-  const afterLines = [
-    {
-      label: afterLeft >= 0 ? 'Left over each month after every bill' : `Short ${money(-afterLeft)} a month after every bill`,
-      value: afterLeft >= 0 ? `${money(afterLeft)}/mo` : '',
-      tone: afterLeft >= 0 ? 'pass' : 'fail',
-      overlay: [`${money(full.collected)} rent − ${money(fullRunning)} running costs − ${money(afterPayment)} bank payment (${exit ? `${b.refiRate}% / ${b.refiYears} yrs` : `${x.rate}% / ${x.years} yrs`}) = ${money(afterLeft)}/mo.`],
-    },
-  ];
+  const afterLines = exit
+    ? [
+        { label: 'NOI', value: `${money(full.cashFlow)}/mo`, overlay: [`${money(full.cashFlow * 12)}/yr ÷ 12 = ${money(full.cashFlow)}/mo.`] },
+        { label: 'New refinance loan (P&I)', value: `−${money(afterPayment)}/mo`, overlay: [`${money(exit.loan)} at ${b.refiRate}% / ${b.refiYears} yrs = ${money(afterPayment)}/mo P&I.`] },
+        {
+          label: afterLeft >= 0 ? 'Left over each month after every bill' : `Short ${money(-afterLeft)} a month after every bill`,
+          value: afterLeft >= 0 ? `${money(afterLeft)}/mo` : `−${money(-afterLeft)}/mo`,
+          tone: afterLeft >= 0 ? 'pass' : 'fail',
+          overlay: [`${money(full.cashFlow)} NOI − ${money(afterPayment)} refi P&I = ${money(afterLeft)}/mo.`],
+        },
+        {
+          label: 'Cash out at refinance',
+          value: exit.left >= 0 ? money(exit.left) : `Bring ${money(-exit.left)}`,
+          tone: exit.left >= 0 ? 'pass' : 'fail',
+          overlay: cashOutOverlay,
+        },
+      ]
+    : [
+        {
+          label: afterLeft >= 0 ? 'Left over each month after every bill' : `Short ${money(-afterLeft)} a month after every bill`,
+          value: afterLeft >= 0 ? `${money(afterLeft)}/mo` : '',
+          tone: afterLeft >= 0 ? 'pass' : 'fail',
+          overlay: [`${money(full.collected)} rent − ${money(fullGrossRunning)} running costs − ${money(afterPayment)} bank payment (${x.rate}% / ${x.years} yrs) = ${money(afterLeft)}/mo.`],
+        },
+      ];
 
   const unitsGuide = buildLeadGuide(effectiveBase, plan, offer || { structure: result.structure, inputs: x }, comps);
 
@@ -2344,6 +2366,9 @@ function sellerNoteSummary({ title, table, guide, costSummary, unitsCount }) {
         ? `Purchase note: ${table.noteRate}% a year, ${table.noteYears}-year schedule (${money(notePay)}/mo).`
         : `Purchase note: ${table.noteRate}% a year, principal paid at payoff (${money(notePay)}/mo).`)
     : null;
+  const purchaseNoteValue = table.noteRate > 0 && table.noteYears > 0
+    ? `${originalNoteText} · ${table.noteRate}% · ${table.noteYears}-year schedule`
+    : originalNoteText;
   const compareOverlay = rc
     ? [
         `Renovation note: ${rc.sellerRate}% a year (${money(rc.sellerMo)}/mo at ${money(renoAmt)}).`,
@@ -2377,7 +2402,7 @@ function sellerNoteSummary({ title, table, guide, costSummary, unitsCount }) {
     const terms = [
       {
         label: 'Purchase note',
-        value: originalNoteText,
+        value: purchaseNoteValue,
         overlay: [
           'Seller financing. You deed the building to the buyer at closing.',
           purchaseTermsLine,
@@ -2435,7 +2460,7 @@ function sellerNoteSummary({ title, table, guide, costSummary, unitsCount }) {
 
   if (billsFromRent) {
     const terms = [
-      { label: 'Purchase note', value: originalNoteText, overlay: [`Seller financing. You deed the building to the buyer at closing. Paid back in full when all ${unitsCount} units are rented.`] },
+      { label: 'Purchase note', value: purchaseNoteValue, overlay: [`Seller financing. You deed the building to the buyer at closing. Paid back in full when all ${unitsCount} units are rented.`] },
       {
         label: 'Your monthly payment',
         value: `${money(notePay)}/mo`,
@@ -2484,7 +2509,7 @@ function sellerNoteSummary({ title, table, guide, costSummary, unitsCount }) {
   }
 
   const terms = [
-    { label: 'Purchase note', value: originalNoteText, overlay: [`Seller financing. You deed the building to the buyer at closing. Paid back in full when all ${unitsCount} units are rented.`] },
+    { label: 'Purchase note', value: purchaseNoteValue, overlay: [`Seller financing. You deed the building to the buyer at closing. Paid back in full when all ${unitsCount} units are rented.`] },
     {
       label: 'Your monthly payment',
       value: `${money(notePay)}/mo`,

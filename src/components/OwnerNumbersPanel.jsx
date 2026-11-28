@@ -517,10 +517,8 @@ export default function OwnerNumbersPanel({
                         onChange={(v) => setBase({ ...effectiveBase, refiLtv: v })} />
                       <ControlRow field="refiDscr" label="Refinance min DSCR" unit="x" step={0.05} min={0.01} value={effectiveBase.refiDscr}
                         onChange={(v) => setBase({ ...effectiveBase, refiDscr: v })} />
-                      <ControlRow field="refiFeesFlat" label="Refinance flat fees ($)" unit="$" step={500} value={effectiveBase.refiFeesFlat}
+                      <ControlRow field="refiFeesFlat" label="Refi fees ($)" unit="$" step={500} value={effectiveBase.refiFeesFlat}
                         onChange={(v) => setBase({ ...effectiveBase, refiFeesFlat: v })} />
-                      <ControlRow field="refiFeesPct" label="Refinance percentage fees (%)" unit="%" step={0.1} value={effectiveBase.refiFeesPct}
-                        onChange={(v) => setBase({ ...effectiveBase, refiFeesPct: v })} />
                       <ControlRow field="refiReserve" label="Refinance lender reserve ($)" unit="$" step={500} value={effectiveBase.refiReserve}
                         onChange={(v) => setBase({ ...effectiveBase, refiReserve: v })} />
                     </div>

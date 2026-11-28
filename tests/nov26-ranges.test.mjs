@@ -45,7 +45,7 @@ test('realtor overview: short phone-first overview with cover, lead offer, units
   assert.doesNotMatch(r.slice(r.indexOf('function RealtorOverview'), r.indexOf('export default function Realtor')), />Address</);
   assert.match(r, />Units</);
   assert.match(r, />Repair budget</);
-  assert.match(r, />Lead offer</);
+  assert.match(r, />Buyer’s plans</);
   assert.match(r, />Next step</);
   assert.doesNotMatch(read('src/views/Dashboard.jsx'), /sub=\{|sub="/);
 });
@@ -55,7 +55,7 @@ test('lender page: no unit-by-unit table, identical views merge, terms before th
   const lender = read('src/views/Lender.jsx');
   assert.ok(lender.indexOf("['terms', 'Your terms']") < lender.indexOf("['plan', 'The plan']"));
   assert.ok(lender.indexOf('id="sec-terms"') < lender.indexOf('id="sec-plan"'));
-  assert.match(read('src/components/UnitsRentedGuide.jsx'), /\{!shared && <th scope="col" className="px-3 py-2.5">You net<\/th>\}/);
+  assert.match(read('src/components/UnitsRentedGuide.jsx'), /\{!shared && <th scope="col" className="px-3 py-2\.5">\{v\.youNet\}<\/th>\}/);
   assert.match(read('src/components/RentValue.jsx'), /export function mergeViews/);
   assert.match(read('src/views/LenderTerms.jsx'), />Bridge<|label:\s*'Bridge'/);
   assert.match(read('src/views/LenderTerms.jsx'), /label:\s*'Private'/);

@@ -43,7 +43,7 @@ test('seller messages go to the realtor', () => {
 
 test('seller table: Paid to you, Buyer pays bills, "Covered?"', () => {
   const card = read('src/components/LeadOfferCard.jsx');
-  assert.match(card, /Paid to you/);
+  assert.match(card, /v\.paidToSeller|'Paid to you'/);
   assert.match(card, /Buyer pays bills/);
   assert.match(card, /coveredWord = \(c\) => \(c === 'yes' \? 'Yes'/);
   const mig = read('supabase/migrations/0022_seller_table_costs.sql');

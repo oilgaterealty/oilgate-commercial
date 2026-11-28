@@ -197,7 +197,7 @@ test('P1-3: seller note ledger conserves principal + paidDown and seller summary
     sellerTable: amortSummary.sellerTable,
   });
   assert.doesNotMatch(visibleAmort, /\binterest\b|\b(you carry|seller carries|carried|carry|carries)\b/i);
-  assert.equal(amortSummary.terms.find((t) => t.label === 'Purchase note')?.value, '$275,000');
+  assert.equal(amortSummary.terms.find((t) => t.label === 'Purchase note')?.value, '$275,000 · 6.5% · 25-year schedule');
   assert.match(amortSummary.steps[0].detail, /\$275,000/);
   assert.match(amortSummary.terms.find((t) => t.label === 'Paid back in full')?.overlay.join(' '), /paid down from rent/);
 

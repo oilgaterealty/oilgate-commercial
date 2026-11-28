@@ -1,6 +1,16 @@
 import CostSummary from './CostSummary.jsx';
-import { OverlayTrigger } from './Shell.jsx';
-import { money } from '../lib/dealmath.js';
+import { OverlayTrigger, GlossaryText as _GlossaryText, voiceForRole as _voiceForRole } from './Shell.jsx';
+import { money, translateBuyerCopy as _translateBuyerCopy } from '../lib/dealmath.js';
+
+const GlossaryText = (typeof _GlossaryText !== 'undefined' && _GlossaryText) || (({ text }) => text ?? null);
+const translateBuyerCopy = (typeof _translateBuyerCopy !== 'undefined' && _translateBuyerCopy) || ((t, r = 'owner') => (r === 'owner' ? String(t ?? '') : String(t ?? '').replace(/\bYou net:/g, 'Buyer nets:').replace(/\bYou pay\b/g, 'Buyer pays')));
+const voiceForRole = (typeof _voiceForRole !== 'undefined' && _voiceForRole) || ((role = 'owner') => ({
+  youNet: role === 'owner' ? 'You net' : 'Buyer nets',
+  youNetContUsed: role === 'owner' ? 'You net, contingency used' : 'Buyer nets, contingency used',
+  leftForBuyer: role === 'owner' ? 'Left for you' : 'Left for buyer',
+}));
+
+const mapLines = (lines, role) => (lines || []).map((l) => translateBuyerCopy(l, role));
 
 export function isUnitsGuide(guide) {
   return Boolean(guide && Array.isArray(guide.rows) && guide.rows.length > 0 && guide.refi);
@@ -13,8 +23,9 @@ const COVERED_CLS = {
 };
 
 // Pure presentation of the units-rented table (0..10 units) and refinance block. No plan-math imports.
-export default function UnitsRentedGuide({ guide, Trigger = OverlayTrigger, showCostSummary = true, className = '', shared = false }) {
+export default function UnitsRentedGuide({ guide, Trigger = OverlayTrigger, showCostSummary = true, className = '', shared = false, role = 'owner' }) {
   if (!isUnitsGuide(guide)) return null;
+  const v = voiceForRole(role);
   const costSummary = guide.costSummary || (guide.cost?.length
     ? { heading: guide.costHeading, headingOverlay: guide.costHeadingOverlay || [], lines: guide.cost }
     : null);
@@ -77,8 +88,8 @@ export default function UnitsRentedGuide({ guide, Trigger = OverlayTrigger, show
               <th scope="col" className="px-3 py-2.5">Rent in</th>
               <th scope="col" className="px-3 py-2.5">{guide.costsLabel || 'Seller’s costs'}</th>
               <th scope="col" className="px-3 py-2.5 text-center">Covered</th>
-              {!shared && <th scope="col" className="px-3 py-2.5">You net</th>}
-              {!oneBudget && !shared && <th scope="col" className="px-3 py-2.5">You net, contingency used</th>}
+              {!shared && <th scope="col" className="px-3 py-2.5">{v.youNet}</th>}
+              {!oneBudget && !shared && <th scope="col" className="px-3 py-2.5">{v.youNetContUsed}</th>}
             </tr>
           </thead>
           <tbody>
@@ -96,12 +107,12 @@ export default function UnitsRentedGuide({ guide, Trigger = OverlayTrigger, show
                   </td>
                   <td className={`px-3 py-2 text-center ${COVERED_CLS[row.covered] || 'text-ink-soft'}`}>{row.covered}</td>
                   {!shared && <td className="px-3 py-2">
-                    <Trigger lines={row.buyerNetOverlay} className={row.buyerNet >= 0 ? 'font-semibold text-good' : 'text-red-700'}>
+                    <Trigger lines={mapLines(row.buyerNetOverlay, role)} className={row.buyerNet >= 0 ? 'font-semibold text-good' : 'text-red-700'}>
                       {money(row.buyerNet)}
                     </Trigger>
                   </td>}
                   {!oneBudget && !shared && <td className="px-3 py-2">
-                    <Trigger lines={row.buyerNetContUsedOverlay} className={row.buyerNetContUsed >= 0 ? 'font-semibold text-good' : 'text-red-700'}>
+                    <Trigger lines={mapLines(row.buyerNetContUsedOverlay, role)} className={row.buyerNetContUsed >= 0 ? 'font-semibold text-good' : 'text-red-700'}>
                       {money(row.buyerNetContUsed)}
                     </Trigger>
                   </td>}
@@ -133,7 +144,7 @@ export default function UnitsRentedGuide({ guide, Trigger = OverlayTrigger, show
             <li key={line.label} className="flex items-start justify-between gap-3">
               <span className="flex min-w-0 items-start gap-2 text-ink-soft">
                 <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-paper text-xs font-semibold text-ink">{idx + 1}</span>
-                <span className="min-w-0">{line.label}</span>
+                <span className="min-w-0"><GlossaryText text={line.label} /></span>
               </span>
               <span className="shrink-0 whitespace-nowrap text-right"><Trigger lines={line.overlay} className="font-semibold text-ink">{line.value}</Trigger></span>
             </li>
@@ -141,20 +152,20 @@ export default function UnitsRentedGuide({ guide, Trigger = OverlayTrigger, show
           {!shared && <li className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-line pt-2.5">
             <span className="flex items-center gap-2 font-semibold text-ink">
               <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-ink text-xs font-semibold text-white">{refiLines.length + 1}</span>
-              <span>Left for you</span>
+              <span>{v.leftForBuyer}</span>
             </span>
             <span className="flex flex-wrap items-baseline justify-end gap-x-2 font-display text-2xl font-semibold leading-tight">
               {oneBudget ? (
-                <Trigger lines={r.leftForYouOverlay} className={r.leftForYou >= 0 ? 'text-good' : 'text-red-700'}>
+                <Trigger lines={mapLines(r.leftForYouOverlay, role)} className={r.leftForYou >= 0 ? 'text-good' : 'text-red-700'}>
                   {money(r.leftForYou)}
                 </Trigger>
               ) : (
                 <>
-                  <Trigger lines={r.leftForYouOverlay} className={r.leftForYou >= 0 ? 'text-good' : 'text-red-700'}>
+                  <Trigger lines={mapLines(r.leftForYouOverlay, role)} className={r.leftForYou >= 0 ? 'text-good' : 'text-red-700'}>
                     {money(r.leftForYou)} unused
                   </Trigger>
                   <span className="text-sm font-normal text-ink-soft">·</span>
-                  <Trigger lines={r.leftForYouContUsedOverlay} className={r.leftForYouContUsed >= 0 ? 'text-good' : 'text-red-700'}>
+                  <Trigger lines={mapLines(r.leftForYouContUsedOverlay, role)} className={r.leftForYouContUsed >= 0 ? 'text-good' : 'text-red-700'}>
                     {money(r.leftForYouContUsed)} all used
                   </Trigger>
                 </>

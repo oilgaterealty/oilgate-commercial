@@ -4,7 +4,12 @@ import { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, evaluate, money, operating, pct
 import { useDealModel } from '../lib/useDealModel.js';
 import { sendToOwner } from './Messages.jsx';
 import OperatingBreakdown from './OperatingBreakdown.jsx';
-import { Button, Card, CardTitle, OverlayTrigger } from './Shell.jsx';
+import { Button, Card, CardTitle, OverlayTrigger, GlossaryText as _GlossaryText, voiceForRole as _voiceForRole } from './Shell.jsx';
+
+const GlossaryText = _GlossaryText || (({ text }) => text ?? null);
+const voiceForRole = _voiceForRole || ((role = 'owner') => ({
+  whatIfKeepHeading: role === 'owner' ? 'What you would keep each month, whole building:' : 'What buyer would keep each month, whole building:',
+}));
 
 const num = (v) => (v === '' ? '' : +v);
 const stepFor = (unit, label) => (unit === '%' ? 0.25 : unit === 'x' ? 0.05 : unit === 'n' ? 1 : /\/ mo/.test(label) ? 25 : 1000);
@@ -34,8 +39,9 @@ export default function Switches() {
 
 const LABEL = { ...Object.fromEntries(BASE_FIELDS.map(([k, l]) => [k, l])), rent: 'Base rent per unit / month' };
 
-// A plain message to the buyer describing what someone changed and what it does to each offer.
-export function whatIfMessage(original, base, offers = []) {
+// A plain message describing what someone changed and what it does to each offer, in role voice.
+export function whatIfMessage(original, base, offers = [], role = 'owner') {
+  const v = voiceForRole(role);
   const list = offers || [];
   const lines = ['What-if from the deal page (nothing was saved):'];
   for (const k of Object.keys({ ...original.base, ...base })) {
@@ -50,7 +56,7 @@ export function whatIfMessage(original, base, offers = []) {
     }
   }
   if (list.length > 0) {
-    lines.push('', 'What you would keep each month, whole building:');
+    lines.push('', v.whatIfKeepHeading);
     for (const o of list) {
       const now = evaluate(o.structure, o.inputs, base);
       const was = (original.list || []).find((x) => x.id === o.id);
@@ -67,7 +73,7 @@ export function whatIfMessage(original, base, offers = []) {
       '',
       'Building summary:',
       `- Rent per unit / month: ${money(o.b.rent)} (was ${money(was.b.rent)})`,
-      `- Yearly profit before payments: ${money(o.noi)} (was ${money(was.noi)})`,
+      `- Yearly profit before payments (NOI): ${money(o.noi)} (was ${money(was.noi)})`,
       `- Value after repairs: ${money(shownValue)}`,
       `- Repair budget: ${money(o.b.rehab)}`,
     );
@@ -140,9 +146,14 @@ export function WhatIfNumbers({ deal, me, role, preview, planRepairBudget = 0 })
           <div className="rounded-2xl bg-paper p-3">
             <dt className="text-xs text-ink-soft">Rent per unit</dt>
             <dd className="mt-1 font-display text-xl font-semibold">
-              {(o.opexCalc?.wifiRentAddPerUnit || 0) > 0 ? (
-                <OverlayTrigger lines={[`${money(o.b.rent)} base + ${money(o.opexCalc.wifiRentAddPerUnit)} Wi-Fi = ${money(o.b.rent + o.opexCalc.wifiRentAddPerUnit)}/mo`]}>
-                  {money(o.b.rent + o.opexCalc.wifiRentAddPerUnit)}/mo
+              {(o.opexCalc?.wifiRentAddPerUnit || 0) > 0 || (o.opexCalc?.waterBillBackMonthly || 0) > 0 ? (
+                <OverlayTrigger lines={[
+                  `${money(o.b.rent)} base${(o.opexCalc?.wifiRentAddPerUnit || 0) > 0 ? ` + ${money(o.opexCalc.wifiRentAddPerUnit)} Wi-Fi` : ''} = ${money(o.b.rent + (o.opexCalc?.wifiRentAddPerUnit || 0))}/mo`,
+                  (o.opexCalc?.waterBillBackMonthly || 0) > 0
+                    ? `Tenant all-in cost: ~${money(o.b.rent + (o.opexCalc?.wifiRentAddPerUnit || 0) + ((o.opexCalc?.waterBillBackMonthly || 0) / Math.max(1, o.b.units || 10)))}/unit/mo (incl. water bill-back)`
+                    : null,
+                ].filter(Boolean)}>
+                  {money(o.b.rent + (o.opexCalc?.wifiRentAddPerUnit || 0))}/mo
                 </OverlayTrigger>
               ) : (
                 `${money(o.b.rent)}/mo`
@@ -150,7 +161,7 @@ export function WhatIfNumbers({ deal, me, role, preview, planRepairBudget = 0 })
             </dd>
           </div>
           <div className="rounded-2xl bg-paper p-3">
-            <dt className="text-xs text-ink-soft">Yearly profit before payments</dt>
+            <dt className="text-xs text-ink-soft"><GlossaryText text="NOI" /> / yr</dt>
             <dd className="mt-1 font-display text-xl font-semibold">{money(o.noi)}/yr</dd>
           </div>
           <div className="rounded-2xl bg-paper p-3">
@@ -190,7 +201,7 @@ export function SendWhatIf({ deal, me, role, preview, model }) {
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
   if (!model.touched) return null;
-  const text = () => whatIfMessage(model.original, model.base, model.offers);
+  const text = () => whatIfMessage(model.original, model.base, model.offers, role);
   const send = async () => {
     if (busy) return;
     if (preview) { setShow(true); setStatus('Preview: this is exactly what lands in your Messages when a real sign-in taps Send.'); return; }
