@@ -42,12 +42,12 @@ export const PLAN_DEFAULTS = {
   rehabStartWeek: 0, // when unit work begins
   lenderRate: 0, // short-term lender, interest only, % per year
   lenderPoints: 0, // % of each draw
-  bridgeRate: 10, // Plan 1A bridge rate, interest only, % per year
-  bridgePoints: 1, // Plan 1A bridge origination points (%)
-  bridgeProcessing: 1295, // Plan 1A bridge processing fee ($)
-  bridgeClosing: 0, // Plan 1A bridge title/closing costs ($)
-  bridgeDeferredMonths: 2, // Plan 1A deferred interest cushion (months)
-  bridgeTermMonths: 12, // Plan 1A bridge loan term (months)
+  bridgeRate: 10, // Plan 1B bridge rate, interest only, % per year
+  bridgePoints: 1, // Plan 1B bridge origination points (%)
+  bridgeProcessing: 1295, // Plan 1B bridge processing fee ($)
+  bridgeClosing: 0, // Plan 1B bridge title/closing costs ($)
+  bridgeDeferredMonths: 2, // Plan 1B deferred interest cushion (months)
+  bridgeTermMonths: 12, // Plan 1B bridge loan term (months)
   privateRate: 8, // Private pooled interest rate (% per year, no points)
   privateTermMonths: 12, // Private pooled loan term (months)
   privateMinParticipation: 20000, // Minimum private pool participation ($)

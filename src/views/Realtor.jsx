@@ -74,7 +74,7 @@ function RealtorOverview({ deal, me, preview, root, onJump, onOpenPanel, offerSt
     return () => { live = false; };
   }, [deal.id]);
 
-  const leadHeadline = summary?.title || (row?.name ? row.name.replace(/^[A-Z]\s*:\s*/, '') : 'Not shared yet');
+  const leadHeadline = summary?.title || (row?.name ? row.name.replace(/^(?:(?:Plan|Option)\s+)?(?:1[AB]|[A-Z])\s*[:—–-]\s*/i, '') : 'Not shared yet');
   const statusText = INTEREST[interest] || cap(deal.status);
   const nextStep = nextTask || summary?.steps?.[0]?.title || 'Share the offer with the seller';
   const planTotal = +(summary?.stepBudgets?.total || summary?.guide?.costSummary?.total || 0);
@@ -158,7 +158,7 @@ export default function Realtor({ deal, me, member, preview, tab }) {
   const fetchedOfferState = useSellerOffer(deal);
   const model = useDealModel(deal, { owner: false, onlyShared: preview ? 'realtor' : undefined });
   const offerState = model.liveSummary
-    ? { loaded: true, row: model.offers?.[0] || fetchedOfferState.row || null, summary: model.liveSummary }
+    ? { loaded: true, row: (model.offers || []).find((o) => o.is_lead) || model.offers?.[0] || fetchedOfferState.row || null, summary: model.liveSummary }
     : fetchedOfferState;
   const planRepairBudget = +(offerState.summary?.stepBudgets?.total || offerState.summary?.guide?.costSummary?.total || 0);
 

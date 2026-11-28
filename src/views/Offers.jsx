@@ -241,8 +241,8 @@ function BuildingNumbers({ base, setBase, o, owner = false, comps, onOpenNumbers
 // "$5,000 (month 12 refi)" reads "$5,000". The refinance happens when all 10 units are rented.
 const noMonth = (s) => (typeof s === 'string' ? s.replace(/\s*·\s*months?\s+\d+(\s*[–-]\s*\d+)?/gi, '').replace(/\s*\(month \d+ refi\)/gi, '') : s);
 
-export const letterOf =(o, i) => (/^([A-Z])\s*:/.exec(o.name)?.[1]) || String.fromCharCode(65 + i);
-export const titleOf = (o) => o.name.replace(/^[A-Z]\s*:\s*/, '');
+export const letterOf = (o, i) => (/^(?:(?:Plan|Option)\s+)?(1[AB]|[A-Z])\s*[:—–-]/i.exec(o?.name || '')?.[1]?.toUpperCase()) || String.fromCharCode(65 + i);
+export const titleOf = (o) => String(o?.name || '').replace(/^(?:(?:Plan|Option)\s+)?(?:1[AB]|[A-Z])\s*[:—–-]\s*/i, '');
 
 function StoryLines({ lines }) {
   return (
@@ -277,6 +277,7 @@ function StoryLines({ lines }) {
 // Each offer reads as its units-rented table and refinance plan. All math and estimates live in tap/hover overlays.
 export function OptionCard({ o, i, story, planHref, hideUnitsTable = false, shared = false }) {
   const hasUnitsGuide = !hideUnitsTable && isUnitsGuide(story?.unitsGuide);
+  const code = letterOf(o, i);
   const h = story?.headline;
   const primaryHeadlines = h ? [h.moneyIn, h.cashOut].filter(Boolean) : [];
   const secondaryHeadlines = h ? [h.sellerTotal, h.maxSellerAtRefi].filter(Boolean) : [];
@@ -284,7 +285,7 @@ export function OptionCard({ o, i, story, planHref, hideUnitsTable = false, shar
     <div className="rounded-3xl border-2 border-ink bg-white p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink font-display text-lg text-white">{letterOf(o, i)}</span>
+          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink font-display text-white ${code.length > 1 ? 'text-sm font-semibold' : 'text-lg'}`}>{code}</span>
           {o.is_lead && <span className="rounded-full bg-good/10 px-2.5 py-0.5 text-xs font-semibold text-good">Lead offer</span>}
         </div>
         {planHref && <a href={planHref} className="inline-flex min-h-[40px] items-center text-sm font-medium underline">Plans</a>}
@@ -566,7 +567,7 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
     }
   };
 
-  const sortedOffers = useMemo(() => [...(offers || [])].sort((a, b) => (b.is_lead ? 1 : 0) - (a.is_lead ? 1 : 0)), [offers]);
+  const sortedOffers = useMemo(() => [...(offers || [])].sort((a, b) => (b.is_lead ? 1 : 0) - (a.is_lead ? 1 : 0) || ((a.sort ?? 0) - (b.sort ?? 0))), [offers]);
   const planRehab = loadPlanLib && canPlan && planLib && sharedPlan ? planLib.overallRepairBudget(sharedPlan) : 0;
   const planOpex = loadPlanLib && canPlan && sharedPlan?.opex ? sharedPlan.opex : null;
   const planLaundry = loadPlanLib && canPlan && sharedPlan?.laundry ? sharedPlan.laundry : null;
@@ -648,11 +649,65 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
         )}
 
         <div className="grid items-start gap-4 lg:grid-cols-2">
-          {/* Option 1A: Bridge (lender) loan + merged plan + inline editable numbers */}
+          {/* Plan 1A: Seller financing + merged plan + inline editable numbers */}
           <section data-owner-offer="1a" className="space-y-3 rounded-3xl border-2 border-ink bg-white p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink font-display text-sm font-semibold text-white">1A</span>
+                <h3 className="font-display text-xl font-semibold leading-tight text-ink sm:text-2xl">Seller financing</h3>
+              </div>
+              {sellerOffer?.is_lead && (
+                <span className="rounded-full bg-good/10 px-2.5 py-0.5 text-xs font-semibold text-good">Lead offer</span>
+              )}
+            </div>
+
+            {sellerOffer && sellerStory ? (
+              <>
+                {isUnitsGuide(sellerStory?.unitsGuide) && (
+                  <UnitsRentedGuide guide={sellerStory.unitsGuide} shared={false} />
+                )}
+                <ExecutionPlanCard content={deal.seller_content} summary={sellerStory} plan={sharedPlan} />
+                <div className="space-y-2 border-t border-line pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-display text-base font-semibold text-ink">Edit Seller financing (1A) numbers</h4>
+                    {!sellerOffer.is_lead && (
+                      <Button kind="secondary" onClick={() => void setLead(sellerOffer)}>Set as lead offer</Button>
+                    )}
+                  </div>
+                  <OwnerNumbersPanel
+                    deal={deal}
+                    hideSummary
+                    lockedOfferId={sellerOffer.id}
+                    allowedGroups={['seller-note', 'rent-units', 'operating-costs', 'laundry-extras', 'repair-plan']}
+                  />
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-sm">
+                    {'share_realtor' in sellerOffer && (
+                      <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5">
+                        <input type="checkbox" className="h-4 w-4 rounded border-line accent-ink" checked={sellerOffer.share_realtor} onChange={(e) => patch(sellerOffer.id, { share_realtor: e.target.checked })} />
+                        Realtor sees offer
+                      </label>
+                    )}
+                    <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5">
+                      <input type="checkbox" className="h-4 w-4 rounded border-line accent-ink" checked={sellerOffer.share_reviewer} onChange={(e) => patch(sellerOffer.id, { share_reviewer: e.target.checked })} />
+                      Reviewer sees offer
+                    </label>
+                    <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5">
+                      <input type="checkbox" className="h-4 w-4 rounded border-line accent-ink" checked={sellerOffer.share_lender} onChange={(e) => patch(sellerOffer.id, { share_lender: e.target.checked })} />
+                      Lender sees offer
+                    </label>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <Empty>No seller financing offer found.</Empty>
+            )}
+          </section>
+
+          {/* Plan 1B: Bridge (lender) loan + merged plan + inline editable numbers */}
+          <section data-owner-offer="1b" className="space-y-3 rounded-3xl border-2 border-ink bg-white p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink font-display text-sm font-semibold text-white">1B</span>
                 <h3 className="font-display text-xl font-semibold leading-tight text-ink sm:text-2xl">Bridge (lender) loan</h3>
               </div>
               {bridgePkg && (
@@ -693,67 +748,13 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
             <ExecutionPlanCard content={deal.seller_content} summary={sellerStory} plan={sharedPlan} lenderMode />
 
             <div className="space-y-2 border-t border-line pt-3">
-              <h4 className="font-display text-base font-semibold text-ink">Edit Bridge (1A) numbers</h4>
+              <h4 className="font-display text-base font-semibold text-ink">Edit Bridge (1B) numbers</h4>
               <OwnerNumbersPanel
                 deal={deal}
                 hideSummary
                 allowedGroups={['lender-refi', 'rent-units', 'operating-costs', 'laundry-extras', 'repair-plan']}
               />
             </div>
-          </section>
-
-          {/* Option 1B: Seller financing + merged plan + inline editable numbers */}
-          <section data-owner-offer="1b" className="space-y-3 rounded-3xl border-2 border-ink bg-white p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink font-display text-sm font-semibold text-white">1B</span>
-                <h3 className="font-display text-xl font-semibold leading-tight text-ink sm:text-2xl">Seller financing</h3>
-              </div>
-              {sellerOffer?.is_lead && (
-                <span className="rounded-full bg-good/10 px-2.5 py-0.5 text-xs font-semibold text-good">Lead offer</span>
-              )}
-            </div>
-
-            {sellerOffer && sellerStory ? (
-              <>
-                {isUnitsGuide(sellerStory?.unitsGuide) && (
-                  <UnitsRentedGuide guide={sellerStory.unitsGuide} shared={false} />
-                )}
-                <ExecutionPlanCard content={deal.seller_content} summary={sellerStory} plan={sharedPlan} />
-                <div className="space-y-2 border-t border-line pt-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="font-display text-base font-semibold text-ink">Edit Seller financing (1B) numbers</h4>
-                    {!sellerOffer.is_lead && (
-                      <Button kind="secondary" onClick={() => void setLead(sellerOffer)}>Set as lead offer</Button>
-                    )}
-                  </div>
-                  <OwnerNumbersPanel
-                    deal={deal}
-                    hideSummary
-                    lockedOfferId={sellerOffer.id}
-                    allowedGroups={['seller-note', 'rent-units', 'operating-costs', 'laundry-extras', 'repair-plan']}
-                  />
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-sm">
-                    {'share_realtor' in sellerOffer && (
-                      <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5">
-                        <input type="checkbox" className="h-4 w-4 rounded border-line accent-ink" checked={sellerOffer.share_realtor} onChange={(e) => patch(sellerOffer.id, { share_realtor: e.target.checked })} />
-                        Realtor sees offer
-                      </label>
-                    )}
-                    <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5">
-                      <input type="checkbox" className="h-4 w-4 rounded border-line accent-ink" checked={sellerOffer.share_reviewer} onChange={(e) => patch(sellerOffer.id, { share_reviewer: e.target.checked })} />
-                      Reviewer sees offer
-                    </label>
-                    <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5">
-                      <input type="checkbox" className="h-4 w-4 rounded border-line accent-ink" checked={sellerOffer.share_lender} onChange={(e) => patch(sellerOffer.id, { share_lender: e.target.checked })} />
-                      Lender sees offer
-                    </label>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <Empty>No seller financing offer found.</Empty>
-            )}
           </section>
         </div>
       </div>

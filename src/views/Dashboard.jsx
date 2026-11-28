@@ -102,6 +102,20 @@ export default function Dashboard({ deal, me, role = 'owner', preview, onJump, o
           </Tile>
           <Tile label="Repairs">{money(o.b.rehab)}</Tile>
         </dl>
+        {owner && (
+          <a
+            data-glance-plan-order
+            href={`${root}/offers`}
+            onClick={onJump ? (e) => { e.preventDefault(); onJump('offers', root); } : undefined}
+            className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-paper px-2.5 py-1.5 text-xs font-medium text-ink transition hover:bg-warm-soft"
+          >
+            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center rounded-full bg-ink px-2 py-0.5 text-[11px] font-semibold text-white">1A Seller financing</span>
+              <span className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-ink">1B Bridge</span>
+            </span>
+            <span className="shrink-0 text-[11px] text-ink-soft">Compare →</span>
+          </a>
+        )}
         {owner && model.saved && model.saved !== 'Saved' && (
           <div role="status" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink">
             <span>{model.saved}</span>
