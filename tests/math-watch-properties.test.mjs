@@ -1,0 +1,299 @@
+// Math Watch Layer 1 (property-based): fast-check fuzzing over operating/opex/laundry,
+// takeout LTV/DSCR caps, monthlyPlan cash-flow conservation, and what-if rent/unit grids.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fc from 'fast-check';
+
+import { computeTakeout, operating } from '../src/lib/dealmath.js';
+import { computeLaundry, computeOpex } from '../src/lib/opex.js';
+import { monthlyPlan } from '../src/lib/dealplan.js';
+import { whatIfGrid, whatIfViews } from '../src/lib/rangeValue.js';
+
+const CHARLOTTE_OPEX = {
+  taxesAnnual: 13544,
+  insuranceAnnual: 6500,
+  waterSewerTrashAnnual: 12000,
+  commonAreaUtilitiesAnnual: 1800,
+  wifiAnnual: 1140,
+  camerasAnnual: 200,
+  mgmtHelpAnnual: 1200,
+  snowLawnAnnual: 3000,
+  rentalRegPerUnitAnnual: 15,
+  reservesPerUnitAnnual: 450,
+  vacancyPct: 5,
+  repairsMaintPct: 8,
+  wifiRentAddPerUnit: 30,
+  waterBillBackPct: 75,
+  capRate: 9,
+};
+
+const CHARLOTTE_LAUNDRY = {
+  enabled: true,
+  stacks: 2,
+  loadsPerUnitPerWeek: 3,
+  pricePerLoad: 4,
+  utilityPerLoad: 0.45,
+  cardSharePct: 60,
+  cardFeePct: 4,
+  readerFeesAnnual: 480,
+  repairsPerStackAnnual: 250,
+};
+
+const near = (a, b, tol = 0.05) => Math.abs(a - b) <= tol;
+const isFiniteNum = (v) => typeof v === 'number' && Number.isFinite(v);
+
+test('property: operating(), computeOpex(), and computeLaundry() conserve NOI and remain monotonic', () => {
+  fc.assert(
+    fc.property(
+      fc.integer({ min: 780, max: 1150 }),
+      fc.integer({ min: 0, max: 10 }),
+      fc.integer({ min: 0, max: 15 }),
+      fc.integer({ min: 0, max: 100 }),
+      fc.double({ min: 6.5, max: 11.5, noNaN: true }),
+      (rent, rentedUnits, vacancyPct, billBackPct, capRate) => {
+        const opex = { ...CHARLOTTE_OPEX, vacancyPct, waterBillBackPct: billBackPct, capRate };
+        const calc = computeOpex({
+          opex,
+          laundry: CHARLOTTE_LAUNDRY,
+          units: 10,
+          rentedUnits,
+          grossRentMonthly: rentedUnits * rent,
+          applyVacancy: true,
+          capRate,
+        });
+
+        assert.ok(calc, 'computeOpex should return object');
+        for (const v of [
+          calc.grossMonthly,
+          calc.effectiveRentMonthly,
+          calc.waterBillBackMonthly,
+          calc.laundryNetMonthly,
+          calc.totalExpensesMonthly,
+          calc.noiMonthly,
+          calc.noiAnnual,
+          calc.value,
+        ]) {
+          assert.ok(isFiniteNum(v), `non-finite opex field: ${v}`);
+        }
+
+        const expectedNoiMo =
+          calc.effectiveRentMonthly +
+          calc.waterBillBackMonthly +
+          calc.laundryNetMonthly -
+          calc.totalExpensesMonthly;
+        assert.ok(near(calc.noiMonthly, expectedNoiMo, 0.02), `NOI mismatch ${calc.noiMonthly} vs ${expectedNoiMo}`);
+        assert.ok(near(calc.noiAnnual, calc.noiMonthly * 12, 0.1));
+
+        // Operating wrapper parity
+        const op = operating({
+          units: 10,
+          rent,
+          vacancyPct,
+          valueCapRate: capRate,
+          opex,
+          laundry: CHARLOTTE_LAUNDRY,
+        });
+        assert.ok(isFiniteNum(op.noi) && isFiniteNum(op.gpr) && isFiniteNum(op.egi));
+
+        // Higher rent strictly increases NOI when at least 1 unit rented and vacancy < 100
+        if (rentedUnits > 0 && vacancyPct < 100) {
+          const higher = computeOpex({
+            opex,
+            laundry: CHARLOTTE_LAUNDRY,
+            units: 10,
+            rentedUnits,
+            grossRentMonthly: rentedUnits * (rent + 50),
+            applyVacancy: true,
+            capRate,
+          });
+          assert.ok(higher.noiMonthly > calc.noiMonthly, 'higher rent must increase NOI');
+        }
+
+        // Higher water bill-back increases NOI when at least 1 unit is rented
+        if (rentedUnits > 0 && billBackPct < 100) {
+          const higherWb = computeOpex({
+            opex: { ...opex, waterBillBackPct: Math.min(100, billBackPct + 10) },
+            laundry: CHARLOTTE_LAUNDRY,
+            units: 10,
+            rentedUnits,
+            grossRentMonthly: rentedUnits * rent,
+            applyVacancy: true,
+            capRate,
+          });
+          assert.ok(higherWb.noiMonthly >= calc.noiMonthly, 'higher water bill-back must not lower NOI');
+        }
+
+        const laundry = computeLaundry(CHARLOTTE_LAUNDRY, rentedUnits);
+        assert.ok(near(laundry.netAnnual, laundry.grossAnnual - laundry.costsAnnual, 0.01));
+      }
+    ),
+    { numRuns: 150 }
+  );
+});
+
+test('property: computeTakeout() obeys min(LTV, DSCR) caps and rate monotonicity', () => {
+  fc.assert(
+    fc.property(
+      fc.integer({ min: 20000, max: 140000 }),
+      fc.integer({ min: 300000, max: 1500000 }),
+      fc.double({ min: 5, max: 12, noNaN: true }),
+      fc.integer({ min: 65, max: 85 }),
+      fc.double({ min: 1.15, max: 1.45, noNaN: true }),
+      (noiAnnual, value, refiRate, refiLtv, refiDscr) => {
+        const t = computeTakeout({
+          noiAnnual,
+          value,
+          refiRate,
+          refiYears: 25,
+          refiLtv,
+          refiDscr,
+          refiFeesPct: 1.5,
+          refiFeesFlat: 2500,
+        });
+        assert.ok(isFiniteNum(t.fundedLoan) && t.fundedLoan >= 0);
+        assert.ok(isFiniteNum(t.ltvCapacity) && isFiniteNum(t.dscrCapacity));
+        assert.ok(t.fundedLoan <= t.ltvCapacity + 1, `loan ${t.fundedLoan} > ltvCapacity ${t.ltvCapacity}`);
+        assert.ok(t.fundedLoan <= t.dscrCapacity + 1, `loan ${t.fundedLoan} > dscrCapacity ${t.dscrCapacity}`);
+        assert.ok(near(t.fundedLoan, Math.min(t.ltvCapacity, t.dscrCapacity), 1), 'fundedLoan should match min(ltvCapacity, dscrCapacity)');
+
+        const higherRate = computeTakeout({
+          noiAnnual,
+          value,
+          refiRate: refiRate + 1.5,
+          refiYears: 25,
+          refiLtv,
+          refiDscr,
+          refiFeesPct: 1.5,
+          refiFeesFlat: 2500,
+        });
+        assert.ok(higherRate.dscrCapacity <= t.dscrCapacity + 0.01, 'higher rate must not raise DSCR capacity');
+      }
+    ),
+    { numRuns: 150 }
+  );
+});
+
+test('property: monthlyPlan() conserves row cash flows and has no NaN/false-payoff across structures', () => {
+  const structures = fc.constantFrom('seller_rehab', 'master_lease', 'partnership', 'wrap');
+  fc.assert(
+    fc.property(
+      structures,
+      fc.integer({ min: 780, max: 1115 }),
+      fc.double({ min: 5, max: 14, noNaN: true }),
+      fc.integer({ min: 65, max: 85 }),
+      fc.integer({ min: 0, max: 40000 }),
+      (structure, rent, lenderRate, refiLtv, contingency) => {
+        const base = {
+          units: 10,
+          rent,
+          vacancyPct: 5,
+          taxes: 13544,
+          insurance: 6500,
+          waterMo: 1000,
+          reservesPerUnit: 450,
+          valueCapRate: 9,
+          purchasePrice: 275000,
+          refiRate: 7.25,
+          refiYears: 25,
+          refiLtv,
+          refiDscr: 1.25,
+          opex: CHARLOTTE_OPEX,
+          laundry: CHARLOTTE_LAUNDRY,
+        };
+        const plan = {
+          refiMonth: 12,
+          months: 18,
+          sellerLoanBalance: 275000,
+          sellerLoanRate: 6.5,
+          sellerLoanYears: 25,
+          lenderRate,
+          lenderPoints: 1,
+          contingency,
+          opex: CHARLOTTE_OPEX,
+          laundry: CHARLOTTE_LAUNDRY,
+          costs: [{ label: 'Work', cost: 25000 + contingency, start: 0, end: 2 }],
+          units: Array.from({ length: 10 }, (_, idx) => ({
+            id: String(idx + 1),
+            rehab: 3000,
+            ready: idx === 0 ? 0 : idx * 2,
+            occupied: idx === 0,
+          })),
+        };
+        const inputsByStructure = {
+          seller_rehab: { sellerFund: 150000, buyerSplitPct: 50, fillTarget: 10, closing: 5000 },
+          master_lease: { price: 325000, payment: 2200, creditPct: 25, sellerAdvances: 10000, exerciseClosing: 5000 },
+          partnership: { buyout: 325000, stepUp: 2400, monthsToBuyout: 12, sellerAdvances: 10000, closing: 5000 },
+          wrap: { price: 325000, note: 275000, rate: 6.5, amortYears: 25, billsFromRent: true },
+        };
+
+        const res = monthlyPlan(structure, inputsByStructure[structure], base, plan);
+        assert.ok(Array.isArray(res.rows) && res.rows.length === 18);
+
+        for (const r of res.rows) {
+          for (const v of [r.collected, r.mgmt, r.fixed, r.noi, r.seller, r.bank, r.interest, r.costTotal, r.fromPool, r.draw, r.keeps, r.cumulative]) {
+            assert.ok(isFiniteNum(v), `non-finite row value in ${structure} m=${r.month}: ${v}`);
+          }
+          // Conservation check for standard rows (excluding wrap billsFromRent carried-bills deferral through refi month)
+          if (!(structure === 'wrap' && inputsByStructure.wrap.billsFromRent && r.month <= 12)) {
+            const refiExtra = r.refi && r.refi.left > 0 ? r.refi.left : 0;
+            if (structure !== 'seller_rehab') {
+              const lhs = r.noi - r.reserves - r.seller - r.bank - r.interest - r.costTotal + r.fromPool + (r.draw - r.points) + refiExtra;
+              assert.ok(near(lhs, r.keeps, 1.5), `${structure} m=${r.month} row cash mismatch ${lhs} vs ${r.keeps}`);
+            } else {
+              // In seller_rehab, extra cash after sellerLoan + interest is split between seller and buyer (keeps)
+              const grossCashIn = r.noi - r.reserves - r.bank - r.interest - r.costTotal + r.fromPool + (r.draw - r.points) + refiExtra;
+              assert.ok(near(grossCashIn - r.seller, r.keeps, 1.5), `seller_rehab m=${r.month} mismatch ${grossCashIn - r.seller} vs ${r.keeps}`);
+            }
+          }
+        }
+
+        if (res.exit && res.exit.left < 0) {
+          assert.ok(res.totals.buyerCashTotal >= -res.exit.left - 1, 'shortfall at refi must add to buyerCashTotal');
+        }
+      }
+    ),
+    { numRuns: 150 }
+  );
+});
+
+test('property: whatIfViews() and whatIfGrid() produce finite monotonic results', () => {
+  const sampleData = {
+    ourRent: 1000,
+    capRate: 9,
+    allIn: 450000,
+    caps: [8, 9, 10],
+    marketRange: {
+      low: 850,
+      high: 1150,
+      defaultRent: 1000,
+      units: 10,
+      capRate: 9,
+      allIn: 450000,
+      opex: CHARLOTTE_OPEX,
+      laundry: CHARLOTTE_LAUNDRY,
+    },
+    views: [
+      { key: 'asis', label: 'As is', rented: 1, total: 10, rentMo: 1000, costsMo: 3000, netYr: -24000, value: 0 },
+      { key: 'after', label: 'Full', rented: 10, total: 10, rentMo: 9500, costsMo: 4000, netYr: 66000, value: 733333 },
+    ],
+  };
+
+  fc.assert(
+    fc.property(fc.integer({ min: 780, max: 1150 }), (rent) => {
+      const views = whatIfViews(sampleData, rent);
+      const viewsHigher = whatIfViews(sampleData, rent + 25);
+      const afterLo = views.find((v) => v.key === 'after');
+      const afterHi = viewsHigher.find((v) => v.key === 'after');
+      assert.ok(isFiniteNum(afterLo.value) && isFiniteNum(afterLo.netYr));
+      assert.ok(afterHi.value > afterLo.value, 'higher rent must increase stabilized value');
+
+      const grid = whatIfGrid(sampleData, rent);
+      assert.ok(Array.isArray(grid) && grid.length > 0);
+      for (let i = 1; i < grid.length; i++) {
+        assert.ok(grid[i].rent > grid[i - 1].rent);
+        assert.ok(grid[i].cells[0].value >= grid[i - 1].cells[0].value);
+      }
+    }),
+    { numRuns: 120 }
+  );
+});

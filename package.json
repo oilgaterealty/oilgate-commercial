@@ -8,7 +8,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs tests/test-apply-migrations.mjs",
-    "math-watch": "node --test tests/math-watch.test.mjs"
+    "math-watch": "node --test tests/math-watch.test.mjs",
+    "math-watch:dom": "node tests/math-watch-dom.mjs",
+    "math-watch:props": "node --test tests/math-watch-properties.test.mjs"
   },
   "dependencies": {
     "@huggingface/transformers": "3.8.1",
@@ -20,6 +22,7 @@
     "@playwright/test": "^1.65.1",
     "@tailwindcss/vite": "4.1.14",
     "@vitejs/plugin-react": "5.0.4",
+    "fast-check": "^4.11.0",
     "tailwindcss": "4.1.14",
     "vite": "7.1.9"
   }

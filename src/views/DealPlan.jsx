@@ -272,19 +272,26 @@ export function DealPlanView({ result, base, offers, selected, onSelect, setBase
           </div>)}
         </div>
         <Card className="!p-0">
+          {(() => {
+            const rowOtherIncome = (row) => Math.round((row.noi - (row.collected - (row.mgmt + row.fixed))) * 100) / 100;
+            const hasOtherIncome = result.rows.some((r) => Math.abs(rowOtherIncome(r)) >= 0.5);
+            return (
           <div className="overflow-x-auto rounded-2xl" tabIndex={0} role="region" aria-label="Step-by-step cash flow">
             <table className="w-full min-w-[1240px] border-collapse text-right text-xs tabular-nums">
               <thead className="bg-ink text-white"><tr>
-                {['Step', 'Units renting', 'Rent in', 'Running costs', 'Seller', 'Bank', 'Loan interest', 'One-time costs', 'Paid by', 'Left over', 'Running total'].map((label, i) => <th scope="col" key={label} className={`px-3 py-3 ${i === 0 ? 'sticky left-0 z-10 bg-ink text-left' : ''}`}>
-                  {label === 'Running costs' ? <PlanOverlay lines={runningDetails}>{label}</PlanOverlay> : label === 'Left over' ? <PlanOverlay lines={['Left over each month after every bill.']}>{label}</PlanOverlay> : label}
+                {['Step', 'Units renting', 'Rent in', ...(hasOtherIncome ? ['Water & laundry'] : []), 'Running costs', 'Seller', 'Bank', 'Loan interest', 'One-time costs', 'Paid by', 'Left over', 'Running total'].map((label, i) => <th scope="col" key={label} className={`px-3 py-3 ${i === 0 ? 'sticky left-0 z-10 bg-ink text-left' : ''}`}>
+                  {label === 'Running costs' ? <PlanOverlay lines={runningDetails}>{label}</PlanOverlay> : label === 'Water & laundry' ? <PlanOverlay lines={['Water bill-back plus net laundry income included in NOI and Left over.']}>{label}</PlanOverlay> : label === 'Left over' ? <PlanOverlay lines={['Left over each month after every bill.']}>{label}</PlanOverlay> : label}
                 </th>)}
               </tr></thead>
-              <tbody>{result.rows.map((row, step) => <tr key={row.month} className={`${stageColors[row.stage]} border-t border-line ${row.refi ? 'font-semibold ring-2 ring-inset ring-ink' : ''}`}>
+              <tbody>{result.rows.map((row, step) => {
+                const otherInc = rowOtherIncome(row);
+                return <tr key={row.month} className={`${stageColors[row.stage]} border-t border-line ${row.refi ? 'font-semibold ring-2 ring-inset ring-ink' : ''}`}>
                 <th scope="row" className={`sticky left-0 z-10 px-3 py-3 text-left ${stageColors[row.stage]}`}><PlanOverlay lines={row.refi ? explain('Refinance') : []}>{step + 1}{row.refi ? ' ↗' : ''}</PlanOverlay></th>
                 <td className="px-3 py-2"><PlanOverlay label={`Step ${step + 1} renting units`} lines={[row.rentingIds.length ? row.rentingIds.map((id) => `Unit ${id}`).join(', ') : 'No units renting', ...sources]}>
                   {row.renting} of {row.total}<span className="ml-1 inline-flex flex-wrap gap-1">{row.newIds.map((id) => <span key={id} className="rounded bg-white/80 px-1.5 py-0.5">+{id}</span>)}</span>
                 </PlanOverlay></td>
                 <td className="px-3 py-2">{money(row.collected)}</td>
+                {hasOtherIncome && <td className="px-3 py-2">{otherInc > 0 ? `+${money(otherInc)}` : money(otherInc)}</td>}
                 <td className="px-3 py-2"><PlanOverlay lines={[`Management ${money(row.mgmt)}; fixed ${money(row.fixed)}`, ...runningDetails]}>{money(row.mgmt + row.fixed)}</PlanOverlay></td>
                 <td className="px-3 py-2"><PlanOverlay lines={sellerDetails}>{money(row.seller)}</PlanOverlay></td>
                 <td className="px-3 py-2">{money(row.bank)}</td>
@@ -293,9 +300,12 @@ export function DealPlanView({ result, base, offers, selected, onSelect, setBase
                 <td className="px-3 py-2">{row.fromPool > 0 && <span className="block">seller’s money {money(row.fromPool)}</span>}{row.draw > 0 && <span className="block">loan {money(row.draw)}</span>}{!row.fromPool && !row.draw && '—'}</td>
                 <td className={`px-3 py-2 ${tone(row.keeps)}`}>{money(row.keeps)}</td>
                 <td className={`px-3 py-2 ${tone(row.cumulative)}`}>{money(row.cumulative)}</td>
-              </tr>)}</tbody>
+              </tr>;
+              })}</tbody>
             </table>
           </div>
+            );
+          })()}
         </Card>
         <Card className="!p-4"><CardTitle>Lease-up order</CardTitle>
           <div className="flex flex-wrap gap-2">{result.units.map((unit, idx) => {

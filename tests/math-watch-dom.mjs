@@ -1,0 +1,733 @@
+// Math Watch Layer 1 (Rendered DOM): boots Vite with offline mocked Supabase,
+// renders Owner, Lender (Bridge/Private/DSCR), Reviewer, Realtor, and Seller views in Playwright Chromium,
+// and asserts: (1) zero NaN/Infinity/undefined, (2) every visible sum/waterfall/breakdown adds up within $1,
+// (3) same labeled numbers match within $1 across all roles, (4) Seller DOM isolation holds.
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { chromium } from '@playwright/test';
+
+import { buildLeadGuide, offerSellerSummary } from '../src/lib/dealplan.js';
+import { computeOpex } from '../src/lib/opex.js';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(__dirname, '..');
+
+const CHARLOTTE_OPEX = {
+  taxesAnnual: 13544,
+  insuranceAnnual: 6500,
+  waterSewerTrashAnnual: 12000,
+  commonAreaUtilitiesAnnual: 1800,
+  wifiAnnual: 1140,
+  camerasAnnual: 200,
+  mgmtHelpAnnual: 1200,
+  snowLawnAnnual: 3000,
+  rentalRegPerUnitAnnual: 15,
+  reservesPerUnitAnnual: 450,
+  vacancyPct: 5,
+  repairsMaintPct: 8,
+  wifiRentAddPerUnit: 30,
+  waterBillBackPct: 75,
+  capRate: 9,
+};
+
+const CHARLOTTE_LAUNDRY = {
+  enabled: true,
+  stacks: 2,
+  loadsPerUnitPerWeek: 3,
+  pricePerLoad: 4,
+  utilityPerLoad: 0.45,
+  cardSharePct: 60,
+  cardFeePct: 4,
+  readerFeesAnnual: 480,
+  repairsPerStackAnnual: 250,
+};
+
+const CHARLOTTE_UNITS = [
+  { id: '9', rehab: 0, ready: 0, occupied: true },
+  { id: '1', rehab: 8000, ready: 6, occupied: false },
+  { id: '2', rehab: 8000, ready: 6, occupied: false },
+  { id: '3', rehab: 18000, ready: 14, occupied: false },
+  { id: '4', rehab: 18000, ready: 22, occupied: false },
+  { id: '5', rehab: 12000, ready: 5, occupied: false },
+  { id: '6', rehab: 18000, ready: 14, occupied: false },
+  { id: '7', rehab: 15000, ready: 9, occupied: false },
+  { id: '8', rehab: 12000, ready: 5, occupied: false },
+  { id: '10', rehab: 17000, ready: 18, occupied: false },
+];
+
+const CHARLOTTE_COSTS = [
+  { label: 'Security cameras & locks', group: 'security', cost: 2500, start: 0, end: 1 },
+  { label: 'Laundry machines & setup', group: 'laundry', cost: 3500, start: 0, end: 1 },
+  { label: 'Permits & diligence', group: 'diligence', cost: 2000, start: 0, end: 1 },
+  { label: 'Common area & roof work', group: 'building', cost: 12000, start: 1, end: 4 },
+];
+
+const CHARLOTTE_PLAN = {
+  refiMonth: 12,
+  leaseUpWeeks: 4,
+  rehabStartWeek: 0,
+  sellerLoanBalance: 275000,
+  sellerLoanRate: 6.5,
+  sellerLoanYears: 25,
+  lenderRate: 10,
+  lenderPoints: 1,
+  contingency: 20000,
+  opex: CHARLOTTE_OPEX,
+  laundry: CHARLOTTE_LAUNDRY,
+  costs: CHARLOTTE_COSTS,
+  units: CHARLOTTE_UNITS,
+};
+
+const CHARLOTTE_BASE = {
+  units: 10,
+  rent: 1000,
+  marketRentLow: 950,
+  marketRentHigh: 1150,
+  vacancyPct: 5,
+  taxes: 13544,
+  insurance: 6500,
+  waterMo: 1000,
+  emptyUnitUtilMo: 0,
+  reservesPerUnit: 450,
+  valueCapRate: 9,
+  purchasePrice: 275000,
+  askPrice: 375000,
+  ourOffer: 325000,
+  bridgeClosing: 5500,
+  bridgeRate: 10,
+  bridgePointsPct: 1,
+  bridgeProcessing: 1295,
+  bridgeDeferredMonths: 2,
+  refiRate: 7.25,
+  refiYears: 25,
+  refiLtv: 75,
+  refiDscr: 1.25,
+  refiFeesPct: 1.5,
+  refiFeesFlat: 2500,
+  refiReserve: 0,
+  opex: CHARLOTTE_OPEX,
+  laundry: CHARLOTTE_LAUNDRY,
+};
+
+const DEAL_ID = '11111111-1111-4111-8111-111111111111';
+
+function buildFixtureData() {
+  const opexCalc = computeOpex({
+    opex: CHARLOTTE_OPEX,
+    laundry: CHARLOTTE_LAUNDRY,
+    units: 10,
+    rentedUnits: 10,
+    grossRentMonthly: 10000,
+    applyVacancy: true,
+    capRate: 9,
+  });
+  const baseWithVal = { ...CHARLOTTE_BASE, value: opexCalc.value };
+
+  const offer1A = {
+    id: '22222222-2222-4222-8222-222222222221',
+    deal_id: DEAL_ID,
+    structure: 'wrap',
+    name: '1A: Seller financing',
+    is_lead: true,
+    sort: 1,
+    share_realtor: true,
+    share_reviewer: true,
+    share_lender: true,
+    inputs: {
+      price: 325000,
+      note: 275000,
+      rate: 6.5,
+      amortYears: 25,
+      billsFromRent: true,
+      renoFromSeller: true,
+      renoRate: 8,
+      closing: 4500,
+    },
+  };
+  const offer1B = {
+    id: '22222222-2222-4222-8222-222222222222',
+    deal_id: DEAL_ID,
+    structure: 'cash',
+    name: '1B: Bridge (lender) loan',
+    is_lead: false,
+    sort: 2,
+    share_realtor: false,
+    share_reviewer: false,
+    share_lender: true,
+    inputs: {
+      price: 275000,
+      downPct: 0,
+      rate: 10,
+      years: 1,
+      closingPct: 2,
+    },
+  };
+
+  const guide = buildLeadGuide(baseWithVal, CHARLOTTE_PLAN, offer1A, []);
+  const sellerSummary1A = offerSellerSummary(offer1A.structure, offer1A.inputs, baseWithVal, CHARLOTTE_PLAN, []);
+  offer1A.seller_summary = { ...sellerSummary1A, guide };
+  offer1B.seller_summary = {
+    ...offerSellerSummary(offer1B.structure, offer1B.inputs, baseWithVal, CHARLOTTE_PLAN, []),
+    guide,
+  };
+
+  const deal = {
+    id: DEAL_ID,
+    slug: 'charlotte',
+    title: '2327 Charlotte Ave',
+    address: '2327 Charlotte Ave, Charlotte, NC',
+    status: 'active',
+    buyer_name: 'Oilgate Buyer',
+    seller_name: 'Property Seller',
+    deal_plan: CHARLOTTE_PLAN,
+    seller_content: {
+      headline: 'A clear path to close on both parcels',
+      intro: 'Side-by-side summary for the Charlotte property.',
+      protections: ['Written milestone dates', 'Monthly rent collection reports'],
+    },
+  };
+
+  return { deal, base: baseWithVal, offers: [offer1A, offer1B], guide, opexCalc };
+}
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      srv.close(() => resolve(addr.port));
+    });
+  });
+}
+
+async function waitForHttp(url, timeoutMs = 30000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const r = await fetch(url);
+      if (r.ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error(`Timed out waiting for Vite at ${url}`);
+}
+
+function parseMoney(text) {
+  if (!text) return null;
+  const cleaned = String(text).replace(/−/g, '-').trim();
+  const m = cleaned.match(/([+-]?)\s*\$\s*([\d,]+(?:\.\d+)?)/);
+  if (!m) return null;
+  const n = Number(m[2].replace(/,/g, ''));
+  if (!Number.isFinite(n)) return null;
+  // Detect leading minus sign anywhere right before $
+  const prefix = cleaned.slice(0, m.index + (m[1] ? m[1].length : 0));
+  const isNeg = m[1] === '-' || /-\s*$/.test(prefix);
+  return isNeg ? -n : n;
+}
+
+async function installMockRoutes(page, fixture, role) {
+  const userId = `00000000-0000-4000-8000-0000000000${role === 'owner' ? '01' : role === 'lender' ? '02' : role === 'reviewer' ? '03' : role === 'realtor' ? '04' : '05'}`;
+  const email = `${role}@fixture.invalid`;
+  const sessionObj = {
+    access_token: 'mock-access-token',
+    token_type: 'bearer',
+    expires_in: 3600,
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    refresh_token: 'mock-refresh-token',
+    user: { id: userId, email, role: 'authenticated', aud: 'authenticated' },
+  };
+
+  await page.addInitScript((sess) => {
+    window.localStorage.setItem('sb-mock-auth-token', JSON.stringify(sess));
+  }, sessionObj);
+
+  await page.route('https://mock.supabase.co/**', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const path = url.pathname;
+    const accept = req.headers().accept || '';
+    const isSingle = accept.includes('application/vnd.pgrst.object+json');
+    const reply = (data, status = 200) =>
+      route.fulfill({
+        status,
+        contentType: 'application/json',
+        body: JSON.stringify(data),
+      });
+
+    if (path.startsWith('/auth/v1/user')) return reply(sessionObj.user);
+    if (path.startsWith('/auth/v1/token')) return reply(sessionObj);
+
+    if (path.startsWith('/rest/v1/rpc/')) {
+      const fn = path.replace('/rest/v1/rpc/', '');
+      if (fn === 'commercial_my_role') return reply(role);
+      if (fn === 'commercial_get_lead_offer') {
+        const lead = fixture.offers.filter((o) => o.is_lead);
+        return reply(lead);
+      }
+      if (fn === 'commercial_get_lead_guide') return reply(fixture.guide);
+      if (fn === 'commercial_get_seller_offer') {
+        const lead = fixture.offers[0];
+        const sellerRow = {
+          id: lead.id,
+          deal_id: DEAL_ID,
+          structure: lead.structure,
+          name: lead.name,
+          seller_summary: lead.seller_summary,
+        };
+        return reply([sellerRow]);
+      }
+      if (fn === 'commercial_realtor_has_seller') return reply(true);
+      if (fn === 'commercial_signin_activity') return reply([]);
+      return reply(null);
+    }
+
+    if (path.startsWith('/rest/v1/')) {
+      const table = path.replace('/rest/v1/', '');
+      if (table === 'commercial_owners') {
+        return reply(role === 'owner' ? [{ email }] : []);
+      }
+      if (table === 'commercial_deals') {
+        const dealPayload = role === 'seller'
+          ? { id: fixture.deal.id, slug: fixture.deal.slug, title: fixture.deal.title, address: fixture.deal.address, status: fixture.deal.status, seller_content: fixture.deal.seller_content }
+          : fixture.deal;
+        return reply(isSingle ? dealPayload : [dealPayload]);
+      }
+      if (table === 'commercial_members') {
+        const m = {
+          deal_id: DEAL_ID,
+          email,
+          role,
+          display_name: `Fixture ${role}`,
+          company: 'Oilgate Fixture',
+          default_lens: 'bridge',
+          ntfy_topic: '',
+        };
+        return reply(isSingle ? m : [m]);
+      }
+      if (table === 'commercial_models') {
+        const row = { deal_id: DEAL_ID, base: fixture.base };
+        return reply(isSingle ? row : [row]);
+      }
+      if (table === 'commercial_offers') {
+        if (role === 'owner') return reply(fixture.offers);
+        const col = `share_${role}`;
+        return reply(fixture.offers.filter((o) => o[col]));
+      }
+      if (table === 'commercial_settings') {
+        const keyParam = url.searchParams.get('key') || '';
+        if (keyParam.includes('deal_plan:')) {
+          const row = { key: 'deal_plan:charlotte', value: CHARLOTTE_PLAN };
+          return reply(isSingle ? row : [row]);
+        }
+        return reply(isSingle ? null : []);
+      }
+      if (table === 'commercial_seller_loans') {
+        const loan = { deal_id: DEAL_ID, details: { balance: 275000, lender: 'Fahey Bank', payment: 1857, rate: 6.5, maturity: '2028' } };
+        return reply(isSingle ? loan : [loan]);
+      }
+      if (table === 'commercial_lender_terms') {
+        return reply([]);
+      }
+      return reply(isSingle ? null : []);
+    }
+
+    return reply({});
+  });
+
+  await page.route('wss://mock.supabase.co/**', (route) => route.abort());
+}
+
+async function expandAndAuditPage(page, label, failures, metrics) {
+  // Wait for Loading... to settle
+  await page.waitForFunction(() => !document.body.innerText.includes('Loading…'), { timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(450);
+
+  // Expand collapsible groups so hidden breakdowns are rendered and checked
+  const expandSelectors = [
+    '[data-owner-offers-group]',
+    '[data-opex-group] button',
+    '[data-cost-group]',
+    '[data-plan-timeline]',
+    'button:has-text("Rent & value")',
+    'button:has-text("Operating costs")',
+  ];
+  for (const sel of expandSelectors) {
+    const loc = page.locator(sel);
+    const n = await loc.count();
+    for (let i = 0; i < n; i++) {
+      const btn = loc.nth(i);
+      if (!(await btn.isVisible().catch(() => false))) continue;
+      const expanded = await btn.getAttribute('aria-expanded');
+      if (expanded === 'false') {
+        await btn.click({ timeout: 2000 }).catch(() => {});
+        await page.waitForTimeout(50);
+      }
+    }
+  }
+  // Second pass for newly mounted nested opex/cost groups inside Rent & value
+  for (const sel of ['[data-opex-group] button', '[data-cost-group]']) {
+    const loc = page.locator(sel);
+    const n = await loc.count();
+    for (let i = 0; i < n; i++) {
+      const btn = loc.nth(i);
+      if (!(await btn.isVisible().catch(() => false))) continue;
+      if ((await btn.getAttribute('aria-expanded')) === 'false') {
+        await btn.click({ timeout: 2000 }).catch(() => {});
+        await page.waitForTimeout(50);
+      }
+    }
+  }
+  await page.waitForTimeout(200);
+
+  const audit = await page.evaluate(() => {
+    const bodyText = document.body.innerText || '';
+    const badTokens = [];
+    for (const rx of [/\bNaN\b/g, /\$NaN/g, /\bInfinity\b/g, /\$undefined/g, /\$null/g]) {
+      const m = bodyText.match(rx);
+      if (m) badTokens.push(...m);
+    }
+
+    // 1. Audit every OperatingBreakdown rendered on the page
+    const opexResults = [];
+    for (const el of document.querySelectorAll('[data-wb="opex-breakdown"]')) {
+      const groups = [];
+      for (const g of el.querySelectorAll('[data-opex-group]')) {
+        const key = g.getAttribute('data-opex-group');
+        const btn = g.querySelector('button');
+        const spans = btn ? [...btn.querySelectorAll('span')] : [];
+        const subText = spans.length ? spans[spans.length - 1].textContent.trim() : '';
+        const items = [...g.querySelectorAll('dl > div')].map((row) => ({
+          label: row.querySelector('dt')?.textContent?.trim() || '',
+          valueText: row.querySelector('dd')?.textContent?.trim() || '',
+        }));
+        groups.push({ key, subText, items });
+      }
+      const noiText = el.querySelector('[data-opex-summary="noi"] span:last-child')?.textContent?.trim() || '';
+      const valText = el.querySelector('[data-opex-summary="value"] span:last-child')?.textContent?.trim() || '';
+      const valLabel = el.querySelector('[data-opex-summary="value"] span:first-child')?.textContent?.trim() || '';
+      opexResults.push({ groups, noiText, valText, valLabel });
+    }
+
+    // 2. Audit every CostSummary rendered on the page
+    const costResults = [];
+    for (const el of document.querySelectorAll('div')) {
+      const ul = el.querySelector(':scope > ul');
+      const head = el.querySelector(':scope > div');
+      if (!ul || !head) continue;
+      if (!el.className?.includes('rounded-2xl') || !el.className?.includes('bg-paper')) continue;
+      const headText = head.textContent?.trim() || '';
+      if (!/\$\d/.test(headText)) continue;
+      const lines = [...ul.children].map((li) => {
+        const btn = li.querySelector(':scope > button[data-cost-group]');
+        if (btn) {
+          const subUl = li.querySelector(':scope > ul');
+          const subItems = subUl
+            ? [...subUl.children].map((sli) => ({
+                label: sli.children[0]?.textContent?.trim() || '',
+                valueText: sli.children[1]?.textContent?.trim() || '',
+              }))
+            : [];
+          return {
+            kind: 'group',
+            label: btn.textContent?.trim() || '',
+            valueText: btn.querySelector('span:last-child')?.textContent?.trim() || '',
+            subItems,
+          };
+        }
+        const kids = [...li.children];
+        return {
+          kind: 'line',
+          label: kids[0]?.textContent?.trim() || '',
+          valueText: kids[1]?.textContent?.trim() || '',
+        };
+      });
+      costResults.push({ headText, lines });
+    }
+
+    // 3. Audit UnitsRentedGuide Refinance waterfall
+    const refiWaterfalls = [];
+    for (const ol of document.querySelectorAll('ol')) {
+      const lis = [...ol.querySelectorAll(':scope > li')];
+      if (!lis.some((li) => /Left for you/i.test(li.textContent || ''))) continue;
+      const lines = lis.map((li) => {
+        const spans = [...li.children];
+        return {
+          label: spans[0]?.textContent?.replace(/^\d+\s*/, '').trim() || '',
+          valueText: spans[spans.length - 1]?.textContent?.trim() || '',
+        };
+      });
+      refiWaterfalls.push(lines);
+    }
+
+    // 4. Collect labeled metrics from <dt>/<dd> pairs and card labels for cross-role parity
+    const dtPairs = [...document.querySelectorAll('dl > div')].map((div) => ({
+      label: div.querySelector('dt')?.textContent?.trim() || '',
+      value: div.querySelector('dd')?.textContent?.trim() || '',
+    }));
+
+    return { badTokens, opexResults, costResults, refiWaterfalls, dtPairs, bodyText };
+  });
+
+  if (audit.badTokens.length > 0) {
+    failures.push({ view: label, check: 'no-broken-numbers', detail: `Found invalid numeric tokens: ${audit.badTokens.join(', ')}` });
+  }
+
+  // Validate OperatingBreakdown sums
+  for (let idx = 0; idx < audit.opexResults.length; idx++) {
+    const ob = audit.opexResults[idx];
+    let groupSum = 0;
+    for (const g of ob.groups) {
+      const subVal = parseMoney(g.subText);
+      if (subVal === null) {
+        failures.push({ view: label, check: 'opex-group-parse', detail: `Could not parse subtotal for ${g.key}: "${g.subText}"` });
+        continue;
+      }
+      groupSum += subVal;
+
+      // Internal group item checks
+      if (g.items.length > 0) {
+        if (g.key === 'rent-in') {
+          let sum = 0;
+          for (const it of g.items) {
+            const v = parseMoney(it.valueText);
+            if (v !== null) sum += v;
+          }
+          if (Math.abs(sum - subVal) > 12) {
+            failures.push({ view: label, check: 'opex-rent-in-items', detail: `rent-in items sum ${sum} != subtotal ${subVal}` });
+          }
+        } else if (g.key === 'laundry') {
+          const gross = parseMoney(g.items.find((i) => /Laundry gross/i.test(i.label))?.valueText);
+          const costs = parseMoney(g.items.find((i) => /Laundry costs/i.test(i.label))?.valueText);
+          const net = parseMoney(g.items.find((i) => /Laundry net/i.test(i.label))?.valueText);
+          if (gross !== null && costs !== null && net !== null) {
+            if (Math.abs(gross + costs - net) > 2 || Math.abs(net - subVal) > 1) {
+              failures.push({ view: label, check: 'opex-laundry-items', detail: `laundry ${gross} + (${costs}) != ${net} / subtotal ${subVal}` });
+            }
+          }
+        } else if (['fixed', 'upkeep', 'operations', 'water-billback'].includes(g.key)) {
+          const itemSum = g.items.reduce((s, it) => s + (parseMoney(it.valueText) || 0), 0);
+          if (Math.abs(itemSum - subVal) > Math.max(1, g.items.length)) {
+            failures.push({ view: label, check: `opex-${g.key}-items`, detail: `${g.key} items sum ${itemSum} != subtotal ${subVal}` });
+          }
+        }
+      }
+    }
+    const noiVal = parseMoney(ob.noiText);
+    if (noiVal !== null) {
+      // Annual group subtotals are each rounded to nearest $1/yr; sum within $1/mo ($12/yr)
+      if (Math.abs(groupSum - noiVal) > 12) {
+        failures.push({ view: label, check: 'opex-groups-to-noi', detail: `Opex #${idx + 1}: group subtotals sum (${groupSum}/yr) != displayed NOI (${noiVal}/yr)` });
+      }
+      // Check monthly equivalent within $1
+      if (Math.abs(groupSum / 12 - noiVal / 12) > 1) {
+        failures.push({ view: label, check: 'opex-groups-to-noi-monthly', detail: `Opex #${idx + 1}: monthly equivalent differs by > $1 (${(groupSum / 12).toFixed(2)} vs ${(noiVal / 12).toFixed(2)})` });
+      }
+      metrics.push({ view: label, metric: 'annual_noi', value: noiVal, raw: ob.noiText });
+    }
+    const arvVal = parseMoney(ob.valText);
+    if (arvVal !== null) {
+      metrics.push({ view: label, metric: 'stabilized_value', value: arvVal, raw: ob.valText });
+    }
+  }
+
+  // Validate CostSummary sums
+  for (let idx = 0; idx < audit.costResults.length; idx++) {
+    const cs = audit.costResults[idx];
+    const total = parseMoney(cs.headText);
+    if (total === null) continue;
+    let lineSum = 0;
+    let hasAmounts = false;
+    for (const line of cs.lines) {
+      const v = parseMoney(line.valueText);
+      if (v !== null) {
+        hasAmounts = true;
+        lineSum += v;
+      }
+      if (line.kind === 'group' && line.subItems.length > 0 && v !== null) {
+        const subSum = line.subItems.reduce((s, si) => s + (parseMoney(si.valueText) || 0), 0);
+        if (Math.abs(subSum - v) > 1) {
+          failures.push({ view: label, check: 'cost-summary-subgroup', detail: `CostSummary #${idx + 1} group "${line.label}" subitems ${subSum} != ${v}` });
+        }
+      }
+    }
+    if (hasAmounts && Math.abs(lineSum - total) > 1) {
+      failures.push({ view: label, check: 'cost-summary-total', detail: `CostSummary #${idx + 1} line items sum (${lineSum}) != heading total (${total})` });
+    }
+    metrics.push({ view: label, metric: 'repair_budget', value: total, raw: cs.headText });
+  }
+
+  // Validate UnitsRentedGuide Refinance waterfall
+  for (let idx = 0; idx < audit.refiWaterfalls.length; idx++) {
+    const wf = audit.refiWaterfalls[idx];
+    const inHand = parseMoney(wf.find((l) => /In hand after fees/i.test(l.label))?.valueText);
+    const leftForYouLine = wf.find((l) => /Left for you/i.test(l.label));
+    const leftUnused = parseMoney(leftForYouLine?.valueText);
+    if (inHand !== null && leftUnused !== null) {
+      let deductions = 0;
+      for (const l of wf) {
+        if (/^(Value|Loan at|In hand after fees|Left for you)/i.test(l.label)) continue;
+        // Skip "Repair loan paid off" dual-number line only if unused value is parsed first
+        const v = parseMoney(l.valueText);
+        if (v !== null) deductions += v;
+      }
+      const expected = inHand - deductions;
+      if (Math.abs(expected - leftUnused) > 1) {
+        failures.push({ view: label, check: 'refi-waterfall', detail: `Refi waterfall #${idx + 1}: ${inHand} - ${deductions} = ${expected} != displayed Left for you ${leftUnused}` });
+      }
+    }
+    const loanLine = wf.find((l) => /^Loan at /i.test(l.label));
+    if (loanLine) {
+      const lv = parseMoney(loanLine.valueText);
+      if (lv !== null) metrics.push({ view: label, metric: 'takeout_loan', value: lv, raw: loanLine.valueText });
+    }
+  }
+
+  // Record cross-role dt/dd metrics
+  for (const pair of audit.dtPairs) {
+    const v = parseMoney(pair.value);
+    if (v === null) continue;
+    if (/^(ARV|Stabilized value)$/i.test(pair.label)) {
+      metrics.push({ view: label, metric: 'stabilized_value', value: v, raw: pair.value });
+    } else if (/^NOI$/i.test(pair.label)) {
+      metrics.push({ view: label, metric: 'annual_noi', value: v, raw: pair.value });
+    } else if (/^(Repairs|Repair budget)$/i.test(pair.label)) {
+      metrics.push({ view: label, metric: 'repair_budget', value: v, raw: pair.value });
+    } else if (/^(Takeout loan|Refinance takeout)/i.test(pair.label)) {
+      metrics.push({ view: label, metric: 'takeout_loan', value: v, raw: pair.value });
+    }
+  }
+
+  // Seller DOM isolation check
+  if (label.startsWith('seller')) {
+    const forbidden = /\b(bridge loan|private pool|DSCR|ARV|shortfall|refinance takeout)\b/i;
+    const m = audit.bodyText.match(forbidden);
+    if (m) {
+      failures.push({ view: label, check: 'seller-isolation', detail: `Seller DOM leaked buyer/lender term: "${m[0]}"` });
+    }
+  }
+
+  return {
+    opexCount: audit.opexResults.length,
+    costCount: audit.costResults.length,
+    refiCount: audit.refiWaterfalls.length,
+  };
+}
+
+async function main() {
+  const fixture = buildFixtureData();
+  const port = await getFreePort();
+  const baseUrl = `http://127.0.0.1:${port}/`;
+
+  const vite = spawn(
+    process.platform === 'win32' ? 'cmd.exe' : 'npx',
+    process.platform === 'win32'
+      ? ['/c', 'npx', 'vite', '--port', String(port), '--host', '127.0.0.1', '--strictPort']
+      : ['vite', '--port', String(port), '--host', '127.0.0.1', '--strictPort'],
+    {
+      cwd: ROOT,
+      env: {
+        ...process.env,
+        VITE_SITE_KIND: '',
+        VITE_SUPABASE_URL: 'https://mock.supabase.co',
+        VITE_SUPABASE_ANON_KEY: 'mock-anon-key',
+      },
+      stdio: 'ignore',
+      windowsHide: true,
+    }
+  );
+
+  let browser;
+  const failures = [];
+  const metrics = [];
+  const viewStats = [];
+
+  try {
+    await waitForHttp(baseUrl);
+    browser = await chromium.launch({ headless: true });
+
+    const targets = [
+      { role: 'owner', hash: '#/d/charlotte', label: 'owner-overview' },
+      { role: 'owner', hash: '#/d/charlotte/offers', label: 'owner-offers' },
+      { role: 'lender', hash: '#/d/charlotte?lens=bridge', label: 'lender-bridge' },
+      { role: 'lender', hash: '#/d/charlotte?lens=private', label: 'lender-private' },
+      { role: 'lender', hash: '#/d/charlotte?lens=dscr', label: 'lender-dscr' },
+      { role: 'reviewer', hash: '#/d/charlotte', label: 'reviewer' },
+      { role: 'realtor', hash: '#/d/charlotte', label: 'realtor-overview' },
+      { role: 'realtor', hash: '#/d/charlotte/offers', label: 'realtor-offers' },
+      { role: 'seller', hash: '#/d/charlotte', label: 'seller' },
+    ];
+
+    for (const t of targets) {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      const page = await ctx.newPage();
+      const pageErrors = [];
+      page.on('pageerror', (err) => pageErrors.push(err.message));
+      await installMockRoutes(page, fixture, t.role);
+      await page.goto(`${baseUrl}${t.hash}`, { waitUntil: 'domcontentloaded' });
+      const stats = await expandAndAuditPage(page, t.label, failures, metrics);
+      if (pageErrors.length) {
+        failures.push({ view: t.label, check: 'runtime-error', detail: pageErrors.join('; ') });
+      }
+      viewStats.push({ view: t.label, ...stats });
+      await ctx.close();
+    }
+
+    // Same-number-everywhere parity check across all views (within $1)
+    const byMetric = new Map();
+    for (const m of metrics) {
+      if (!byMetric.has(m.metric)) byMetric.set(m.metric, []);
+      byMetric.get(m.metric).push(m);
+    }
+    for (const [metric, entries] of byMetric.entries()) {
+      if (entries.length < 2) continue;
+      const baseVal = entries[0].value;
+      for (const e of entries.slice(1)) {
+        if (Math.abs(e.value - baseVal) > 1) {
+          failures.push({
+            view: `${entries[0].view} vs ${e.view}`,
+            check: 'same-number-everywhere',
+            detail: `${metric} mismatch: ${entries[0].view}=${entries[0].raw} vs ${e.view}=${e.raw}`,
+          });
+        }
+      }
+    }
+
+    console.log('=== Math Watch Rendered DOM Summary ===');
+    for (const s of viewStats) {
+      console.log(`VIEW ${s.view}: opex=${s.opexCount}, costSummary=${s.costCount}, refiWaterfall=${s.refiCount}`);
+    }
+    for (const [metric, entries] of byMetric.entries()) {
+      console.log(`PARITY ${metric}: ${entries.map((e) => `${e.view}=${e.raw}`).join(' | ')}`);
+    }
+
+    if (failures.length > 0) {
+      console.error(`\nFAIL ${failures.length} rendered-DOM check(s) failed:`);
+      for (const f of failures) {
+        console.error(`  - [${f.view}] (${f.check}): ${f.detail}`);
+      }
+      console.error(`MATH_WATCH_DOM_FAILURES_JSON:${JSON.stringify(failures)}`);
+      process.exitCode = 1;
+    } else {
+      console.log(`\nPASS: ${viewStats.length} rendered views checked, all visible sums & cross-role figures consistent within $1.`);
+    }
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    if (vite.pid) {
+      if (process.platform === 'win32') {
+        spawn('taskkill', ['/PID', String(vite.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+      } else {
+        vite.kill('SIGKILL');
+      }
+    }
+  }
+}
+
+main().catch((err) => {
+  console.error('MATH_WATCH_DOM_ERROR:', err);
+  console.error(`MATH_WATCH_DOM_FAILURES_JSON:${JSON.stringify([{ view: 'runner', check: 'fatal', detail: err.message }])}`);
+  process.exit(1);
+});
