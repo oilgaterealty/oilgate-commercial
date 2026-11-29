@@ -71,7 +71,7 @@ export default function RequestAccess({ session, urlLens = '' }) {
           </form>
         )}
         <p className="text-sm font-medium text-ink" role="status">{busy ? 'Sending…' : status && status !== 'ready' ? messages[status] : !status ? 'Checking…' : ''}</p>
-        {status === 'existing' && <a href={appendLensToHash('#/d/charlotte', activeLens)} className="text-sm font-medium underline">Open Charlotte</a>}
+        {status === 'existing' && <a href={appendLensToHash('#/', activeLens)} className="text-sm font-medium underline">Open deals</a>}
       </Card>
     </Shell>
   );

@@ -6,6 +6,7 @@ import { readRequestRole, saveRequestRole } from '../lib/requestRoles.js';
 import { appendLensToHash, normalizeLenderLens, readLensFromLocation, readStoredLenderLens, saveStoredLenderLens } from '../lib/lenderLens.js';
 
 import { SITE_KIND } from '../lib/site.js';
+import { SITE_BRAND } from '../lib/dealsHome.js';
 import { POPUP_QUERY_PARAM, isPopupSignInFlow } from '../lib/frameAuth.js';
 
 const redirect = (lens = '') => {
@@ -78,15 +79,33 @@ export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '
     </>
   );
 
+  const brandBanner = (
+    <div className="mb-4 overflow-hidden rounded-2xl border border-[#223552] bg-[#0f1b2d] text-white">
+      <div className="h-1 w-full bg-[#c49a52]" />
+      <div className="flex items-center gap-2.5 px-4 py-3">
+        <span aria-hidden="true" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#c49a52]/50 bg-white/5 text-[#e2be7d]">
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 20V9l5-3v14" />
+            <path d="M9 20V4l6 3v13" />
+            <path d="M15 20v-8l5 2v6" />
+            <path d="M2 20h20" />
+          </svg>
+        </span>
+        <span className="font-display text-base font-semibold tracking-tight sm:text-lg">{SITE_BRAND}</span>
+      </div>
+    </div>
+  );
+
   if (requestingAccess) {
     return (
       <Shell>
-        <div className="mx-auto max-w-md pt-6">
+        <div className="mx-auto max-w-md pt-4">
+          {brandBanner}
           <div className="flex items-center gap-3">
             <h1 className="font-display text-4xl font-semibold tracking-tight">Request access</h1>
             <InfoTip label="How to request access" lines={['Pick your role, then verify your email.']} />
           </div>
-          <Card className="mt-6 space-y-5">
+          <Card className="mt-5 space-y-5">
             <section className="space-y-2">
               <h2 className="text-sm font-semibold text-ink">1. Your role</h2>
               <RoleChoice value={role} onChange={pick} />
@@ -104,12 +123,13 @@ export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '
 
   return (
     <Shell>
-      <div className="mx-auto max-w-md pt-6">
+      <div className="mx-auto max-w-md pt-4">
+        {brandBanner}
         <div className="flex items-center gap-3">
           <h1 className="font-display text-4xl font-semibold tracking-tight">Welcome</h1>
           <InfoTip label="Signing in" lines={['Sign in to see the property page you were invited to.']} />
         </div>
-        <Card className="mt-6 space-y-4">{signInButtons}</Card>
+        <Card className="mt-5 space-y-4">{signInButtons}</Card>
         {canRequestAccess && <a className="mt-3 inline-flex rounded-xl border border-line bg-white px-4 py-2 text-sm font-medium hover:bg-warm-soft" href={appendLensToHash('#/request-access', activeLens)}>Request access</a>}
       </div>
     </Shell>

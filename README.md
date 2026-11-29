@@ -1,6 +1,6 @@
-# Oilgate Commercial
+# Oilgate Corporate Deal Site
 
-One private site for every commercial deal. Each property gets its own page
+One deal-picker home page (`#/`) for every commercial deal, starting with Charlotte (`23-27 Charlotte St`). Future deals are added the same way and each property gets its own page
 (`#/d/<page-name>`) with role-specific views:
 
 - **Owner** sees everything: activity, both message threads, every upload,

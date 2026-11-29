@@ -11,12 +11,12 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       {
-        name: 'charlotte-owner-install',
+        name: 'oilgate-deals-owner-install',
         transformIndexHtml() {
           if (VITE_SITE_KIND !== 'owner') return;
           return [
-            { tag: 'link', attrs: { rel: 'manifest', href: './charlotte.webmanifest' } },
-            { tag: 'link', attrs: { rel: 'icon', type: 'image/png', href: './icons/charlotte-192.png' } },
+            { tag: 'link', attrs: { rel: 'manifest', href: './deals.webmanifest' } },
+            { tag: 'link', attrs: { rel: 'icon', type: 'image/png', href: './icons/oilgate-deals-192.png' } },
           ];
         },
       },

@@ -1,0 +1,14 @@
+{
+  "id": "./",
+  "name": "Oilgate Corporate Deal Site",
+  "short_name": "Oilgate Deals",
+  "start_url": "./#/",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f1b2d",
+  "theme_color": "#0f1b2d",
+  "icons": [
+    { "src": "./icons/oilgate-deals-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "./icons/oilgate-deals-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
