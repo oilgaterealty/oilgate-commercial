@@ -20,6 +20,37 @@ import { buildFallbackRentValue, buildLenderPackage, computePrivateReturn } from
 import { compareSellerVsBridge } from '../src/lib/offerCompare.js';
 import { buildSharedPlanCompare } from '../src/lib/sharedOfferCompare.js';
 import { whatIfGrid, whatIfViews } from '../src/lib/rangeValue.js';
+import { resolveRealtorFee } from '../src/lib/realtorFee.js';
+import { buildDealSnapshot } from '../src/lib/dealSnapshot.js';
+
+test('Realtor payout timing: one-time cost, exact cash delta, preserved NOI/DSCR, and stale-guide parity', () => {
+  const clean = { ...CHARLOTTE_BASE, realtorFeeAmount: 0 };
+  const baseline = buildDealSnapshot({ base: clean, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER });
+  const guide = buildLeadGuide(clean, CHARLOTTE_PLAN, CHARLOTTE_OFFER);
+  for (const timing of ['refi', 'closing']) {
+    const base = { ...CHARLOTTE_BASE, realtorFeeTiming: timing };
+    const fee = resolveRealtorFee(base);
+    assert.equal(fee.amount, timing === 'refi' ? 10000 : 8250);
+    const snap = buildDealSnapshot({ base, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER });
+    for (const key of ['plan1A', 'plan1B']) {
+      const before = baseline[key].metrics, after = snap[key].metrics;
+      near(after.totalCostIn - before.totalCostIn, fee.amount, 0.000001);
+      near(before.netCashOut - after.netCashOut, fee.amount, 0.000001);
+      near(before.refiCash - after.refiCash, fee.refi, 0.000001);
+      near(after.dscr, before.dscr, 0.000001);
+      near(after.cashFlowMo, before.cashFlowMo, 0.000001);
+      near(after.returnOnCostPct, snap.noiAnnual / after.totalCostIn * 100, 0.000001);
+    }
+    const rf = refi(base, CHARLOTTE_PLAN, CHARLOTTE_OFFER);
+    near(rf.leftForYou, snap.plan1A.metrics.refiCash, 0.000001);
+    for (const role of ['realtor', 'reviewer', 'lender']) {
+      const shared = buildSharedPlanCompare({ base, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER, guide, role });
+      near(shared.plan1A.cashOutAtRefi, snap.plan1A.metrics.refiCash, 0.000001);
+      near(shared.plan1B.cashOutAtRefi, snap.plan1B.metrics.refiCash, 0.000001);
+      assert.equal(shared.plan1A.buyerCashIn, fee.closing);
+    }
+  }
+});
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
@@ -186,10 +217,10 @@ test('1. Golden numbers for Charlotte live model', () => {
   near(cmp75.selected.bridge.deferredInterest, 5596.23);
   near(cmp75.selected.bridge.payoff, 417651.78);
   near(cmp75.selected.seller.payoff, 418822.91);
-  near(cmp75.selected.seller.refiCash, 207062.42);
-  near(cmp75.selected.bridge.refiCash, 208233.55);
-  near(cmp80.selected.seller.refiCash, 249788.11);
-  near(cmp80.selected.bridge.refiCash, 250959.24);
+  near(cmp75.selected.seller.refiCash, 197062.42);
+  near(cmp75.selected.bridge.refiCash, 198233.55);
+  near(cmp80.selected.seller.refiCash, 239788.11);
+  near(cmp80.selected.bridge.refiCash, 240959.24);
   near(cmp75.selected.diff.advantageTotalCash, 16892.59);
   near(cmp80.selected.diff.advantageTotalCash, 16892.59);
 
@@ -328,7 +359,7 @@ test('4. Slider sweeps (rent 780-1115, units 0-10, rates/LTV/DSCR bounds) preser
         assert.ok(rc.newLoan <= Math.min(rc.loanByLtv, rc.loanByDscr) + 1e-6);
         if (rc.shortfall > 0.01) {
           assert.equal(rc.coversPayoff, false);
-          assert.ok(!pkg.refiCheckRows.some((r) => r.label === 'Pays off bridge'));
+          if (pkg.refiCheck.netProceeds < pkg.refiCheck.bridgePayoff) assert.ok(!pkg.refiCheckRows.some((r) => r.label === 'Pays off bridge'));
         }
       }
     }

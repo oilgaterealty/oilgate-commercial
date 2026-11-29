@@ -686,8 +686,15 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
       renoNotePrincipal: g?.refi?.renoNotePrincipal ?? null,
     });
     if (g) {
-      if (g.refi) Object.assign(baseStory, applyGuideRefi(baseStory, g.refi, g, { role }));
-      baseStory.unitsGuide = g;
+      if (g.refi) {
+        const snapshot = buildSharedPlanCompare({ deal, base: effectiveBase, offer: o, guide: g, role })?.snapshot;
+        const fee = snapshot?.realtorFee;
+        const rf = snapshot ? { ...g.refi, realtorFee: fee, leftForYou: snapshot.plan1A.metrics.refiCash, leftForYouOverlay: snapshot.plan1A.rows.find((r) => r.key === 'cashResult')?.overlay } : g.refi;
+        Object.assign(baseStory, applyGuideRefi(baseStory, rf, g, { role }));
+        baseStory.unitsGuide = { ...g, refi: rf };
+        if (fee?.closing > 0) baseStory.headline.moneyIn = { ...baseStory.headline.moneyIn, value: money(snapshot.plan1A.metrics.refiCash - snapshot.plan1A.metrics.netCashOut), overlay: [`${money(fee.closing)} buyer agent fee included in initial closing cash.`] };
+      }
+      baseStory.unitsGuide ||= g;
       if (g.costSummary) baseStory.costSummary = g.costSummary;
       else if (g.cost?.length) baseStory.costSummary = { heading: g.costHeading, headingOverlay: g.costHeadingOverlay || [], lines: g.cost };
     } else if (useStaticGuide && o.seller_summary?.guide?.cost?.length) {

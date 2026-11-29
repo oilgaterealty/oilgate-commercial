@@ -55,9 +55,9 @@ test('refi payoff: 75% loan, both seller notes, deferred costs, closing, what is
   near(r.sellerNotePrincipal + r.principalPaidDown, 250000);
   near(r.sellerPayoff, r.sellerNotePrincipal + d.total);
   near(r.sellerTotalPayoff, r.sellerNotePrincipal + d.total + r.renoNotePrincipal);
-  near(r.leftForYou, r.inHand - r.sellerNotePrincipal - d.total - r.renoNotePrincipal - r.closing);
+  near(r.leftForYou, r.inHand - r.sellerNotePrincipal - d.total - r.renoNotePrincipal - r.closing - r.realtorFee.refi);
   const dUsed = deferredAtRefi(BASE, PLAN, LEAD, { contingencyUsed: 20000 });
-  near(r.leftForYouContUsed, r.inHand - dUsed.remainingPrincipal - dUsed.total - r.repairLoanPayoffContUsed - r.closing);
+  near(r.leftForYouContUsed, r.inHand - dUsed.remainingPrincipal - dUsed.total - r.repairLoanPayoffContUsed - r.closing - r.realtorFee.refi);
   assert.ok(r.leftForYouContUsed < r.leftForYou - 20000);
   assert.equal(r.sellerPayoffLabel, 'Seller purchase note paid off');
   assert.equal(r.renoNoteLabel, 'Seller renovation note paid off');

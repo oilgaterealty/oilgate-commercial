@@ -44,7 +44,7 @@ test('refi pays off the remaining note principal plus deferred unpaid interest; 
   assert.equal(r.closing, 0);
   assert.equal(r.closingInLoan, 3000);
   assert.ok(r.repairLoanOverlay.some((l) => /Closing costs: \$3,000 in the repair loan/.test(l)));
-  assert.ok(Math.abs(r.leftForYou - (r.inHand - r.sellerPayoff - r.repairLoanPayoff)) < 1e-6);
+  assert.ok(Math.abs(r.leftForYou - (r.inHand - r.sellerPayoff - r.repairLoanPayoff - r.realtorFee.refi)) < 1e-6);
   const noClose = refi(BASE, PLAN, { ...NOTE, inputs: { ...NOTE.inputs, closing: 0 } });
   assert.ok(r.repairLoanPayoff > noClose.repairLoanPayoff + 3000 - 1e-6);
 });

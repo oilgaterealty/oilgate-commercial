@@ -173,8 +173,8 @@ test('refi() computes DSCR without mgmt/admin/turns, handles LTV vs DSCR cap, bo
   assert.equal(res.sellerPayoff, 180000);
   assert.equal(res.sellerPayoffText, '$180,000');
   near(res.repairLoanPayoffContUsed - res.repairLoanPayoff, 10000);
-  near(res.leftForYou, res.inHand - res.sellerPayoff - res.repairLoanPayoff - 4000);
-  near(res.leftForYouContUsed, res.inHand - res.sellerPayoff - res.repairLoanPayoffContUsed - 4000);
+  near(res.leftForYou, res.inHand - res.sellerPayoff - res.repairLoanPayoff - 4000 - res.realtorFee.refi);
+  near(res.leftForYouContUsed, res.inHand - res.sellerPayoff - res.repairLoanPayoffContUsed - 4000 - res.realtorFee.refi);
   near(res.leftForYou - res.leftForYouContUsed, 10000);
 
   // shortCarry adds to repair loan payoff and reduces leftForYou dollar-for-dollar

@@ -167,9 +167,9 @@ test('Deal Snapshot golden values at Month 12 and Month 6, row arithmetic within
   near(snap12.refiLoan, 640885, 1);
   near(snap12.refiPaymentMo, 4481, 1);
 
-  near(snap12.plan1A.metrics.totalCostIn, 449773, 1);
-  near(snap12.plan1A.metrics.equityCreated, 404741, 1);
-  near(snap12.plan1A.metrics.netCashOut, 207062, 1);
+  near(snap12.plan1A.metrics.totalCostIn, 459773, 1);
+  near(snap12.plan1A.metrics.equityCreated, 394741, 1);
+  near(snap12.plan1A.metrics.netCashOut, 197062, 1);
   near(snap12.plan1A.metrics.cashFlowMo, 1928, 1);
   near(snap12.plan1A.metrics.dscr, 1.43, 0.01);
   assert.equal(snap12.plan1A.metrics.cocInfinite, true);
@@ -179,9 +179,9 @@ test('Deal Snapshot golden values at Month 12 and Month 6, row arithmetic within
   assert.doesNotMatch((cocRow1A.overlay || []).join(' '), /infinite/i);
   assert.equal(snap12.plan1A.verdict.label, 'Deal');
 
-  near(snap12.plan1B.metrics.totalCostIn, 466665, 1);
-  near(snap12.plan1B.metrics.equityCreated, 387848, 1);
-  near(snap12.plan1B.metrics.netCashOut, 208234, 1);
+  near(snap12.plan1B.metrics.totalCostIn, 476665, 1);
+  near(snap12.plan1B.metrics.equityCreated, 377848, 1);
+  near(snap12.plan1B.metrics.netCashOut, 198234, 1);
   assert.equal(snap12.bridgeInterestLine.label, 'Bridge interest, 12 months');
   assert.equal(snap12.bridgeInterestLine.value, '$39,610 total · $34,014 paid monthly · $5,596 added to payoff');
   assert.equal(snap12.refiLoanLine.label, 'Refinance loan');
@@ -193,12 +193,12 @@ test('Deal Snapshot golden values at Month 12 and Month 6, row arithmetic within
   const owner6 = compareSellerVsBridge({ base: base6, plan: plan6, offer: CHARLOTTE_OFFER, contingencyUsed: 0 });
   const snap6 = owner6.snapshot;
   assert.equal(snap6.holdMonths, 6);
-  near(snap6.plan1A.metrics.totalCostIn, 435633, 1);
-  near(snap6.plan1A.metrics.equityCreated, 418881, 1);
-  near(snap6.plan1A.metrics.netCashOut, 204804, 1);
-  near(snap6.plan1B.metrics.totalCostIn, 446063, 1);
-  near(snap6.plan1B.metrics.equityCreated, 408451, 1);
-  near(snap6.plan1B.metrics.netCashOut, 208234, 1);
+  near(snap6.plan1A.metrics.totalCostIn, 445633, 1);
+  near(snap6.plan1A.metrics.equityCreated, 408881, 1);
+  near(snap6.plan1A.metrics.netCashOut, 194804, 1);
+  near(snap6.plan1B.metrics.totalCostIn, 456063, 1);
+  near(snap6.plan1B.metrics.equityCreated, 398451, 1);
+  near(snap6.plan1B.metrics.netCashOut, 198234, 1);
   assert.equal(snap6.bridgeInterestLine.label, 'Bridge interest, 6 months');
   assert.equal(snap6.bridgeInterestLine.value, '$19,007 total · $13,411 paid monthly · $5,596 added to payoff');
   assert.equal(snap6.refiLoanLine.value, '$640,885 (75% of $854,514) at month 6, P&I $4,481/mo');

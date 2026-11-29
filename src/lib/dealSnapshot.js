@@ -1,6 +1,7 @@
 import { BASE_DEFAULTS, breakEven, computeTakeout, money, pmt } from './dealmath.js';
 import { LENDER_DEFAULTS, buildLenderPackage, moneyCents } from './lenderModel.js';
 import { computeOpex, resolveCanonicalLaundry, resolveCanonicalOpex, resolveCapRate, resolveHoldMonths } from './opex.js';
+import { resolveRealtorFee } from './realtorFee.js';
 
 export { resolveHoldMonths };
 
@@ -283,9 +284,10 @@ function buildPlanSnapshotRows({
   noiAnnual,
   breakevenRatio,
   breakevenOverlay,
+  realtorFee,
 }) {
   const equityCreated = arv - totalCostIn;
-  const refiCash = refiLoan - refiFeesAndReserve - payoff;
+  const refiCash = refiLoan - refiFeesAndReserve - payoff - realtorFee.refi;
   const netCashOut = refiCash - upfrontCashIn;
   const cashLeftIn = Math.max(0, -netCashOut);
   const cashFlowMo = noiMonthly - refiPaymentMo;
@@ -300,7 +302,7 @@ function buildPlanSnapshotRows({
   const breakevenPct = Number.isFinite(breakevenRatio) ? breakevenRatio * 100 : null;
 
   const cashOutText = netCashOut >= 0 ? `Cash out ${money(netCashOut)}` : `Cash left in ${money(-netCashOut)}`;
-  const cashOutFormula = `${money(refiLoan)} refi loan${refiFeesAndReserve > 0 ? ` − ${money(refiFeesAndReserve)} refi fees` : ''} − ${money(payoff)} payoff${upfrontCashIn > 0 ? ` − ${money(upfrontCashIn)} cash down` : ''} = ${cashOutText}`;
+  const cashOutFormula = `${money(refiLoan)} refi loan${refiFeesAndReserve > 0 ? ` − ${money(refiFeesAndReserve)} refi fees` : ''} − ${money(payoff)} payoff${realtorFee.refi > 0 ? ` − ${money(realtorFee.refi)} buyer agent fee` : ''}${upfrontCashIn > 0 ? ` − ${money(upfrontCashIn)} cash down` : ''} = ${cashOutText}`;
 
   const cocDisplay = cocInfinite
     ? 'No cash in'
@@ -523,7 +525,7 @@ export function buildDealSnapshot({
     refiFeesPct: commonBase.refiFeesPct ?? 0,
     refiFeesFlat: commonBase.refiFeesFlat ?? LENDER_DEFAULTS.refiFeesFlat,
     refiReserve: commonBase.refiReserve ?? 0,
-    payoffNeeded: ledger1A.sellerPayoff + ledger1A.refiClosing,
+    payoffNeeded: ledger1A.sellerPayoff + ledger1A.refiClosing + resolveRealtorFee(commonBase, ledger1A.purchaseOriginal).refi,
   });
 
   const refiLoan = takeout.fundedLoan;
@@ -556,14 +558,17 @@ export function buildDealSnapshot({
 
   // Plan 1A Snapshot (Total cost in follows Jev choice all_in_with_hold_interest)
   const repairsIn1A = ledger1A.plannedRepairs + usedCont;
-  const totalCost1A = ledger1A.purchaseOriginal + repairsIn1A + ledger1A.closingAll + refiFeesAndReserve + ledger1A.totalInterest;
+  const realtorFee = resolveRealtorFee(commonBase, ledger1A.purchaseOriginal);
+  const totalCost1A = ledger1A.purchaseOriginal + repairsIn1A + ledger1A.closingAll + refiFeesAndReserve + ledger1A.totalInterest + realtorFee.amount;
   const totalCost1AOverlay = [
-    `${money(ledger1A.purchaseOriginal)} purchase + ${money(repairsIn1A)} repairs + ${money(ledger1A.closingAll)} closing + ${money(refiFeesAndReserve)} refi fees + ${money(ledger1A.totalInterest)} hold interest (${resolvedHoldMonths} mo) = ${money(totalCost1A)}.`,
+    `${money(ledger1A.purchaseOriginal)} purchase + ${money(repairsIn1A)} repairs + ${money(ledger1A.closingAll)} closing + ${money(refiFeesAndReserve)} refi fees + ${money(ledger1A.totalInterest)} hold interest (${resolvedHoldMonths} mo) + ${money(realtorFee.amount)} buyer agent fee = ${money(totalCost1A)}.`,
   ];
-  const upfrontCash1A = ledger1A.buyerFundedRepairs + ledger1A.buyerUpfrontClosing + Math.max(0, num(offer?.inputs?.buyerCash, 0));
+  totalCost1AOverlay.push(`${money(realtorFee.amount)} buyer agent fee included, paid at ${realtorFee.timing === 'closing' ? 'initial closing' : 'refinance'}.`);
+  const upfrontCash1A = ledger1A.buyerFundedRepairs + ledger1A.buyerUpfrontClosing + Math.max(0, num(offer?.inputs?.buyerCash, 0)) + realtorFee.closing;
 
   const built1A = buildPlanSnapshotRows({
     totalCostIn: totalCost1A,
+    realtorFee,
     totalCostOverlay: totalCost1AOverlay,
     arv,
     arvOverlay,
@@ -584,12 +589,13 @@ export function buildDealSnapshot({
   // Plan 1B Snapshot (Bridge loan, Total cost in follows Jev choice all_in_with_hold_interest)
   const bridgeFees = num(bridgePkg.closing, 0) + num(bridgePkg.processing, 0) + num(bridgePkg.points, 0) + num(bridgePkg.drawFeesTotal, 0);
   const repairsIn1B = num(bridgePkg.drawnRepairAmount, repairsIn1A);
-  const totalCost1B = ledger1A.purchaseOriginal + repairsIn1B + bridgeFees + refiFeesAndReserve + num(bridgePkg.totalHoldInterest, 0);
+  const totalCost1B = ledger1A.purchaseOriginal + repairsIn1B + bridgeFees + refiFeesAndReserve + num(bridgePkg.totalHoldInterest, 0) + realtorFee.amount;
   const totalCost1BOverlay = [
-    `${money(ledger1A.purchaseOriginal)} purchase + ${money(repairsIn1B)} repairs + ${money(bridgeFees)} bridge fees + ${money(refiFeesAndReserve)} refi fees + ${money(bridgePkg.totalHoldInterest)} bridge interest (${resolvedHoldMonths} mo) = ${money(totalCost1B)}.`,
+    `${money(ledger1A.purchaseOriginal)} purchase + ${money(repairsIn1B)} repairs + ${money(bridgeFees)} bridge fees + ${money(refiFeesAndReserve)} refi fees + ${money(bridgePkg.totalHoldInterest)} bridge interest (${resolvedHoldMonths} mo) + ${money(realtorFee.amount)} buyer agent fee = ${money(totalCost1B)}.`,
   ];
 
   const built1B = buildPlanSnapshotRows({
+    realtorFee,
     totalCostIn: totalCost1B,
     totalCostOverlay: totalCost1BOverlay,
     arv,
@@ -599,7 +605,7 @@ export function buildDealSnapshot({
     refiPaymentMo,
     refiFeesAndReserve,
     payoff: num(bridgePkg.bridgePayoff, 0),
-    upfrontCashIn: num(bridgePkg.downPayment, 0),
+    upfrontCashIn: num(bridgePkg.downPayment, 0) + realtorFee.closing,
     holdMonths: resolvedHoldMonths,
     noiMonthly,
     noiAnnual,
@@ -626,6 +632,7 @@ export function buildDealSnapshot({
 
   return {
     role,
+    realtorFee,
     holdMonths: resolvedHoldMonths,
     mgmtFeePct: opexCalc?.displayMgmtFeePct ?? (opex?.mgmtFeePct ?? 0),
     explicitMgmtFeePct: opexCalc?.mgmtFeePct ?? null,

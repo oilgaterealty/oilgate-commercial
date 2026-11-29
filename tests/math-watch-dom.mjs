@@ -242,6 +242,8 @@ async function installMockRoutes(page, fixture, role) {
   };
 
   await page.addInitScript((sess) => {
+    // Auth fixture belongs to the app, not opaque/sandboxed viewer media frames.
+    if (window.top !== window) return;
     window.localStorage.setItem('sb-mock-auth-token', JSON.stringify(sess));
   }, sessionObj);
 
@@ -600,7 +602,7 @@ async function expandAndAuditPage(page, label, failures, metrics) {
 
   // Seller DOM isolation check
   if (label.startsWith('seller')) {
-    const forbidden = /\b(bridge loan|private pool|DSCR|ARV|shortfall|refinance takeout)\b/i;
+    const forbidden = /\b(bridge loan|private pool|DSCR|ARV|shortfall|refinance takeout|your pay|buyer agent fee|realtor fee|refi bonus)\b/i;
     const m = audit.bodyText.match(forbidden);
     if (m) {
       failures.push({ view: label, check: 'seller-isolation', detail: `Seller DOM leaked buyer/lender term: "${m[0]}"` });
@@ -656,15 +658,33 @@ async function main() {
       { role: 'realtor', hash: '#/d/charlotte', label: 'realtor-overview' },
       { role: 'realtor', hash: '#/d/charlotte/offers', label: 'realtor-offers' },
       { role: 'seller', hash: '#/d/charlotte', label: 'seller' },
+      { role: 'viewer', hash: '#/d/charlotte', label: 'viewer' },
     ];
 
     for (const t of targets) {
-      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const page = await ctx.newPage();
       const pageErrors = [];
       page.on('pageerror', (err) => pageErrors.push(err.message));
       await installMockRoutes(page, fixture, t.role);
       await page.goto(`${baseUrl}${t.hash}`, { waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(2000);
+      for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+        await page.setViewportSize(viewport);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForTimeout(150);
+        const card = page.locator('[data-realtor-pay]');
+        const count = await card.count();
+        if (t.role === 'realtor') {
+          const text = count ? await card.innerText() : '';
+          const box = count ? await card.boundingBox() : null;
+          if (count !== 1 || !text.includes('$10,000') || !text.includes('$8,250') || !text.includes('+$1,750') || !box || box.y < 0 || box.y + box.height > viewport.height) failures.push({ view: t.label, check: 'payout-above-fold', detail: JSON.stringify({ viewport, text, box }) });
+          if (count && await card.locator('input,select,button').count()) failures.push({ view: t.label, check: 'payout-inputs', detail: 'Card contains controls' });
+          await page.screenshot({ path: `../realtor-${t.label}-${viewport.width}.png` });
+        } else if (count) failures.push({ view: t.label, check: 'payout-role-isolation', detail: 'Your pay card outside Realtor' });
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+        if (overflow) failures.push({ view: t.label, check: 'horizontal-overflow', detail: String(viewport.width) });
+      }
       const stats = await expandAndAuditPage(page, t.label, failures, metrics);
       if (pageErrors.length) {
         failures.push({ view: t.label, check: 'runtime-error', detail: pageErrors.join('; ') });

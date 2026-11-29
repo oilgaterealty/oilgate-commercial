@@ -3,6 +3,7 @@ import { normalizePlan, refi, simulateSellerNoteLedger } from './dealplan.js';
 import { buildDealSnapshot, resolveHoldMonths } from './dealSnapshot.js';
 import { buildLenderPackage, moneyCents } from './lenderModel.js';
 import { resolveCanonicalLaundry, resolveCanonicalOpex } from './opex.js';
+import { resolveRealtorFee } from './realtorFee.js';
 
 const num = (v, d = 0) => (v !== undefined && v !== null && v !== '' && Number.isFinite(+v) ? +v : d);
 const signed = (v) => (v >= 0 ? `+${money(v)}` : money(v));
@@ -40,6 +41,7 @@ export function compareSellerVsBridge({
   const refiLtvShown = arv > 0 ? Math.round((refiLoan / arv) * 100) : Math.round(refiLtv);
   const refiFees = (sellerRefi.feesFlat || 0) + (sellerRefi.feesPctAmt || 0);
   const contingencyTotal = Math.max(0, planNorm.contingency);
+  const realtorFee = resolveRealtorFee(commonBase, offer?.inputs?.note);
 
   const evaluateCase = (rawContUsed) => {
     const usedCont = Math.max(0, Math.min(contingencyTotal, num(rawContUsed, 0)));
@@ -63,18 +65,18 @@ export function compareSellerVsBridge({
     const sellerRenoPayoff = ledger.renoPrincipal;
     const sellerPayoff = sellerPurchasePayoff + sellerRenoPayoff;
     const sellerTotalInterest = ledger.totalInterestAccrued + ledger.totalRenoInterestAccrued;
-    const sellerHoldCash = ledger.netOwnerCash - buyerFundedRepairs - buyerUpfrontClosing;
-    const sellerRefiCash = netRefiProceeds - sellerPayoff - num(sellerRefi.closing, 0);
+    const sellerHoldCash = ledger.netOwnerCash - buyerFundedRepairs - buyerUpfrontClosing - realtorFee.closing;
+    const sellerRefiCash = netRefiProceeds - sellerPayoff - num(sellerRefi.closing, 0) - realtorFee.refi;
     const sellerTotalCash = sellerHoldCash + sellerRefiCash;
 
     const noiTotal = ledger.totalNoi;
     const expensesTotal = ledger.totalOperatingExpenses;
-    const bridgeHoldCash = noiTotal - bridgePkg.paidInterest - bridgePkg.downPayment;
+    const bridgeHoldCash = noiTotal - bridgePkg.paidInterest - bridgePkg.downPayment - realtorFee.closing;
     const bridgePayoff = bridgePkg.bridgePayoff;
-    const bridgeRefiCash = netRefiProceeds - bridgePayoff;
+    const bridgeRefiCash = netRefiProceeds - bridgePayoff - realtorFee.refi;
     const bridgeTotalCash = bridgeHoldCash + bridgeRefiCash;
     const bridgeAcquisitionFees = bridgePkg.closing + bridgePkg.processing + bridgePkg.points + bridgePkg.drawFeesTotal;
-    const bridgeCommitmentRefiCash = netRefiProceeds - bridgePkg.fullCommitmentPayoff;
+    const bridgeCommitmentRefiCash = netRefiProceeds - bridgePkg.fullCommitmentPayoff - realtorFee.refi;
 
     const advantageTotalCash = sellerTotalCash - bridgeTotalCash;
     const interestSaved = bridgePkg.totalHoldInterest - sellerTotalInterest;

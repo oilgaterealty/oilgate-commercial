@@ -1013,6 +1013,7 @@ export function applyGuideRefi(story, rf, guide = null, { role = story?.role || 
           ...refiHead,
           ...(refiFeesTotal > 0 ? [{ label: 'Refi fees', value: money(refiFeesTotal), overlay: [`Refinance closing fees: ${money(refiFeesTotal)}.`] }] : []),
           ...payoffLines,
+          ...(rf.realtorFee?.refi > 0 ? [{ label: 'Buyer agent fee', value: money(rf.realtorFee.refi), overlay: ['One-time buyer cost paid at refinance; excluded from operating expenses.'] }] : []),
           { label: 'Closing', value: money(+(rf.closing ?? 0)), overlay: [`Closing costs at refinance: ${money(+(rf.closing ?? 0))}.`] },
           { label: left >= 0 ? v.takeHome(money(left)) : v.bring(money(-left)), value: '', big: true, tone: left >= 0 ? 'pass' : 'fail', overlay: leftLines },
         ],

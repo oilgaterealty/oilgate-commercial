@@ -23,10 +23,33 @@ import { useDealModel } from '../lib/useDealModel.js';
 import { supabase } from '../lib/supabase.js';
 import { money } from '../lib/dealmath.js';
 import { SITE_KIND, canAccessCityRecords } from '../lib/site.js';
+import { resolveRealtorFee } from '../lib/realtorFee.js';
 
 export { SellerPulse, AlertsCard };
 
 const CityRecords = lazy(() => import('./CityRecords.jsx'));
+
+export function RealtorPayCard({ base = {}, purchasePrice = 0 }) {
+  const fee = resolveRealtorFee(base, purchasePrice);
+  const refiAmount = resolveRealtorFee({ ...base, realtorFeeTiming: 'refi' }, purchasePrice).amount;
+  return (
+    <section aria-label="Your pay" data-realtor-pay className="border-2 border-green-700 bg-green-50 p-4 text-green-950 sm:p-5">
+      <h2 className="font-display text-2xl font-bold tracking-tight">Your pay</h2>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div className="border-l-4 border-green-700 pl-3">
+          <h3 className="text-sm font-semibold">Option 1 · Refi bonus — featured</h3>
+          <p className="mt-1 font-display text-4xl font-bold tracking-tight text-green-800">{money(refiAmount)}</p>
+          <p className="mt-1 text-sm leading-snug">Paid at refinance · {refiAmount >= fee.standard ? '+' : '−'}{money(Math.abs(refiAmount - fee.standard))} bonus (keeps closing $0 down)</p>
+        </div>
+        <div className="border-l-4 border-green-300 pl-3">
+          <h3 className="text-sm font-semibold">Option 2 · Standard 3%</h3>
+          <p className="mt-1 font-display text-4xl font-bold tracking-tight text-green-800">{money(fee.standard)}</p>
+          <p className="mt-1 text-sm leading-snug">3% of {money(fee.purchasePrice)} purchase price · Paid at initial closing</p>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 const INTEREST = { interested: 'Seller wants to talk', questions: 'Seller has questions', not_now: 'Seller: not right now' };
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
@@ -268,6 +291,7 @@ export default function Realtor({ deal, me, member, preview, tab }) {
   return (
     <div className="readable">
       <div className="space-y-2.5 pb-6">
+        <RealtorPayCard base={effectiveBase} purchasePrice={leadWrapOffer?.inputs?.note} />
         <JumpNav sections={realtorSections} active={navActive} onJump={jumpTo} base={root} preview={preview} />
 
         <InPagePanel open={Boolean(panel)} kind={panel || 'panel'} title={PANEL_TITLES[panel] || ''} onClose={closePanel}>

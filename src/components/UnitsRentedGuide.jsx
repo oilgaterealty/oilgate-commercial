@@ -74,6 +74,7 @@ export default function UnitsRentedGuide({ guide, Trigger = OverlayTrigger, show
       overlay: r.repairLoanOverlay,
     }]),
     ...(r.closing > 0 ? [{ label: 'Closing', value: money(r.closing), overlay: r.closingOverlay }] : []),
+    ...(r.realtorFee?.refi > 0 ? [{ label: 'Buyer agent fee', value: money(r.realtorFee.refi), overlay: ['One-time buyer cost paid at refinance.'] }] : []),
   ];
 
   return (

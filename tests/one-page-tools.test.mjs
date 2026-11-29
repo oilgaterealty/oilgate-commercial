@@ -19,6 +19,7 @@ import { effectiveMarketRange } from '../src/lib/rangeValue.js';
 import { plain } from '../src/lib/plain.js';
 import { breakEvenCount } from '../src/lib/occupancy.js';
 import * as glossaryLib from '../src/lib/glossary.js';
+import * as realtorFeeLib from '../src/lib/realtorFee.js';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
@@ -32,6 +33,7 @@ function loadJsx(file, mocks) {
   const localRequire = (spec) => {
     if (spec === 'react') return React;
     if (spec === 'react/jsx-runtime') return jsxRuntime;
+    if (spec === '../lib/realtorFee.js') return realtorFeeLib;
     if (spec in mocks) return mocks[spec];
     return require(spec);
   };

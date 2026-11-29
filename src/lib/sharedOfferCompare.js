@@ -3,6 +3,7 @@ import { buildDealSnapshot, resolveHoldMonths, simulateSellerNoteHold } from './
 import { LENDER_DEFAULTS, moneyCents } from './lenderModel.js';
 import { resolveCanonicalLaundry, resolveCanonicalOpex } from './opex.js';
 import { voiceForRole } from './voice.js';
+import { resolveRealtorFee } from './realtorFee.js';
 
 const num = (v, d = 0) => (v !== undefined && v !== null && v !== '' && Number.isFinite(+v) ? +v : d);
 
@@ -95,10 +96,10 @@ export function buildSharedPlanCompare({
     : (sim1A ? sim1A.sellerPayoff : (purchasePayoff + (renoFromSeller ? renoPrincipal : 0) + deferredBills));
 
   const refiClosing1A = rf ? num(rf.closing, 0) : (sim1A ? sim1A.refiClosing : 0);
-  const buyerCashIn1A = renoFromSeller ? 0 : (num(wrapInputs.buyerCash, 0) + plannedRepairs + closingSeller);
-  const cashOut1A = rf && contUsed === 0
-    ? num(rf.leftForYou, netRefiProceeds - sellerPayoff - refiClosing1A)
-    : netRefiProceeds - sellerPayoff - refiClosing1A;
+  const realtorFee = resolveRealtorFee(commonBase, purchaseOriginal);
+  const buyerCashIn1A = (renoFromSeller ? 0 : (num(wrapInputs.buyerCash, 0) + plannedRepairs + closingSeller)) + realtorFee.closing;
+  // Recompute from payoff components: saved guides may predate buyer fee handling.
+  const cashOut1A = netRefiProceeds - sellerPayoff - refiClosing1A - realtorFee.refi;
 
   const snapshot = buildDealSnapshot({
     deal,
@@ -115,9 +116,9 @@ export function buildSharedPlanCompare({
   const bridgePkg = snapshot.bridgePkg;
 
   const bridgePayoff = num(bridgePkg.bridgePayoff, 0);
-  const cashOut1B = netRefiProceeds - bridgePayoff;
+  const cashOut1B = netRefiProceeds - bridgePayoff - realtorFee.refi;
   const bridgeFees = num(bridgePkg.closing, 0) + num(bridgePkg.processing, 0) + num(bridgePkg.points, 0) + num(bridgePkg.drawFeesTotal, 0);
-  const buyerCashIn1B = num(bridgePkg.downPayment, 0) + num(bridgePkg.paidInterest, 0);
+  const buyerCashIn1B = num(bridgePkg.downPayment, 0) + num(bridgePkg.paidInterest, 0) + realtorFee.closing;
 
   const breakEven1A = guide?.sellerCoveredAt !== undefined && guide?.sellerCoveredAt !== null
     ? `${guide.sellerCoveredAt} units rented`

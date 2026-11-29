@@ -16,6 +16,7 @@ import {
   resolveCapRate,
 } from './opex.js';
 import { overallRepairBudget, planMonthlyWorkDraws } from './dealplan.js';
+import { resolveRealtorFee } from './realtorFee.js';
 export { moneyCents };
 
 // Pure lender package derivation for three separate tabs: Bridge, Private, DSCR.
@@ -321,6 +322,7 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
   const refiReserve = Math.max(0, firstSet(base?.refiReserve, rf.reserve) ?? 0);
   const refiFeesSource = firstText(base?.refiFeesSource, opexSrc?.sources?.refiFees, '');
 
+  const realtorFee = resolveRealtorFee(base, purchase);
   const takeout = computeTakeout({
     value,
     noiAnnual: dscrNoiAnnual,
@@ -331,7 +333,7 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
     refiFeesFlat,
     refiFeesPct,
     refiReserve,
-    payoffNeeded: bridgePayoff,
+    payoffNeeded: bridgePayoff + realtorFee.refi,
   });
   const newLoan = hasRealNoi
     ? (value > 0 ? takeout.fundedLoan : takeout.dscrCapacity)
@@ -343,8 +345,8 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
   const refiFeesPctAmt = (newLoan * refiFeesPct) / 100;
   const refiFeesTotal = refiFeesFlat + refiFeesPctAmt;
   const netProceeds = hasRealNoi && value > 0 ? takeout.netProceeds : (newLoan - refiFeesTotal - refiReserve);
-  const shortfall = bridgePayoff > 0 ? Math.max(0, bridgePayoff - netProceeds) : 0;
-  const surplus = bridgePayoff > 0 ? Math.max(0, netProceeds - bridgePayoff) : netProceeds;
+  const shortfall = Math.max(0, bridgePayoff + realtorFee.refi - netProceeds);
+  const surplus = Math.max(0, netProceeds - bridgePayoff - realtorFee.refi);
   const coversPayoff = shortfall < 0.01;
 
   const activeLens = baseLens.key === 'private'
@@ -896,6 +898,7 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
   ].filter(Boolean);
 
   const refiCheckRows = [
+    ...(realtorFee.refi > 0 ? [{ key: 'buyerAgentFee', label: 'Buyer agent fee at refinance', value: -realtorFee.refi, display: `−${money(realtorFee.refi)}`, overlay: ['One-time buyer transaction cost deducted from refinance proceeds.'] }] : []),
     {
       key: 'newLoan',
       label: limitedBy === 'DSCR'
@@ -916,7 +919,7 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
     },
     {
       key: 'payoff',
-      label: coversPayoff ? 'Pays off bridge' : 'Bridge payoff',
+      label: netProceeds >= bridgePayoff ? 'Pays off bridge' : 'Bridge payoff',
       value: -bridgePayoff,
       display: bridgePayoff > 0 ? `−${money(bridgePayoff)}` : '$0',
       overlay: [
@@ -1044,6 +1047,8 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
       refiReserve,
       refiFeesSource,
       bridgePayoff,
+      realtorFee,
+      buyerCashAtClosing: downPayment + realtorFee.closing,
       netProceeds,
       shortfall,
       surplus,

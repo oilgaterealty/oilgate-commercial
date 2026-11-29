@@ -148,8 +148,8 @@ test('Reproduces Codex Charlotte equal-spend 12-mo comparison, canonical NOI led
   near(s.seller.deferredTotal, 15405.05);
   near(s.seller.payoff, 418822.91);
   near(s.seller.holdCash, 22794.86);
-  near(s.seller.refiCash, 207062.42);
-  near(s.seller.totalCash, 229857.28);
+  near(s.seller.refiCash, 197062.42);
+  near(s.seller.totalCash, 219857.28);
 
   // Bridge 1B draw-based, actual-advanced-principal equal-spend
   near(s.bridge.commitment, 432055.56);
@@ -164,8 +164,8 @@ test('Reproduces Codex Charlotte equal-spend 12-mo comparison, canonical NOI led
   near(s.bridge.monthEndTotalInterest, 38560.25);
   near(s.bridge.payoff, 417651.78);
   near(s.bridge.holdCash, 4731.14);
-  near(s.bridge.refiCash, 208233.55);
-  near(s.bridge.totalCash, 212964.69);
+  near(s.bridge.refiCash, 198233.55);
+  near(s.bridge.totalCash, 202964.69);
 
   // Equal-spend 12-mo gap (~$16.9k) and reconciliation identities
   near(s.diff.interestSaved, 11277.03);
@@ -193,8 +193,8 @@ test('Like-for-like comparison enforces identical LTV across 75% and 80% and nev
   // Changing common LTV shifts both options by the exact same refi takeout amount, preserving the true advantage
   near(c75.selected.diff.advantageTotalCash, 16892.59);
   near(c80.selected.diff.advantageTotalCash, 16892.59);
-  near(c80.selected.seller.refiCash, 249788.11);
-  near(c80.selected.bridge.refiCash, 250959.24);
+  near(c80.selected.seller.refiCash, 239788.11);
+  near(c80.selected.bridge.refiCash, 240959.24);
 });
 
 test('Contingency symmetry applies identical spend and resimulates interest on both 1A and 1B', () => {

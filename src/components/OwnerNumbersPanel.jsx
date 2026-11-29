@@ -543,6 +543,14 @@ export default function OwnerNumbersPanel({
 
                   {key === 'lender-refi' && (
                     <div className="divide-y divide-line/60">
+                      <label className="flex min-h-[44px] flex-wrap items-center justify-between gap-2 text-sm">
+                        Buyer agent payout
+                        <select aria-label="Buyer agent payout" data-owner-field="realtorFeeTiming" value={effectiveBase.realtorFeeTiming === 'closing' ? 'closing' : 'refi'} onChange={(e) => setBase({ ...effectiveBase, realtorFeeTiming: e.target.value })} className="max-w-full rounded-lg border border-line bg-white p-2">
+                          <option value="refi">Bonus at refinance ($10,000 default)</option>
+                          <option value="closing">Standard 3% at initial closing</option>
+                        </select>
+                      </label>
+                      {effectiveBase.realtorFeeTiming !== 'closing' && <ControlRow field="realtorFeeAmount" label="Buyer agent refi fee ($)" value={effectiveBase.realtorFeeAmount ?? 10000} step={250} onChange={(v) => setBase({ ...effectiveBase, realtorFeeAmount: v })} />}
                       <ControlRow label="Purchase price ($)" unit="$" step={5000} value={effectiveBase.purchasePrice}
                         onChange={(v) => setBase({ ...effectiveBase, purchasePrice: v })} />
                       <ControlRow label="Bridge closing costs ($)" unit="$" step={500} value={effectiveBase.bridgeClosing}

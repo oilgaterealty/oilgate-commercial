@@ -5,6 +5,7 @@
 // database row, never in this public code. Defaults below are blank templates.
 import {
   BASE_DEFAULTS,
+  applyGuideRefi,
   computeTakeout,
   money,
   operating,
@@ -20,6 +21,7 @@ import {
   valueSummary,
 } from './dealmath.js';
 import { computeOpex, normalizeLaundry, normalizeOpex, normalizeUpside, resolveCapRate } from './opex.js';
+import { resolveRealtorFee } from './realtorFee.js';
 
 const resolveOpex = (baseIn, plan) => resolveCanonicalOpex(baseIn, plan);
 const resolveLaundry = (baseIn, plan) => resolveCanonicalLaundry(baseIn, plan);
@@ -1504,6 +1506,7 @@ export function refi(baseIn = {}, planIn = {}, offerIn = {}) {
   const repairLoanPayoff = drawnUnused + shortCarry;
   const repairLoanPayoffContUsed = drawnUsed + shortCarry;
 
+  const realtorFee = resolveRealtorFee(baseIn, originalNotePrincipal);
   const takeout = computeTakeout({
     noiAnnual: dscrNoiAnnual,
     value: estimatedValue,
@@ -1514,7 +1517,7 @@ export function refi(baseIn = {}, planIn = {}, offerIn = {}) {
     refiFeesPct: baseIn?.refiFeesPct,
     refiFeesFlat: baseIn?.refiFeesFlat,
     refiReserve: baseIn?.refiReserve,
-    payoffNeeded: sellerPayoff + repairLoanPayoff + closing,
+    payoffNeeded: sellerPayoff + repairLoanPayoff + closing + realtorFee.refi,
   });
   const refiRate = takeout.rate;
   const refiYears = takeout.years;
@@ -1531,8 +1534,8 @@ export function refi(baseIn = {}, planIn = {}, offerIn = {}) {
   const feesPctAmt = takeout.feesPctAmt;
   const inHand = takeout.netProceeds;
 
-  const leftForYou = inHand - sellerPayoff - repairLoanPayoff - closing;
-  const leftForYouContUsed = inHand - sellerPayoffContUsed - repairLoanPayoffContUsed - closing;
+  const leftForYou = inHand - sellerPayoff - repairLoanPayoff - closing - realtorFee.refi;
+  const leftForYouContUsed = inHand - sellerPayoffContUsed - repairLoanPayoffContUsed - closing - realtorFee.refi;
 
   const estimatedValueOverlay = [
     'Value by income',
@@ -1595,14 +1598,14 @@ export function refi(baseIn = {}, planIn = {}, offerIn = {}) {
   const carriedPart = sellerCarriedBills > 0 ? ` − ${money(sellerCarriedBills)} deferred costs` : '';
   const carriedPartContUsed = sellerCarriedBillsContUsed > 0 ? ` − ${money(sellerCarriedBillsContUsed)} deferred costs` : '';
   const leftForYouOverlay = [
-    `${money(inHand)} in hand − ${money(sellerNotePrincipal)} seller${carriedPart} − ${money(repairLoanPayoff)} ${fromSeller ? 'seller renovation note' : 'repair loan (contingency unused)'}${closing > 0 ? ` − ${money(closing)} closing` : ''} = ${money(leftForYou)}.`,
+    `${money(inHand)} in hand − ${money(sellerNotePrincipal)} seller${carriedPart} − ${money(repairLoanPayoff)} ${fromSeller ? 'seller renovation note' : 'repair loan (contingency unused)'}${closing > 0 ? ` − ${money(closing)} closing` : ''} − ${money(realtorFee.refi)} buyer agent fee = ${money(leftForYou)}.`,
     ...(fromSeller && contingency > 0
       ? [`All contingency used (${money(contingency)}): ${money(leftForYouContUsed)} left after resimulated renovation interest.`]
       : []),
   ];
 
   const leftForYouContUsedOverlay = [
-    `${money(inHand)} in hand − ${money(sellerNotePrincipalContUsed)} seller${carriedPartContUsed} − ${money(repairLoanPayoffContUsed)} ${fromSeller ? 'seller renovation note' : 'repair loan (contingency used)'}${closing > 0 ? ` − ${money(closing)} closing` : ''} = ${money(leftForYouContUsed)}.`,
+    `${money(inHand)} in hand − ${money(sellerNotePrincipalContUsed)} seller${carriedPartContUsed} − ${money(repairLoanPayoffContUsed)} ${fromSeller ? 'seller renovation note' : 'repair loan (contingency used)'}${closing > 0 ? ` − ${money(closing)} closing` : ''} − ${money(realtorFee.refi)} buyer agent fee = ${money(leftForYouContUsed)}.`,
   ];
 
   return {
@@ -1652,6 +1655,7 @@ export function refi(baseIn = {}, planIn = {}, offerIn = {}) {
     closingInLoan,
     closingOverlay,
     leftForYou,
+    realtorFee,
     leftForYouContUsed,
     leftForYouOverlay,
     leftForYouContUsedOverlay,
@@ -2597,7 +2601,14 @@ export function offerPlanStory(offer, base, plan, comps) {
     ...(base?.contingency === undefined && plan?.contingency !== undefined ? { contingency: plan.contingency } : {}),
   };
   const planRes = monthlyPlan(offer.structure, offer.inputs, b, plan);
-  return buildOfferStory(planRes, { base: b, comps, offer });
+  const story = buildOfferStory(planRes, { base: b, comps, offer });
+  if (offer.structure !== 'wrap') return story;
+  const rf = refi(b, plan, offer);
+  const next = applyGuideRefi(story, rf, null, { role: 'owner' });
+  if (rf.realtorFee.closing > 0) {
+    next.headline.moneyIn = { ...next.headline.moneyIn, value: money(planRes.totals.startingBuyerCash + rf.realtorFee.closing), overlay: [`${money(rf.realtorFee.closing)} buyer agent fee at initial closing, plus ${money(planRes.totals.startingBuyerCash)} other upfront cash.`] };
+  }
+  return next;
 }
 
 export function offerSellerSummary(offer, base, plan, comps, force = false) {

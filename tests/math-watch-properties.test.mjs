@@ -8,6 +8,26 @@ import { computeTakeout, operating } from '../src/lib/dealmath.js';
 import { computeLaundry, computeOpex } from '../src/lib/opex.js';
 import { monthlyPlan } from '../src/lib/dealplan.js';
 import { whatIfGrid, whatIfViews } from '../src/lib/rangeValue.js';
+import { resolveRealtorFee } from '../src/lib/realtorFee.js';
+import { buildDealSnapshot } from '../src/lib/dealSnapshot.js';
+
+test('payout cost and cash conservation for both timings across purchase, refi fee and rent ranges', () => {
+  fc.assert(fc.property(fc.integer({ min: 10000, max: 2000000 }), fc.integer({ min: 0, max: 50000 }), fc.integer({ min: 500, max: 2500 }), fc.boolean(), (price, amount, rent, closing) => {
+    const base = { purchasePrice: price, units: 10, rent, value: 900000, realtorFeeTiming: closing ? 'closing' : 'refi', realtorFeeAmount: amount, opex: CHARLOTTE_OPEX };
+    const fee = resolveRealtorFee(base);
+    assert.equal(fee.standard, Math.round(price * 0.03));
+    const zero = buildDealSnapshot({ base: { ...base, realtorFeeTiming: 'refi', realtorFeeAmount: 0 } });
+    const paid = buildDealSnapshot({ base });
+    for (const key of ['plan1A', 'plan1B']) {
+      assert.ok(Math.abs(paid[key].metrics.totalCostIn - zero[key].metrics.totalCostIn - fee.amount) < 1e-6);
+      assert.ok(Math.abs(zero[key].metrics.netCashOut - paid[key].metrics.netCashOut - fee.amount) < 1e-6);
+      assert.equal(paid[key].metrics.dscr, zero[key].metrics.dscr);
+      assert.equal(paid[key].metrics.cashFlowMo, zero[key].metrics.cashFlowMo);
+      const m = paid[key].metrics;
+      if (m.cashLeftIn > 0) assert.ok(Math.abs(m.cashOnCashPct - m.cashFlowAnnual / m.cashLeftIn * 100) < 1e-6);
+    }
+  }), { numRuns: 100 });
+});
 
 const CHARLOTTE_OPEX = {
   taxesAnnual: 13544,
