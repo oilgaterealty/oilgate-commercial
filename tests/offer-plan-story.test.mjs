@@ -221,6 +221,7 @@ test('Offers OptionCard and OptionTable render the units-rented table and refina
     '../components/LeadOfferCard.jsx': { ExecutionPlanCard: () => null },
     '../components/OwnerNumbersPanel.jsx': { __esModule: true, default: () => null },
     '../components/SharedPlanCards.jsx': { __esModule: true, default: () => null },
+    '../components/DealSnapshotCard.jsx': { __esModule: true, default: () => null },
     '../components/UnitsRentedGuide.jsx': unitsGuideMod,
     '../lib/dealmath.js': { BASE_DEFAULTS, BASE_FIELDS: [], STRUCTURES: {}, buildLeadStory, evaluate, grade: () => 'none', money, pct: (v) => `${v}%`, valueSummary },
     '../lib/sharedOfferCompare.js': { buildSharedPlanCompare: () => null },

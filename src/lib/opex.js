@@ -46,10 +46,16 @@ export function hasOpex(obj) {
 
 // Single canonical precedence across every model and UI view: base -> plan -> guide.
 export function resolveCanonicalOpex(base, plan = null, guide = null) {
-  if (hasOpex(base)) return normalizeOpex(base.opex);
-  if (hasOpex(plan)) return normalizeOpex(plan.opex);
-  if (hasOpex(guide)) return normalizeOpex(guide.opex);
-  return null;
+  const raw = hasOpex(base)
+    ? base.opex
+    : (hasOpex(plan) ? plan.opex : (hasOpex(guide) ? guide.opex : null));
+  if (!raw) return null;
+  const normalized = normalizeOpex(raw);
+  if (base && base.mgmtFeePct !== undefined && base.mgmtFeePct !== null && base.mgmtFeePct !== '' && (!hasOpex(base) || base.opex.mgmtFeePct === undefined)) {
+    const m = Math.min(15, num(base.mgmtFeePct, 0));
+    return { ...normalized, mgmtFeePct: m };
+  }
+  return normalized;
 }
 
 export function resolveCanonicalLaundry(base, plan = null, guide = null) {
@@ -172,6 +178,7 @@ export function normalizeOpex(raw) {
     reservesPerUnitAnnual: num(raw.reservesPerUnitAnnual, 0),
     vacancyPct: num(raw.vacancyPct, 0),
     repairsMaintPct: num(raw.repairsMaintPct, 0),
+    mgmtFeePct: Math.min(15, num(raw.mgmtFeePct, 0)),
     mgmtHelpPct: num(raw.mgmtHelpPct, 0),
     mgmtHelpAnnual: num(raw.mgmtHelpAnnual, 0),
     wifiAnnual: num(raw.wifiAnnual, 0),
@@ -415,8 +422,12 @@ export function computeOpex({
   const commonAreaUtilitiesAnnual = n.commonAreaUtilitiesAnnual;
   const reservesAnnual = rented * n.reservesPerUnitAnnual;
   const repairsMaintAnnual = grossAnnual * (n.repairsMaintPct / 100);
-  const isFlatMgmtHelp = n.mgmtHelpAnnual > 0;
-  const mgmtHelpAnnual = isFlatMgmtHelp ? n.mgmtHelpAnnual : grossAnnual * (n.mgmtHelpPct / 100);
+  const mgmtFeePct = Math.min(15, num(n.mgmtFeePct, 0));
+  const useMgmtFeePct = mgmtFeePct > 0;
+  const isFlatMgmtHelp = !useMgmtFeePct && n.mgmtHelpAnnual > 0;
+  const mgmtHelpAnnual = useMgmtFeePct
+    ? effectiveRentAnnual * (mgmtFeePct / 100)
+    : (isFlatMgmtHelp ? n.mgmtHelpAnnual : grossAnnual * (n.mgmtHelpPct / 100));
   const wifiAnnual = n.wifiAnnual;
   const camerasAnnual = n.camerasAnnual;
   const rentalRegAnnual = unitCount * n.rentalRegPerUnitAnnual;
@@ -448,9 +459,11 @@ export function computeOpex({
   const waterBillBackOverlayLine = waterBillBackAnnual > 0
     ? `Water bill-back (${moneyRound(waterBillBackPerUnitMonthly)}/unit/mo): +${moneyRound(waterBillBackMonthly)}/mo (+${moneyRound(waterBillBackAnnual)}/yr)${src.waterBillBack ? ` — ${src.waterBillBack}` : ''}`
     : null;
-  const mgmtLabel = isFlatMgmtHelp
-    ? `Management help (${moneyRound(mgmtHelpAnnual / 12)}/mo)`
-    : `Management help (${n.mgmtHelpPct}%)`;
+  const mgmtLabel = useMgmtFeePct
+    ? `Management (${mgmtFeePct}%)`
+    : (isFlatMgmtHelp
+        ? `Management help (${moneyRound(mgmtHelpAnnual / 12)}/mo)`
+        : `Management help (${n.mgmtHelpPct}%)`);
   const reservesLabel = rented < unitCount
     ? `Reserves (${rented} rented)`
     : `Reserves (${moneyRound(n.reservesPerUnitAnnual)}/unit)`;
@@ -529,6 +542,8 @@ export function computeOpex({
     commonAreaUtilitiesAnnual,
     reservesAnnual,
     repairsMaintAnnual,
+    mgmtFeePct,
+    useMgmtFeePct,
     mgmtHelpAnnual,
     isFlatMgmtHelp,
     wifiAnnual,
@@ -567,5 +582,6 @@ export function syncOpexOverride(base, field, value) {
   else if (field === 'waterMo') opex.waterSewerTrashAnnual = v * 12;
   else if (field === 'waterBillBackPct') opex.waterBillBackPct = Math.min(100, v);
   else if (field === 'reservesPerUnit') opex.reservesPerUnitAnnual = v;
+  else if (field === 'mgmtFeePct') opex.mgmtFeePct = Math.min(15, Math.max(0, v));
   return { ...next, opex };
 }

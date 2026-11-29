@@ -1,12 +1,13 @@
 import { BASE_DEFAULTS, evaluate, money, operating, pmt } from './dealmath.js';
-import { LENDER_DEFAULTS, buildLenderPackage, moneyCents } from './lenderModel.js';
+import { buildDealSnapshot, resolveHoldMonths, simulateSellerNoteHold } from './dealSnapshot.js';
+import { LENDER_DEFAULTS, moneyCents } from './lenderModel.js';
 import { resolveCanonicalLaundry, resolveCanonicalOpex } from './opex.js';
 import { voiceForRole } from './voice.js';
 
 const num = (v, d = 0) => (v !== undefined && v !== null && v !== '' && Number.isFinite(+v) ? +v : d);
 
 // Public/shared-safe like-for-like 1A (Seller financing) vs 1B (Bridge loan) builder
-// for Reviewer and Realtor views. Never imports owner-only dealplan.js.
+// for Reviewer, Realtor, and Lender views. Never imports owner-only dealplan.js.
 export function buildSharedPlanCompare({
   deal = null,
   base = {},
@@ -16,6 +17,7 @@ export function buildSharedPlanCompare({
   guide = null,
   comps = [],
   contingencyUsed = 0,
+  holdMonths = null,
   touched = false,
   role = 'reviewer',
 } = {}) {
@@ -28,6 +30,8 @@ export function buildSharedPlanCompare({
     ...(opex ? { opex } : {}),
     ...(laundry ? { laundry } : {}),
   };
+  const resolvedHoldMonths = resolveHoldMonths({ base: commonBase, plan, guide, holdMonths });
+  const mgmtFeePct = Math.min(15, num(opex?.mgmtFeePct, 0));
 
   const wrapInputs = offer?.inputs || {};
   const ev = evaluate('wrap', wrapInputs, commonBase, { comps });
@@ -43,7 +47,9 @@ export function buildSharedPlanCompare({
   const purchaseAmortYears = Math.max(0, num(wrapInputs.amortYears, 25));
   const renoFromSeller = wrapInputs.renoFromSeller !== false;
   const renoRate = Math.max(0, num(wrapInputs.renoRate, 8));
-  const rf = !touched && guide?.refi ? guide.refi : null;
+  const guideMonth = guide?.refi?.month ?? guide?.holdSchedule?.defaultHoldMonths ?? null;
+  const holdChanged = guideMonth !== null && resolvedHoldMonths !== Math.round(num(guideMonth, 12));
+  const rf = !touched && !holdChanged && mgmtFeePct === 0 && guide?.refi ? guide.refi : null;
 
   const lastRow = guide && Array.isArray(guide.rows) && guide.rows.length
     ? guide.rows[guide.rows.length - 1]
@@ -52,20 +58,26 @@ export function buildSharedPlanCompare({
   const plannedRepairs = Math.max(0, num(guide?.costSummary?.planned ?? (num(commonBase.rehab, 80000) - num(commonBase.contingency, 20000)), 80000));
   const contingencyTotal = Math.max(0, num(guide?.costSummary?.contingency ?? commonBase.contingency, 20000));
   const closingSeller = Math.max(0, num(rf?.closing ?? wrapInputs.closing, 5000));
-  const closingInLoan = Math.max(0, num(rf?.closingInLoan, renoFromSeller ? 5000 : 0));
+  const closingInLoan = Math.max(0, num(rf?.closingInLoan, renoFromSeller ? closingSeller : 0));
   const contUsed = Math.max(0, Math.min(contingencyTotal, num(contingencyUsed, 0)));
+
+  const sim1A = (!rf || contUsed > 0)
+    ? simulateSellerNoteHold({ base: commonBase, plan, offer, guide, holdMonths: resolvedHoldMonths, contingencyUsed: contUsed })
+    : null;
 
   const renoPrincipal = rf && contUsed === 0
     ? +(rf.renoNotePrincipal ?? (plannedRepairs + closingInLoan))
-    : plannedRepairs + contUsed + closingInLoan;
+    : (sim1A ? sim1A.renoPrincipal : (plannedRepairs + contUsed + closingInLoan));
   const renoPay = rf && lastRow && contUsed === 0
     ? +(lastRow.renoPaid ?? 0)
-    : (renoFromSeller ? (renoPrincipal * renoRate) / 1200 : 0);
+    : (renoFromSeller ? (renoPrincipal * (renoRate / 100)) / 12 : 0);
   const bothNotePayments = notePay + renoPay;
   const fullLeft = noiMo - bothNotePayments;
 
+  const arv = num(rf?.estimatedValue ?? o.b?.value, 0);
   const refiLtv = num(rf?.ltvPct ?? commonBase.refiLtv, LENDER_DEFAULTS.refiLtv);
   const refiLoan = num(rf?.loan ?? o.refiLoan, 0);
+  const refiLtvShown = arv > 0 ? Math.round((refiLoan / arv) * 100) : Math.round(refiLtv);
   const refiFees = Math.max(0, num(commonBase.refiFeesFlat, LENDER_DEFAULTS.refiFeesFlat));
   const refiReserve = Math.max(0, num(rf?.reserve ?? commonBase.refiReserve, 0));
   const netRefiProceeds = num(rf?.inHand ?? o.refiNet, refiLoan - refiFees - refiReserve);
@@ -74,38 +86,31 @@ export function buildSharedPlanCompare({
 
   const purchasePayoff = rf
     ? num(rf.sellerNotePrincipal, purchaseOriginal)
-    : purchaseOriginal;
-  const deferredBills = rf ? num(rf.sellerCarriedBills, 0) : 0;
+    : (sim1A ? sim1A.remainingPrincipal : purchaseOriginal);
+  const deferredBills = rf ? num(rf.sellerCarriedBills, 0) : (sim1A ? sim1A.deferredTotal : 0);
   const sellerPayoff = rf && contUsed === 0
     ? num(rf.sellerTotalPayoff ?? rf.sellerPayoff, purchasePayoff + (renoFromSeller ? renoPrincipal : 0) + deferredBills)
-    : purchasePayoff + (renoFromSeller ? renoPrincipal : 0) + deferredBills;
+    : (sim1A ? sim1A.sellerPayoff : (purchasePayoff + (renoFromSeller ? renoPrincipal : 0) + deferredBills));
 
-  const refiClosing1A = rf ? num(rf.closing, 5000) : num(wrapInputs.closing, 5000);
+  const refiClosing1A = rf ? num(rf.closing, 0) : (sim1A ? sim1A.refiClosing : 0);
   const buyerCashIn1A = renoFromSeller ? 0 : (num(wrapInputs.buyerCash, 0) + plannedRepairs + closingSeller);
   const cashOut1A = rf && contUsed === 0
     ? num(rf.leftForYou, netRefiProceeds - sellerPayoff - refiClosing1A)
     : netRefiProceeds - sellerPayoff - refiClosing1A;
 
-  const bridgeInputs = bridgeOffer?.inputs || {};
-  const bridgePkg = buildLenderPackage({
+  const snapshot = buildDealSnapshot({
     deal,
-    plan: { ...(plan || {}), contingency: contingencyTotal },
-    base: {
-      ...commonBase,
-      purchasePrice: purchaseOriginal,
-      rehab: plannedRepairs + contingencyTotal,
-      contingency: contingencyTotal,
-      bridgeRate: num(bridgeInputs.rate, num(commonBase.bridgeRate, LENDER_DEFAULTS.bridgeRate)),
-      bridgePointsPct: num(bridgeInputs.pointsPct, num(commonBase.bridgePointsPct, LENDER_DEFAULTS.bridgePointsPct)),
-      bridgeProcessing: num(bridgeInputs.processing, num(commonBase.bridgeProcessing, LENDER_DEFAULTS.bridgeProcessing)),
-      bridgeClosing: num(bridgeInputs.closing, num(commonBase.bridgeClosing, 5000)),
-      bridgeTermMonths: num(rf?.month ?? guide?.refi?.month, 12),
-    },
+    base: commonBase,
+    plan,
     offer,
+    bridgeOffer,
     guide,
-    lens: 'bridge',
+    comps,
     contingencyUsed: contUsed,
+    holdMonths: resolvedHoldMonths,
+    role,
   });
+  const bridgePkg = snapshot.bridgePkg;
 
   const bridgePayoff = num(bridgePkg.bridgePayoff, 0);
   const cashOut1B = netRefiProceeds - bridgePayoff;
@@ -117,6 +122,10 @@ export function buildSharedPlanCompare({
     : (ev.breakEvenUnits ? `${ev.breakEvenUnits} units rented` : 'Once stabilized');
 
   const scheduleText = purchaseAmortYears > 0 ? `${purchaseRate}% · ${purchaseAmortYears}-year schedule` : `${purchaseRate}% IO`;
+  const refiLoanValue = `${money(refiLoan)} (${refiLtvShown}% of ${money(arv)}) at month ${resolvedHoldMonths}, P&I ${money(refiPayment)}/mo`;
+  const refiLoanOverlay = [
+    `Refinance loan: ${money(refiLoan)} (${refiLtvShown}% of ${money(arv)} ARV) at month ${resolvedHoldMonths}, P&I ${money(refiPayment)}/mo.`,
+  ];
 
   const plan1A = {
     key: '1a',
@@ -169,6 +178,11 @@ export function buildSharedPlanCompare({
         overlay: ['Closing and repairs funded by the seller notes while units fill.'],
       },
       {
+        label: 'Refinance loan',
+        value: refiLoanValue,
+        overlay: refiLoanOverlay,
+      },
+      {
         label: 'Seller payoff at refinance',
         value: money(sellerPayoff),
         overlay: [`Purchase balance ${money(purchasePayoff)} + renovation note ${money(renoPrincipal)}${deferredBills > 0 ? ` + deferred bills/interest ${money(deferredBills)}` : ''} = ${money(sellerPayoff)}.`],
@@ -177,7 +191,7 @@ export function buildSharedPlanCompare({
         label: 'Cash out at refinance',
         value: cashOut1A >= 0 ? money(cashOut1A) : v.bring(money(-cashOut1A)),
         tone: cashOut1A >= 0 ? 'pass' : 'fail',
-        overlay: [`${money(netRefiProceeds)} net takeout − ${money(sellerPayoff)} seller payoff − ${money(refiClosing1A)} closing = ${cashOut1A >= 0 ? money(cashOut1A) : v.bring(money(-cashOut1A))}.`],
+        overlay: [`${money(netRefiProceeds)} net takeout − ${money(sellerPayoff)} seller payoff${refiClosing1A > 0 ? ` − ${money(refiClosing1A)} closing` : ''} = ${cashOut1A >= 0 ? money(cashOut1A) : v.bring(money(-cashOut1A))}.`],
       },
     ],
   };
@@ -209,9 +223,9 @@ export function buildSharedPlanCompare({
         overlay: [`${bridgePkg.ratePct}% IO (${bridgePkg.rehabMode === 'draws_dutch' ? 'Dutch' : 'non-Dutch'}), ${bridgePkg.pointsPct} pts origination (${money(bridgePkg.points)}), ${money(bridgePkg.processing)} processing.`],
       },
       {
-        label: 'Hold interest (draws)',
-        value: moneyCents(bridgePkg.totalHoldInterest),
-        overlay: [`${moneyCents(bridgePkg.deferredInterest)} deferred (${bridgePkg.deferredMonths} mo) + ${moneyCents(bridgePkg.paidInterest)} paid during hold.`],
+        label: `Bridge interest, ${resolvedHoldMonths} months`,
+        value: `${money(bridgePkg.totalHoldInterest)} total · ${money(bridgePkg.paidInterest)} paid monthly · ${money(bridgePkg.deferredInterest)} added to payoff`,
+        overlay: [`${moneyCents(bridgePkg.deferredInterest)} deferred (${bridgePkg.deferredMonths} mo) added to payoff + ${moneyCents(bridgePkg.paidInterest)} paid monthly during ${resolvedHoldMonths}-month hold = ${moneyCents(bridgePkg.totalHoldInterest)} total.`],
       },
       {
         label: 'Closing, processing & points',
@@ -224,9 +238,14 @@ export function buildSharedPlanCompare({
         overlay: [`Down payment ${money(bridgePkg.downPayment)} + hold interest paid ${moneyCents(bridgePkg.paidInterest)}.`],
       },
       {
+        label: 'Refinance loan',
+        value: refiLoanValue,
+        overlay: refiLoanOverlay,
+      },
+      {
         label: 'Bridge payoff at refinance',
         value: moneyCents(bridgePayoff),
-        overlay: [`${moneyCents(bridgePkg.actualAdvancedPrincipal)} advanced + ${moneyCents(bridgePkg.deferredInterest)} deferred interest = ${moneyCents(bridgePayoff)}.`],
+        overlay: [`${moneyCents(bridgePkg.actualAdvancedPrincipal)} advanced + ${moneyCents(bridgePkg.deferredInterest)} added to payoff = ${moneyCents(bridgePayoff)}.`],
       },
       {
         label: 'Cash out at refinance',
@@ -240,8 +259,10 @@ export function buildSharedPlanCompare({
   return {
     role,
     v,
-    horizonMonths: num(rf?.month ?? guide?.refi?.month, 12),
+    horizonMonths: resolvedHoldMonths,
+    arv,
     refiLtv,
+    refiLtvShown,
     refiLoan,
     refiFees,
     netRefiProceeds,
@@ -258,6 +279,7 @@ export function buildSharedPlanCompare({
     refiLimitedBy: rf?.limitedBy || o.refiLimitedBy || 'LTV',
     plan1A,
     plan1B,
+    snapshot,
     advantageRefiCash: cashOut1A - cashOut1B,
   };
 }

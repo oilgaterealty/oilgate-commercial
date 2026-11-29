@@ -13,6 +13,7 @@ import Activity from '../components/Activity.jsx';
 import { SellerPulse, AlertsCard } from '../components/Pulse.jsx';
 import SellerOffer, { useSellerOffer } from '../components/SellerOffer.jsx';
 import SharedPlanCards from '../components/SharedPlanCards.jsx';
+import DealSnapshotCard from '../components/DealSnapshotCard.jsx';
 import CostSummary from '../components/CostSummary.jsx';
 import { OverviewCompareCard, OverviewCollapsibleCard, OverviewPlanStepsCard } from '../components/OverviewSummaryCards.jsx';
 import { buildSharedPlanCompare } from '../lib/sharedOfferCompare.js';
@@ -20,7 +21,7 @@ import { WorkBoard } from '../components/DealWorkspace.jsx';
 import { WhatIfNumbers } from '../components/Switches.jsx';
 import { useDealModel } from '../lib/useDealModel.js';
 import { supabase } from '../lib/supabase.js';
-import { money } from '../lib/dealmath.js';
+import { money, syncOpexOverride } from '../lib/dealmath.js';
 import { SITE_KIND, canAccessCityRecords } from '../lib/site.js';
 
 export { SellerPulse, AlertsCard };
@@ -287,6 +288,15 @@ export default function Realtor({ deal, me, member, preview, tab }) {
             </section>
 
             <section id="sec-offers" data-section="offers" className="scroll-mt-20 space-y-5">
+              {sharedCompare?.snapshot && (
+                <DealSnapshotCard
+                  snapshot={sharedCompare.snapshot}
+                  holdMonths={sharedCompare.horizonMonths}
+                  onHoldMonthsChange={(m) => model.setBase({ ...effectiveBase, holdMonths: m, bridgeTermMonths: m })}
+                  mgmtFeePct={sharedCompare.snapshot.mgmtFeePct}
+                  onMgmtFeePctChange={(p) => model.setBase(syncOpexOverride ? syncOpexOverride(effectiveBase, 'mgmtFeePct', p) : { ...effectiveBase, mgmtFeePct: p })}
+                />
+              )}
               {sharedCompare && (
                 <div className="space-y-3" data-realtor-plans="1a-1b">
                   <h2 className="font-display text-xl font-semibold text-ink">Buyer’s plans: 1A &amp; 1B</h2>

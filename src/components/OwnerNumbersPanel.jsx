@@ -343,6 +343,8 @@ export default function OwnerNumbersPanel({
                         onChange={(v) => setOpexField('camerasAnnual', v)} />
                       <ControlRow label="Management / admin / yr ($)" unit="$" step={100} value={opexObj.mgmtHelpAnnual ?? 0}
                         onChange={(v) => setOpexField('mgmtHelpAnnual', v)} />
+                      <ControlRow field="mgmtFeePct" label="Management (%)" unit="%" step={0.5} min={0} max={15} value={opexObj.mgmtFeePct ?? 0}
+                        onChange={(v) => setOpexField('mgmtFeePct', v)} />
                       <ControlRow label="Empty unit utilities / mo ($)" unit="$" step={5} value={effectiveBase.emptyUnitUtilMo}
                         onChange={(v) => setBase({ ...effectiveBase, emptyUnitUtilMo: v })} />
                     </div>
@@ -501,6 +503,11 @@ export default function OwnerNumbersPanel({
                         onChange={(v) => setBase({ ...effectiveBase, bridgeRate: v })} />
                       <ControlRow field="bridgeDeferredMonths" label="Bridge deferred months" unit="n" step={1} value={effectiveBase.bridgeDeferredMonths ?? plan?.bridgeDeferredMonths}
                         onChange={(v) => setBase({ ...effectiveBase, bridgeDeferredMonths: v })} />
+                      <ControlRow field="holdMonths" label="Hold months" unit="n" step={1} min={6} max={18} value={effectiveBase.holdMonths ?? plan?.refiMonth ?? 12}
+                        onChange={(v) => {
+                          const hm = v === '' ? 12 : Math.max(6, Math.min(18, Math.round(+v)));
+                          setBase({ ...effectiveBase, holdMonths: hm, bridgeTermMonths: hm });
+                        }} />
                       <ControlRow field="bridgeTermMonths" label="Bridge term (months)" unit="n" step={1} min={1} value={effectiveBase.bridgeTermMonths ?? plan?.bridgeTermMonths}
                         onChange={(v) => setBase({ ...effectiveBase, bridgeTermMonths: v })} />
                       <ControlRow field="privateRate" label="Private lender rate (%)" unit="%" step={0.25} value={effectiveBase.privateRate ?? plan?.privateRate}

@@ -268,6 +268,8 @@ async function buildLenderMocks(guide) {
     '../lib/supabase.js': { supabase: { from: () => noopQuery, rpc: () => ({ then: () => {} }) } },
     '../lib/dealmath.js': { evaluate, money, moneyCents, valueSummary },
     '../lib/lenderModel.js': { buildFallbackRentValue: () => null, buildLenderPackage, computePrivateReturn, LENDER_LENSES, parseLenderProtections },
+    '../lib/sharedOfferCompare.js': { buildSharedPlanCompare: () => null },
+    '../components/DealSnapshotCard.jsx': { __esModule: true, default: () => null },
     '../lib/rangeValue.js': { effectiveMarketRange },
     '../lib/site.js': { SITE_KIND: '', canAccessCityRecords: () => true },
     '../lib/useDealModel.js': { useDealModel: () => ({ offers: [{ ...WHITEBOARD_OFFER, seller_summary: { guide } }], base: WHITEBOARD_BASE, error: '' }) },

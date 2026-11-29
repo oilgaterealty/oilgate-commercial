@@ -200,6 +200,7 @@ test('Option E includes explanatory overlay and renders in Card, Table, Plans, a
     '../components/LeadOfferCard.jsx': { ExecutionPlanCard: () => null },
     '../components/OwnerNumbersPanel.jsx': { __esModule: true, default: () => null },
     '../components/SharedPlanCards.jsx': { __esModule: true, default: () => null },
+    '../components/DealSnapshotCard.jsx': { __esModule: true, default: () => null },
     '../components/UnitsRentedGuide.jsx': unitsGuideMod,
     '../lib/dealmath.js': { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, buildLeadStory, evaluate, grade, money, pct, valueSummary },
     '../lib/sharedOfferCompare.js': { buildSharedPlanCompare: () => null },

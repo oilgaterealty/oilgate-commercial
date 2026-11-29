@@ -6,6 +6,8 @@ import { GLOSSARY, abbrLines } from '../lib/glossary.js';
 
 const pickCanonicalObj = (...items) => items.find((x) => x && typeof x === 'object' && Object.keys(x).length > 0) || null;
 import { computePrivateReturn, buildFallbackRentValue, buildLenderPackage, LENDER_LENSES, parseLenderProtections } from '../lib/lenderModel.js';
+import { buildSharedPlanCompare } from '../lib/sharedOfferCompare.js';
+import DealSnapshotCard from '../components/DealSnapshotCard.jsx';
 import { effectiveMarketRange } from '../lib/rangeValue.js';
 import { SITE_KIND, canAccessCityRecords } from '../lib/site.js';
 import { useDealModel } from '../lib/useDealModel.js';
@@ -290,6 +292,8 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
   const [loadedProtections, setLoadedProtections] = useState([]);
   const [sharedRent, setSharedRent] = useState(null);
   const [sharedUnits, setSharedUnits] = useState(10);
+  const [localHoldMonths, setLocalHoldMonths] = useState(null);
+  const [localMgmtFeePct, setLocalMgmtFeePct] = useState(null);
   const [protectionsOpen, setProtectionsOpen] = useState(false);
   const [planStepsOpen, setPlanStepsOpen] = useState({});
 
@@ -400,7 +404,15 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
         ? +rawGuide.rentValue.ourRent
         : (Number.isFinite(+rawGuide?.rent) && +rawGuide.rent > 0 ? +rawGuide.rent : 1000));
   const activeRent = sharedRent !== null && Number.isFinite(+sharedRent) ? +sharedRent : baseDefaultRent;
-  const activeBase = { ...effectiveBase, rent: activeRent };
+  const activeOpex = localMgmtFeePct !== null
+    ? { ...(opexSource || {}), mgmtFeePct: localMgmtFeePct }
+    : opexSource;
+  const activeBase = {
+    ...effectiveBase,
+    rent: activeRent,
+    ...(activeOpex ? { opex: activeOpex } : {}),
+    ...(localHoldMonths !== null ? { holdMonths: localHoldMonths, bridgeTermMonths: localHoldMonths } : {}),
+  };
   const e = plan && evaluate(plan.structure, plan.inputs, activeBase);
   const o = e?.operating;
   const val = o ? valueSummary({ base: activeBase, noi: o.noi, units: 10 }) : null;
@@ -408,27 +420,41 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
     ? {
         ...rawGuide.rentValue,
         ourRent: activeRent,
-        ...(opexSource && !rawGuide.rentValue.opex ? { opex: opexSource } : {}),
+        ...(activeOpex && !rawGuide.rentValue.opex ? { opex: activeOpex } : {}),
         ...(laundrySource && !rawGuide.rentValue.laundry ? { laundry: laundrySource } : {}),
         ...(upsideSource && !rawGuide.rentValue.upside ? { upside: upsideSource } : {}),
         marketRange: effectiveMarketRange(rawGuide.rentValue.marketRange, activeBase),
       }
     : null;
   const effectiveGuide = rawGuide
-    ? { ...rawGuide, rent: activeRent, ...(liftedRentValue ? { rentValue: liftedRentValue } : {}) }
+    ? { ...rawGuide, rent: activeRent, ...(activeOpex ? { opex: activeOpex } : {}), ...(liftedRentValue ? { rentValue: liftedRentValue } : {}) }
     : null;
   const guide = effectiveGuide || plan?.seller_summary?.guide || null;
   const guideCostSummary = guide?.costSummary || (guide?.cost?.length
     ? { heading: guide.costHeading, headingOverlay: guide.costHeadingOverlay || [], lines: guide.cost }
     : null);
 
+  const fallbackDraws = effectiveGuide?.holdSchedule?.monthlyWorkDraws || null;
+  const fallbackDrawRepairs = (effectiveGuide?.holdSchedule?.workBudget || 0) + (effectiveGuide?.costSummary?.contingency || 0);
   const pkg = buildLenderPackage({
     base: activeBase,
     offer: plan,
     guide: effectiveGuide,
     valSummary: val,
     lens: lenderLens,
+    fallbackDrawSchedule: fallbackDraws,
+    fallbackDrawRepairs,
   });
+  const lenderCompare = plan
+    ? buildSharedPlanCompare({
+        deal,
+        base: activeBase,
+        offer: plan,
+        guide: effectiveGuide,
+        touched: localHoldMonths !== null || localMgmtFeePct !== null || sharedRent !== null,
+        role: 'lender',
+      })
+    : null;
   const fallbackRent = !isRentValue(effectiveGuide?.rentValue) ? buildFallbackRentValue(activeBase, pkg) : null;
 
   const heroFigure = lenderLens === 'dscr'
@@ -881,6 +907,15 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
             {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
             {offers === null ? <Empty>Loading…</Empty> : !plan ? <Card><Empty>{buyerName()} will share the plan here.</Empty></Card> : (
               <>
+                {lenderCompare?.snapshot && (
+                  <DealSnapshotCard
+                    snapshot={lenderCompare.snapshot}
+                    holdMonths={lenderCompare.horizonMonths}
+                    onHoldMonthsChange={setLocalHoldMonths}
+                    mgmtFeePct={lenderCompare.snapshot.mgmtFeePct}
+                    onMgmtFeePctChange={setLocalMgmtFeePct}
+                  />
+                )}
                 {lenderLens === 'private' ? (
                   <Card data-plan="private">
                     <CardTitle
@@ -1019,6 +1054,23 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                       <Stat label={`Interest (${pkg.ratePct}% IO · non-Dutch)`} value={`${money(pkg.initialMonthlyInterest)}/mo`} overlay={pkg.loanAskRows.find((r) => r.key === 'interest')?.overlay} />
                       <Stat label={`Deferred (${pkg.deferredMonths} mo · due at payoff)`} value={money(pkg.deferredInterest)} overlay={pkg.loanAskRows.find((r) => r.key === 'interest')?.items?.[0]?.overlay} />
                     </dl>
+
+                    {lenderCompare?.snapshot && (
+                      <div className="mt-4 rounded-xl bg-paper p-3 text-sm divide-y divide-line/60" data-lender-plan-lines="1b">
+                        <div className="flex items-baseline justify-between gap-2 py-1">
+                          <span className="text-ink-soft">{lenderCompare.snapshot.bridgeInterestLine.label}</span>
+                          <OverlayTrigger lines={lenderCompare.snapshot.bridgeInterestLine.overlay} className="font-semibold tabular-nums text-right text-ink">
+                            {lenderCompare.snapshot.bridgeInterestLine.value}
+                          </OverlayTrigger>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-2 py-1">
+                          <span className="text-ink-soft">{lenderCompare.snapshot.refiLoanLine.label}</span>
+                          <OverlayTrigger lines={lenderCompare.snapshot.refiLoanLine.overlay} className="font-semibold tabular-nums text-right text-ink">
+                            {lenderCompare.snapshot.refiLoanLine.value}
+                          </OverlayTrigger>
+                        </div>
+                      </div>
+                    )}
 
                     {guideCostSummary && <CostSummary summary={guideCostSummary} className="mt-5" />}
 

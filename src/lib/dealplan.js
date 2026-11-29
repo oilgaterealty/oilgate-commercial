@@ -66,6 +66,15 @@ export const PLAN_DEFAULTS = {
 const num = (v, d = 0) => (Number.isFinite(+v) && v !== '' && v !== null && v !== undefined ? +v : d);
 const optNum = (v) => (v === undefined || v === null || v === '' || !Number.isFinite(+v) ? null : Math.max(0, +v));
 export const monthOfWeek = (w) => Math.floor(Math.max(0, num(w)) / WEEKS_PER_MONTH) + 1;
+export function resolvePlanHoldMonths(baseIn = {}, plan = null) {
+  if (baseIn?.holdMonths !== undefined && baseIn?.holdMonths !== '' && baseIn?.holdMonths !== null && Number.isFinite(+baseIn.holdMonths) && +baseIn.holdMonths >= 1) {
+    return Math.max(1, Math.round(+baseIn.holdMonths));
+  }
+  if (plan?.refiMonth !== undefined && plan?.refiMonth !== '' && plan?.refiMonth !== null && Number.isFinite(+plan.refiMonth) && +plan.refiMonth >= 1) {
+    return Math.max(1, Math.round(+plan.refiMonth));
+  }
+  return PLAN_DEFAULTS.refiMonth;
+}
 
 // Spread a cost over weeks [start, end) and return { month: amount }.
 export function spread(cost, start, end) {
@@ -1306,7 +1315,9 @@ export function simulateSellerNoteLedger(baseIn = {}, planIn = {}, offerIn = {},
   const stabilizedMonth = units.length ? Math.max(...units.map((u) => u.startMonth)) : 0;
   const endMonth = opts.months !== undefined && opts.months !== null
     ? Math.max(1, Math.round(num(opts.months, 12)))
-    : Math.max(Math.round(num(plan.refiMonth, 12)), stabilizedMonth, 1);
+    : (baseIn?.holdMonths !== undefined && baseIn?.holdMonths !== '' && baseIn?.holdMonths !== null && Number.isFinite(+baseIn.holdMonths) && +baseIn.holdMonths >= 1
+        ? Math.max(1, Math.round(+baseIn.holdMonths))
+        : Math.max(Math.round(num(plan.refiMonth, 12)), stabilizedMonth, 1));
 
   let principalBalance = noteInfo.note;
   let totalPrincipalPaid = 0;
@@ -1475,11 +1486,12 @@ export function refi(baseIn = {}, planIn = {}, offerIn = {}) {
   const dscrNoiMo = opexCalc ? opexCalc.noiMonthly : (fullCollectedMo - taxesMo - insuranceMo - waterMo - fullReservesMo);
   const dscrNoiAnnual = opexCalc ? opexCalc.noiAnnual : dscrNoiMo * 12;
 
+  const holdMonths = resolvePlanHoldMonths(baseIn, plan);
   const noteInfo = sellerNote(offerIn, plan);
   const originalNotePrincipal = noteInfo.isNote ? noteInfo.note : Math.max(0, num(plan.sellerLoanBalance, 0));
-  const deferred = deferredAtRefi(baseIn, plan, offerIn);
+  const deferred = deferredAtRefi(baseIn, plan, offerIn, { months: holdMonths });
   const deferredContUsed = (fromSeller && contingency > 0)
-    ? deferredAtRefi(baseIn, plan, offerIn, { contingencyUsed: contingency })
+    ? deferredAtRefi(baseIn, plan, offerIn, { contingencyUsed: contingency, months: holdMonths })
     : deferred;
   const sellerNotePrincipal = noteInfo.isNote ? deferred.remainingPrincipal : originalNotePrincipal;
   const sellerNotePrincipalContUsed = noteInfo.isNote ? deferredContUsed.remainingPrincipal : originalNotePrincipal;
@@ -1648,6 +1660,7 @@ export function refi(baseIn = {}, planIn = {}, offerIn = {}) {
     coversPayoff: takeout.coversPayoff,
     actualDscr: takeout.actualDscr,
     refiValid: takeout.valid,
+    month: holdMonths,
   };
 }
 
@@ -2145,6 +2158,16 @@ export function buildLeadGuide(baseIn = {}, planIn = {}, offerIn = {}, _comps = 
     ...(upside ? { upside } : { upside: null }),
   };
   const cs = buildCostSummary(effectiveBase, plan);
+  const holdMonths = resolvePlanHoldMonths(effectiveBase, plan);
+  const unitsSched = unitSchedule(effectiveBase, plan);
+  const rentedPerMonth = Array.from({ length: 18 }, (_, i) => unitsSched.filter((u) => u.startMonth <= i + 1).length);
+  const drawInfo18 = planMonthlyWorkDraws(effectiveBase, plan, 18, { contingencyUsed: 0 });
+  const holdSchedule = {
+    rentedPerMonth,
+    monthlyWorkDraws: drawInfo18.draws,
+    workBudget: drawInfo18.workBudget,
+    defaultHoldMonths: holdMonths,
+  };
   const table = unitsRentedTable(effectiveBase, plan, offerIn);
   const x = offerIn?.inputs && typeof offerIn.inputs === 'object' ? offerIn.inputs : {};
   const bridge = {
@@ -2174,9 +2197,11 @@ export function buildLeadGuide(baseIn = {}, planIn = {}, offerIn = {}, _comps = 
     deferredMonths: baseIn?.bridgeDeferredMonths !== undefined && baseIn?.bridgeDeferredMonths !== ''
       ? Math.max(0, num(baseIn.bridgeDeferredMonths, 0))
       : Math.max(0, num(plan.bridgeDeferredMonths, PLAN_DEFAULTS.bridgeDeferredMonths)),
-    termMonths: baseIn?.bridgeTermMonths !== undefined && baseIn?.bridgeTermMonths !== ''
-      ? Math.max(0, num(baseIn.bridgeTermMonths, 0))
-      : Math.max(0, num(plan.bridgeTermMonths, PLAN_DEFAULTS.bridgeTermMonths)),
+    termMonths: baseIn?.holdMonths !== undefined && baseIn?.holdMonths !== '' && Number.isFinite(+baseIn.holdMonths)
+      ? Math.max(1, Math.round(+baseIn.holdMonths))
+      : (baseIn?.bridgeTermMonths !== undefined && baseIn?.bridgeTermMonths !== ''
+          ? Math.max(0, num(baseIn.bridgeTermMonths, 0))
+          : holdMonths),
     privateRate: baseIn?.privateRate !== undefined && baseIn?.privateRate !== ''
       ? Math.max(0, num(baseIn.privateRate, 0))
       : Math.max(0, num(plan.privateRate, PLAN_DEFAULTS.privateRate)),
@@ -2205,6 +2230,7 @@ export function buildLeadGuide(baseIn = {}, planIn = {}, offerIn = {}, _comps = 
     oneBudget: table.oneBudget,
     renoFromSeller: table.renoFromSeller,
     refi: table.refi,
+    holdSchedule,
     bridge,
     ...(opex ? { opex } : {}),
     ...(laundry ? { laundry } : {}),

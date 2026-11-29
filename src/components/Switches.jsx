@@ -188,6 +188,28 @@ export function WhatIfNumbers({ deal, me, role, preview, planRepairBudget = 0 })
                     setBase(k === 'value' ? { ...next, _valueOverride: true } : next);
                   }} />
               ))}
+              <WhatIfRow
+                field="mgmtFeePct"
+                label="Management (%)"
+                unit="%"
+                value={effectiveBase.opex?.mgmtFeePct ?? 0}
+                changed={+(effectiveBase.opex?.mgmtFeePct ?? 0) !== 0}
+                onChange={(v) => {
+                  const next = syncOpexOverride ? syncOpexOverride(effectiveBase, 'mgmtFeePct', v) : { ...effectiveBase, mgmtFeePct: v };
+                  setBase(next);
+                }}
+              />
+              <WhatIfRow
+                field="holdMonths"
+                label="Hold months"
+                unit="n"
+                value={effectiveBase.holdMonths ?? 12}
+                changed={effectiveBase.holdMonths !== undefined && +effectiveBase.holdMonths !== 12}
+                onChange={(v) => {
+                  const hm = v === '' ? 12 : Math.max(6, Math.min(18, Math.round(+v)));
+                  setBase({ ...effectiveBase, holdMonths: hm, bridgeTermMonths: hm });
+                }}
+              />
             </div>
           )}
         </div>

@@ -106,6 +106,7 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
     ratePct: p.ratePct,
     pointsPct: p.pointsPct,
     deferredMonths: p.deferredMonths,
+    holdMonths: p.termMonths,
     processing: p.processing,
     repairs: p.repairs,
     participation: p.minParticipation,
@@ -117,6 +118,7 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
     refiYears: p.refiCheck.refiYears,
     refiFeesPct: p.refiCheck.refiFeesPct,
     refiFeesFlat: p.refiCheck.refiFeesFlat,
+    mgmtFeePct: base?.opex?.mgmtFeePct ?? 0,
   });
 
   const [inputs, setInputs] = useState(() => initialFromPkg(pkg));
@@ -131,6 +133,7 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
     pkg.ratePct,
     pkg.pointsPct,
     pkg.deferredMonths,
+    pkg.termMonths,
     pkg.processing,
     pkg.repairs,
     pkg.minParticipation,
@@ -142,13 +145,14 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
     pkg.refiCheck.refiYears,
     pkg.refiCheck.refiFeesPct,
     pkg.refiCheck.refiFeesFlat,
+    base?.opex?.mgmtFeePct,
   ]);
 
   const defaults = initialFromPkg(pkg);
   const keysByLens = {
-    bridge: ['ratePct', 'pointsPct', 'deferredMonths', 'processing', 'repairs'],
+    bridge: ['ratePct', 'pointsPct', 'deferredMonths', 'holdMonths', 'processing', 'repairs'],
     private: ['participation', 'privateRate', 'repairs'],
-    dscr: ['refiLtv', 'value', 'refiRate', 'refiYears', 'refiFeesFlat'],
+    dscr: ['refiLtv', 'value', 'refiRate', 'refiYears', 'refiFeesFlat', 'mgmtFeePct'],
   };
   const activeKeys = keysByLens[lens] || keysByLens.bridge;
   const touched = activeKeys.some((k) => +inputs[k] !== +defaults[k]);
@@ -160,12 +164,16 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
   };
 
   const feesFlatTouched = +inputs.refiFeesFlat !== +defaults.refiFeesFlat;
+  const simHoldMonths = numOr(inputs.holdMonths, pkg.termMonths, 6, 18);
+  const simMgmtFeePct = numOr(inputs.mgmtFeePct, 0, 0, 15);
   const simBase = {
     ...base,
     purchasePrice: pkg.purchase,
     bridgeClosing: pkg.closing,
-    bridgeTermMonths: pkg.termMonths,
+    holdMonths: simHoldMonths,
+    bridgeTermMonths: simHoldMonths,
     bridgeRehabMode: pkg.rehabMode,
+    opex: { ...(base?.opex || guide?.opex || {}), mgmtFeePct: simMgmtFeePct },
     bridgeRate: numOr(inputs.ratePct, pkg.ratePct, 0, 30),
     bridgePointsPct: numOr(inputs.pointsPct, pkg.pointsPct, 0, 10),
     bridgeDeferredMonths: numOr(inputs.deferredMonths, pkg.deferredMonths, 0, 12),
@@ -280,6 +288,7 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
       ['ratePct', 'Bridge rate', '%', 0.25, 0, 30],
       ['pointsPct', 'Origination points', 'pts', 0.25, 0, 10],
       ['deferredMonths', 'Deferred interest', 'mo', 1, 0, 12],
+      ['holdMonths', 'Hold months', 'mo', 1, 6, 18],
       ['processing', 'Processing fee', '$', 100, 0, undefined],
       ['repairs', 'Repair budget', '$', 5000, 0, undefined],
     ],
@@ -294,6 +303,7 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
       ['refiRate', 'Interest rate', '%', 0.25, 0, 20],
       ['refiYears', 'Amortization', 'yr', 5, 5, 40],
       ['refiFeesFlat', 'Refi fees', '$', 500, 0, undefined],
+      ['mgmtFeePct', 'Management %', '%', 0.5, 0, 15],
     ],
   };
 

@@ -12,6 +12,7 @@ import OwnerNumbersPanel from '../components/OwnerNumbersPanel.jsx';
 import { BASE_DEFAULTS, BASE_FIELDS, DEFAULT_LAUNDRY, KNOWN_BASE, STRUCTURES, buildLeadStory, applyGuideRefi, sharedRefiStory, evaluate, grade, money, normalizeLaundry, pct, syncOpexOverride, validateFieldValue, valueSummary } from '../lib/dealmath.js';
 import { Card, Button, Badge, Empty, InfoTip, OverlayTrigger, GlossaryText as _GlossaryText } from '../components/Shell.jsx';
 import SharedPlanCards from '../components/SharedPlanCards.jsx';
+import DealSnapshotCard from '../components/DealSnapshotCard.jsx';
 import { buildSharedPlanCompare } from '../lib/sharedOfferCompare.js';
 
 const GlossaryText = _GlossaryText || (({ text }) => text ?? null);
@@ -702,7 +703,10 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
       ? lenderLib.buildLenderPackage({
           deal,
           plan: sharedPlan || {},
-          base: effectiveBase,
+          base: {
+            ...effectiveBase,
+            bridgeTermMonths: cmp?.horizonMonths ?? effectiveBase?.holdMonths ?? sharedPlan?.refiMonth ?? 12,
+          },
           offer: sellerOffer,
           guide: sellerStory?.unitsGuide || effectiveLeadGuide || null,
           comps,
@@ -713,6 +717,8 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
     const bridgeCashLeft = bridgePkg?.refiCheck
       ? (bridgePkg.refiCheck.coversPayoff ? (bridgePkg.refiCheck.surplus || 0) : -(bridgePkg.refiCheck.shortfall || 0))
       : 0;
+    const setOwnerHoldMonths = (m) => setBase({ ...effectiveBase, holdMonths: m, bridgeTermMonths: m });
+    const setOwnerMgmtFeePct = (p) => setBase(syncOpexOverride ? syncOpexOverride(effectiveBase, 'mgmtFeePct', p) : { ...effectiveBase, mgmtFeePct: p });
 
     return (
       <div className="space-y-4">
@@ -727,6 +733,19 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
               </button>
             )}
           </div>
+        )}
+
+        {cmp?.snapshot && (
+          <DealSnapshotCard
+            snapshot={cmp.snapshot}
+            holdMonths={cmp.horizonMonths}
+            onHoldMonthsChange={setOwnerHoldMonths}
+            mgmtFeePct={cmp.snapshot.mgmtFeePct}
+            onMgmtFeePctChange={setOwnerMgmtFeePct}
+            contingencyTotal={cmp.contingencyTotal}
+            contingencyUsed={compareContUsed}
+            onContingencyToggle={setCompareContUsed}
+          />
         )}
 
         {cmp && (
@@ -815,6 +834,28 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
                 {isUnitsGuide(sellerStory?.unitsGuide) && (
                   <UnitsRentedGuide guide={sellerStory.unitsGuide} shared={false} />
                 )}
+                {cmp?.snapshot && (
+                  <div className="rounded-2xl bg-paper p-3 text-sm divide-y divide-line/60" data-owner-refi="1a">
+                    <div className="flex items-baseline justify-between gap-2 py-1">
+                      <span className="text-ink-soft">{cmp.snapshot.refiLoanLine.label}</span>
+                      <OverlayTrigger lines={cmp.snapshot.refiLoanLine.overlay} className="font-semibold tabular-nums text-right text-ink">
+                        {cmp.snapshot.refiLoanLine.value}
+                      </OverlayTrigger>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2 py-1">
+                      <span className="text-ink-soft">Seller payoff at refinance</span>
+                      <OverlayTrigger lines={cmp.overlays.seller} className="font-semibold tabular-nums text-right text-ink">
+                        {money(cmp.selected.seller.payoff)}
+                      </OverlayTrigger>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2 py-1">
+                      <span className="text-ink-soft">Cash out at refinance</span>
+                      <OverlayTrigger lines={cmp.overlays.seller} className={`font-semibold tabular-nums text-right ${cmp.selected.seller.refiCash >= 0 ? 'text-good' : 'text-red-700'}`}>
+                        {cmp.selected.seller.refiCash >= 0 ? money(cmp.selected.seller.refiCash) : `Bring ${money(-cmp.selected.seller.refiCash)}`}
+                      </OverlayTrigger>
+                    </div>
+                  </div>
+                )}
                 <ExecutionPlanCard content={deal.seller_content} summary={sellerStory} plan={sharedPlan} />
                 <div className="space-y-2 border-t border-line pt-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -901,7 +942,7 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
                     <OverlayTrigger lines={[
                       `Net refi proceeds${(bridgePkg.refiCheck?.refiReserve ?? 0) > 0 ? ` (after ${money(bridgePkg.refiCheck.refiReserve)} reserve holdback)` : ''}: ${money(bridgePkg.refiCheck?.netProceeds ?? 0)}.`,
                       `Actual-draws payoff: ${money(bridgePkg.bridgePayoff)} (${money(bridgePkg.actualAdvancedPrincipal)} advanced + ${money(bridgePkg.deferredInterest)} draw-based deferred interest).`,
-                      `12-month total interest (${bridgePkg.timingBasis === 'beginning_of_month' ? 'beginning-of-month draws' : 'initial balance'}): ${money(bridgePkg.totalHoldInterest)} (${money(bridgePkg.paidInterest)} paid during hold).`,
+                      `${bridgePkg.termMonths}-month total interest (${bridgePkg.timingBasis === 'beginning_of_month' ? 'beginning-of-month draws' : 'initial balance'}): ${money(bridgePkg.totalHoldInterest)} (${money(bridgePkg.paidInterest)} paid during hold).`,
                     ]}>
                       {money(Math.abs(bridgeCashLeft))}
                     </OverlayTrigger>
@@ -910,6 +951,35 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
               </dl>
             ) : (
               <Empty>Loading bridge numbers…</Empty>
+            )}
+
+            {cmp?.snapshot && bridgePkg && (
+              <div className="rounded-2xl bg-paper p-3 text-sm divide-y divide-line/60" data-owner-refi="1b">
+                <div className="flex items-baseline justify-between gap-2 py-1">
+                  <span className="text-ink-soft">{cmp.snapshot.bridgeInterestLine.label}</span>
+                  <OverlayTrigger lines={cmp.snapshot.bridgeInterestLine.overlay} className="font-semibold tabular-nums text-right text-ink">
+                    {cmp.snapshot.bridgeInterestLine.value}
+                  </OverlayTrigger>
+                </div>
+                <div className="flex items-baseline justify-between gap-2 py-1">
+                  <span className="text-ink-soft">{cmp.snapshot.refiLoanLine.label}</span>
+                  <OverlayTrigger lines={cmp.snapshot.refiLoanLine.overlay} className="font-semibold tabular-nums text-right text-ink">
+                    {cmp.snapshot.refiLoanLine.value}
+                  </OverlayTrigger>
+                </div>
+                <div className="flex items-baseline justify-between gap-2 py-1">
+                  <span className="text-ink-soft">Bridge payoff at refinance</span>
+                  <OverlayTrigger lines={cmp.overlays.bridge} className="font-semibold tabular-nums text-right text-ink">
+                    {money(bridgePkg.bridgePayoff)}
+                  </OverlayTrigger>
+                </div>
+                <div className="flex items-baseline justify-between gap-2 py-1">
+                  <span className="text-ink-soft">Cash out at refinance</span>
+                  <OverlayTrigger lines={cmp.overlays.bridge} className={`font-semibold tabular-nums text-right ${bridgeCashLeft >= 0 ? 'text-good' : 'text-red-700'}`}>
+                    {bridgeCashLeft >= 0 ? money(bridgeCashLeft) : `Bring ${money(-bridgeCashLeft)}`}
+                  </OverlayTrigger>
+                </div>
+              </div>
             )}
 
             {o.opexCalc && <OperatingBreakdown calc={o.opexCalc} Trigger={OverlayTrigger} card />}
@@ -974,6 +1044,15 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
       )}
       {!owner && offers.length > 0 && (view === 'cards' || view === 'table') && (
         <div className="space-y-5">
+          {sharedCompare?.snapshot && (
+            <DealSnapshotCard
+              snapshot={sharedCompare.snapshot}
+              holdMonths={sharedCompare.horizonMonths}
+              onHoldMonthsChange={(m) => setBase({ ...effectiveBase, holdMonths: m, bridgeTermMonths: m })}
+              mgmtFeePct={sharedCompare.snapshot.mgmtFeePct}
+              onMgmtFeePctChange={(p) => setBase(syncOpexOverride ? syncOpexOverride(effectiveBase, 'mgmtFeePct', p) : { ...effectiveBase, mgmtFeePct: p })}
+            />
+          )}
           {sharedCompare && (
             <section className="space-y-3" data-offer-section="purchase-financing-terms">
               <h3 className="font-display text-lg font-semibold text-ink">1. Purchase &amp; financing terms</h3>
@@ -1060,6 +1139,15 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
                     <NumberRow field="waterBillBackPct" label="Water bill-back (%)" unit="%" value={+(effectiveBase.opex?.waterBillBackPct ?? 75)}
                       changed={(effectiveBase.opex?.waterBillBackPct ?? 75) !== 75}
                       onChange={(nv) => setBase({ ...base, opex: { ...(base.opex || {}), waterBillBackPct: nv } })} />
+                    <NumberRow field="mgmtFeePct" label="Management (%)" unit="%" value={+(effectiveBase.opex?.mgmtFeePct ?? 0)}
+                      changed={+(effectiveBase.opex?.mgmtFeePct ?? 0) !== 0}
+                      onChange={(nv) => setBase(syncOpexOverride ? syncOpexOverride(effectiveBase, 'mgmtFeePct', nv) : { ...effectiveBase, mgmtFeePct: nv })} />
+                    <NumberRow field="holdMonths" label="Hold months" unit="n" value={+(effectiveBase.holdMonths ?? effectiveLeadGuide?.refi?.month ?? 12)}
+                      changed={base.holdMonths !== undefined && base.holdMonths !== (effectiveLeadGuide?.refi?.month ?? 12)}
+                      onChange={(nv) => {
+                        const hm = nv === '' ? 12 : Math.max(6, Math.min(18, Math.round(+nv)));
+                        setBase({ ...effectiveBase, holdMonths: hm, bridgeTermMonths: hm });
+                      }} />
                     <NumberRow field="refiRate" label="Refinance rate (%)" unit="%" value={effectiveBase.refiRate ?? BASE_DEFAULTS.refiRate}
                       changed={base.refiRate !== undefined && base.refiRate !== BASE_DEFAULTS.refiRate}
                       onChange={(nv) => setBase({ ...base, refiRate: nv })} />

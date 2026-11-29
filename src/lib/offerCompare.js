@@ -1,5 +1,6 @@
 import { money } from './dealmath.js';
-import { normalizePlan, refi, simulateSellerNoteLedger, unitSchedule } from './dealplan.js';
+import { normalizePlan, refi, simulateSellerNoteLedger } from './dealplan.js';
+import { buildDealSnapshot, resolveHoldMonths } from './dealSnapshot.js';
 import { buildLenderPackage, moneyCents } from './lenderModel.js';
 import { resolveCanonicalLaundry, resolveCanonicalOpex } from './opex.js';
 
@@ -28,14 +29,15 @@ export function compareSellerVsBridge({
     ...(laundry ? { laundry } : {}),
   };
 
-  const sellerRefi = refi(commonBase, planNorm, offer || {});
-  const units = unitSchedule(commonBase, planNorm);
-  const stabilizedMonth = units.length ? Math.max(...units.map((u) => u.startMonth)) : 0;
-  const horizonMonths = Math.max(1, Math.round(num(planNorm.refiMonth, 12)), stabilizedMonth);
+  const horizonMonths = resolveHoldMonths({ base: commonBase, plan: planNorm, guide });
+  const sellerRefi = refi({ ...commonBase, holdMonths: horizonMonths }, planNorm, offer || {});
   const commonTakeout = sellerRefi.takeout;
   const refiLtv = sellerRefi.ltvPct;
   const netRefiProceeds = sellerRefi.inHand;
   const refiLoan = sellerRefi.loan;
+  const refiPaymentMo = commonTakeout?.paymentMonthly ?? 0;
+  const arv = sellerRefi.estimatedValue ?? 0;
+  const refiLtvShown = arv > 0 ? Math.round((refiLoan / arv) * 100) : Math.round(refiLtv);
   const refiFees = (sellerRefi.feesFlat || 0) + (sellerRefi.feesPctAmt || 0);
   const contingencyTotal = Math.max(0, planNorm.contingency);
 
@@ -201,10 +203,26 @@ export function compareSellerVsBridge({
     ],
   };
 
+  const snapshot = buildDealSnapshot({
+    deal,
+    base: commonBase,
+    plan: planNorm,
+    offer,
+    guide,
+    comps,
+    contingencyUsed: requestedUsed,
+    holdMonths: horizonMonths,
+    role: 'owner',
+  });
+
   return {
     horizonMonths,
     refiLtv,
+    refiLtvShown,
+    arv,
     refiLoan,
+    refiPaymentMo,
+    refiFees,
     netRefiProceeds,
     takeoutValid: Boolean(commonTakeout?.valid),
     contingencyTotal,
@@ -212,6 +230,7 @@ export function compareSellerVsBridge({
     unused: unusedCase,
     allUsed: allUsedCase,
     overlays,
+    snapshot,
     signed,
     signedCents,
   };

@@ -310,6 +310,8 @@ test('every role uses grouped collapsed-by-default opex, CostSummary, and Execut
     '../lib/supabase.js': { supabase: { from: () => noopQuery, rpc: () => ({ then: () => {} }) } },
     '../lib/dealmath.js': { evaluate, money, moneyCents, valueSummary },
     '../lib/lenderModel.js': { buildFallbackRentValue, buildLenderPackage, computePrivateReturn, LENDER_LENSES, parseLenderProtections },
+  '../lib/sharedOfferCompare.js': { buildSharedPlanCompare: () => null },
+  '../components/DealSnapshotCard.jsx': { __esModule: true, default: () => null },
     '../lib/rangeValue.js': { effectiveMarketRange },
     '../lib/site.js': { SITE_KIND: '', canAccessCityRecords: () => true },
     '../lib/useDealModel.js': {
@@ -369,6 +371,7 @@ test('every role uses grouped collapsed-by-default opex, CostSummary, and Execut
     '../components/LeadOfferCard.jsx': { ExecutionPlanCard: () => null },
     '../components/OwnerNumbersPanel.jsx': { __esModule: true, default: () => null },
     '../components/SharedPlanCards.jsx': { __esModule: true, default: () => null },
+  '../components/DealSnapshotCard.jsx': { __esModule: true, default: () => null },
     '../components/UnitsRentedGuide.jsx': UnitsGuideMod,
     '../lib/dealmath.js': { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, buildLeadStory, applyGuideRefi, sharedRefiStory, evaluate, grade: () => 'none', money, pct, syncOpexOverride, valueSummary },
     '../lib/sharedOfferCompare.js': { buildSharedPlanCompare: () => null },

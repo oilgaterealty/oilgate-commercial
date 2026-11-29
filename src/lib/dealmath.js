@@ -138,6 +138,8 @@ export const NUMERIC_BOUNDS = {
   rent: { min: 0, max: 100000, positive: false, fallback: 0, label: 'Base rent ($)' },
   vacancyPct: { min: 0, max: 100, positive: false, fallback: BASE_DEFAULTS.vacancyPct, label: 'Vacancy (%)' },
   mgmtPct: { min: 0, max: 100, positive: false, fallback: BASE_DEFAULTS.mgmtPct, label: 'Management (%)' },
+  mgmtFeePct: { min: 0, max: 15, positive: false, fallback: 0, label: 'Management (%)' },
+  holdMonths: { min: 6, max: 18, positive: true, fallback: 12, label: 'Hold months' },
   repairsMaintPct: { min: 0, max: 100, positive: false, fallback: 0, label: 'Repairs & maintenance (%)' },
   valueCapRate: { min: 0.1, max: 30, positive: true, fallback: 9, label: 'Value cap rate (%)' },
   refiRate: { min: 0, max: 30, positive: false, fallback: BASE_DEFAULTS.refiRate, label: 'Refinance rate (%)' },
@@ -504,11 +506,14 @@ export function projectOccupancyCashFlow({
 }
 
 // Occupancy needed to cover fixed costs, reserves and the yearly payment.
-const breakEven = (o, debtYearly) => {
+export const breakEven = (o, debtYearly) => {
   if (!o.gpr) return null;
   if (o.opexCalc) {
     const oc = o.opexCalc;
-    const pctExpenses = oc.normalized.repairsMaintPct / 100 + (oc.isFlatMgmtHelp ? 0 : oc.normalized.mgmtHelpPct / 100);
+    const mgmtRateOnCollected = oc.useMgmtFeePct
+      ? (oc.normalized.mgmtFeePct / 100) * (1 - (oc.vacancyPct || 0) / 100)
+      : (oc.isFlatMgmtHelp ? 0 : oc.normalized.mgmtHelpPct / 100);
+    const pctExpenses = oc.normalized.repairsMaintPct / 100 + mgmtRateOnCollected;
     const laundryVarNet = oc.laundry?.active ? (oc.laundry.grossAnnual - oc.laundry.utilityAnnual - oc.laundry.cardFeeAnnual) : 0;
     const laundryFixed = oc.laundry?.enabled ? (oc.laundry.config.readerFeesAnnual + oc.laundry.config.stacks * oc.laundry.config.repairsPerStackAnnual) : 0;
     const contribAtFull = o.gpr * (1 - pctExpenses) + (oc.waterBillBackAnnual || 0) + laundryVarNet;

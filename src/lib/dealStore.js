@@ -254,6 +254,8 @@ function mergeBaseWithPlan(baseIn, plan, lib) {
     const budget = lib ? lib.overallRepairBudget(plan) : 0;
     if (budget > 0) next.rehab = budget;
     if (plan.contingency !== undefined && next.contingency === undefined) next.contingency = plan.contingency;
+    if (next.holdMonths === undefined && plan.refiMonth !== undefined) next.holdMonths = plan.refiMonth;
+    if (next.bridgeTermMonths === undefined && next.holdMonths !== undefined) next.bridgeTermMonths = next.holdMonths;
     const opex = pickCanonicalObj(next.opex, plan.opex);
     const laundry = pickCanonicalObj(next.laundry, plan.laundry, opex?.laundry);
     if (opex && !next.opex) next.opex = opex;
@@ -395,8 +397,21 @@ export function updateDealBase(deal, nextBaseIn, { owner = true, persist = true,
   entry.base = nextBase;
 
   let planChanged = false;
+  if (Number.isFinite(+nextBase.holdMonths) && +nextBase.holdMonths >= 1) {
+    const hm = Math.round(+nextBase.holdMonths);
+    nextBase.holdMonths = hm;
+    if (nextBase.bridgeTermMonths !== hm) {
+      nextBase.bridgeTermMonths = hm;
+      entry.base = nextBase;
+    }
+  }
   if (entry.plan) {
     const nextPlan = { ...entry.plan };
+    if (nextBase.holdMonths !== undefined && nextBase.holdMonths !== entry.plan.refiMonth) {
+      nextPlan.refiMonth = nextBase.holdMonths;
+      nextPlan.bridgeTermMonths = nextBase.holdMonths;
+      planChanged = true;
+    }
     if (nextBase.opex && JSON.stringify(nextBase.opex) !== JSON.stringify(entry.plan.opex)) {
       nextPlan.opex = nextBase.opex;
       planChanged = true;
@@ -464,6 +479,7 @@ export function updatePlanState(deal, nextPlanIn, { owner = true, persist = true
       ...entry.base,
       units: 10,
       strUnits: 0,
+      ...(normalized.refiMonth ? { holdMonths: normalized.refiMonth, bridgeTermMonths: normalized.refiMonth } : {}),
       ...(budget > 0 ? { rehab: budget } : {}),
       ...(normalized.opex ? { opex: normalized.opex } : {}),
       ...(normalized.laundry ? { laundry: normalized.laundry } : {}),
