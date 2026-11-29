@@ -211,6 +211,9 @@ export function normalizeOpex(raw) {
     camerasAnnual: num(raw.camerasAnnual, 0),
     rentalRegPerUnitAnnual: num(raw.rentalRegPerUnitAnnual, 0),
     snowLawnAnnual: num(raw.snowLawnAnnual, 0),
+    turnoverAnnual: num(raw.turnoverAnnual, 0),
+    pestControlAnnual: num(raw.pestControlAnnual, 0),
+    legalAccountingAnnual: num(raw.legalAccountingAnnual, 0),
     sources: cleanSources,
     ...(laundry ? { laundry } : {}),
   };
@@ -369,7 +372,7 @@ export function groupOpexCalc(calc) {
     });
   }
 
-  const upkeepLines = take(['repairsMaint', 'reserves']);
+  const upkeepLines = take(['repairsMaint', 'reserves', 'turnover']);
   if (upkeepLines.length) {
     const sub = sum(upkeepLines);
     groups.push({
@@ -388,7 +391,7 @@ export function groupOpexCalc(calc) {
     });
   }
 
-  const opsLines = take(['mgmtHelp', 'wifi', 'cameras', 'rentalReg', 'snowLawn']);
+  const opsLines = take(['mgmtHelp', 'wifi', 'cameras', 'rentalReg', 'snowLawn', 'pestControl', 'legalAccounting']);
   if (opsLines.length) {
     const sub = sum(opsLines);
     groups.push({
@@ -460,6 +463,9 @@ export function computeOpex({
   const camerasAnnual = n.camerasAnnual;
   const rentalRegAnnual = unitCount * n.rentalRegPerUnitAnnual;
   const snowLawnAnnual = n.snowLawnAnnual;
+  const turnoverAnnual = n.turnoverAnnual;
+  const pestControlAnnual = n.pestControlAnnual;
+  const legalAccountingAnnual = n.legalAccountingAnnual;
 
   const fixedAnnual = taxesAnnual
     + insuranceAnnual
@@ -469,6 +475,9 @@ export function computeOpex({
     + camerasAnnual
     + rentalRegAnnual
     + snowLawnAnnual
+    + turnoverAnnual
+    + pestControlAnnual
+    + legalAccountingAnnual
     + (isFlatMgmtHelp ? mgmtHelpAnnual : 0);
   const variableAnnual = repairsMaintAnnual + (isFlatMgmtHelp ? 0 : mgmtHelpAnnual);
   const totalExpensesAnnual = fixedAnnual + reservesAnnual + variableAnnual;
@@ -521,7 +530,10 @@ export function computeOpex({
     ...(wifiAnnual > 0 ? [makeLine('wifi', wifiLabel, wifiAnnual)] : []),
     ...(camerasAnnual > 0 ? [makeLine('cameras', 'Cameras', camerasAnnual)] : []),
     ...(rentalRegAnnual > 0 ? [makeLine('rentalReg', rentalRegLabel, rentalRegAnnual)] : []),
+    ...(turnoverAnnual > 0 ? [makeLine('turnover', 'Turnover & make-ready', turnoverAnnual)] : []),
     ...(snowLawnAnnual > 0 ? [makeLine('snowLawn', 'Snow and lawn', snowLawnAnnual)] : []),
+    ...(pestControlAnnual > 0 ? [makeLine('pestControl', 'Pest control', pestControlAnnual)] : []),
+    ...(legalAccountingAnnual > 0 ? [makeLine('legalAccounting', 'Legal & accounting reserve', legalAccountingAnnual)] : []),
   ];
 
   const costsOverlay = [
@@ -580,6 +592,9 @@ export function computeOpex({
     camerasAnnual,
     rentalRegAnnual,
     snowLawnAnnual,
+    turnoverAnnual,
+    pestControlAnnual,
+    legalAccountingAnnual,
     fixedAnnual,
     variableAnnual,
     totalExpensesAnnual,
