@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Badge, Card, OverlayTrigger } from './Shell.jsx';
 import { GlossaryText } from './GlossaryTerm.jsx';
 
@@ -79,6 +80,11 @@ export default function DealSnapshotCard({
 
   const activeHold = holdMonths ?? snapshot.holdMonths ?? 12;
   const activeMgmt = mgmtFeePct ?? snapshot.mgmtFeePct ?? 0;
+  const [draftMgmt, setDraftMgmt] = useState(() => String(activeMgmt));
+
+  useEffect(() => {
+    setDraftMgmt(String(activeMgmt));
+  }, [activeMgmt]);
 
   const stepHold = (dir) => {
     if (!onHoldMonthsChange) return;
@@ -96,14 +102,18 @@ export default function DealSnapshotCard({
   };
 
   const handleMgmtInput = (raw) => {
+    setDraftMgmt(raw);
     if (!onMgmtFeePctChange) return;
-    if (raw === '') {
-      onMgmtFeePctChange(0);
-      return;
-    }
+    if (raw === '') return;
     const n = +raw;
     if (!Number.isFinite(n)) return;
     onMgmtFeePctChange(Math.max(0, Math.min(15, n)));
+  };
+
+  const handleMgmtBlur = () => {
+    if (draftMgmt === '') {
+      setDraftMgmt(String(activeMgmt));
+    }
   };
 
   return (
@@ -164,9 +174,10 @@ export default function DealSnapshotCard({
                   data-snapshot-input="mgmtFeePct"
                   min={0}
                   max={15}
-                  step={0.5}
-                  value={activeMgmt}
+                  step={0.1}
+                  value={draftMgmt}
                   onChange={(e) => handleMgmtInput(e.target.value)}
+                  onBlur={handleMgmtBlur}
                   className="h-8 w-16 rounded-lg border border-line bg-white px-2 text-right text-sm font-semibold tabular-nums text-ink outline-none focus:border-ink"
                 />
                 <span className="text-xs text-ink-soft">%</span>

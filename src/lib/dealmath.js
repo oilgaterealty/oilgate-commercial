@@ -511,7 +511,7 @@ export const breakEven = (o, debtYearly) => {
   if (o.opexCalc) {
     const oc = o.opexCalc;
     const mgmtRateOnCollected = oc.useMgmtFeePct
-      ? (oc.normalized.mgmtFeePct / 100) * (1 - (oc.vacancyPct || 0) / 100)
+      ? ((oc.mgmtFeePct || 0) / 100) * (1 - (oc.vacancyPct || 0) / 100)
       : (oc.isFlatMgmtHelp ? 0 : oc.normalized.mgmtHelpPct / 100);
     const pctExpenses = oc.normalized.repairsMaintPct / 100 + mgmtRateOnCollected;
     const laundryVarNet = oc.laundry?.active ? (oc.laundry.grossAnnual - oc.laundry.utilityAnnual - oc.laundry.cardFeeAnnual) : 0;

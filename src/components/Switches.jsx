@@ -81,8 +81,8 @@ export function whatIfMessage(original, base, offers = [], role = 'owner') {
   return lines.join('\n');
 }
 
-function WhatIfRow({ field, label, unit, value, onChange, changed }) {
-  const step = stepFor(unit, label);
+function WhatIfRow({ field, label, unit, value, onChange, changed, step: stepProp }) {
+  const step = stepProp ?? stepFor(unit, label);
   const v = value ?? '';
   const [err, setErr] = useState('');
   const applyVal = (next) => {
@@ -192,8 +192,9 @@ export function WhatIfNumbers({ deal, me, role, preview, planRepairBudget = 0 })
                 field="mgmtFeePct"
                 label="Management (%)"
                 unit="%"
-                value={effectiveBase.opex?.mgmtFeePct ?? 0}
-                changed={+(effectiveBase.opex?.mgmtFeePct ?? 0) !== 0}
+                step={0.1}
+                value={o.opexCalc?.displayMgmtFeePct ?? 0}
+                changed={(effectiveBase.opex?.mgmtFeePct ?? null) !== (effectiveOriginal?.base?.opex?.mgmtFeePct ?? null)}
                 onChange={(v) => {
                   const next = syncOpexOverride ? syncOpexOverride(effectiveBase, 'mgmtFeePct', v) : { ...effectiveBase, mgmtFeePct: v };
                   setBase(next);

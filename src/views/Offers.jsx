@@ -36,7 +36,7 @@ const loadCompareLib =
 
 const stepFor = (unit, label) => (unit === '%' ? 0.25 : unit === 'x' ? 0.05 : unit === 'n' ? 1 : /\/ mo/.test(label) ? 25 : 1000);
 
-function NumberRow({ field, label, unit, value, onChange, changed, locked }) {
+function NumberRow({ field, label, unit, value, onChange, changed, locked, step: stepProp }) {
   const [err, setErr] = useState('');
   if (unit === 'bool') {
     const checked = Boolean(value);
@@ -55,7 +55,7 @@ function NumberRow({ field, label, unit, value, onChange, changed, locked }) {
       </label>
     );
   }
-  const step = stepFor(unit, label);
+  const step = stepProp ?? stepFor(unit, label);
   const v = value ?? '';
   if (locked) {
     const shown = unit === '$' ? money(+v) : unit === '%' ? `${v}%` : unit === 'x' ? `${v}x` : v;
@@ -1139,8 +1139,8 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
                     <NumberRow field="waterBillBackPct" label="Water bill-back (%)" unit="%" value={+(effectiveBase.opex?.waterBillBackPct ?? 75)}
                       changed={(effectiveBase.opex?.waterBillBackPct ?? 75) !== 75}
                       onChange={(nv) => setBase({ ...base, opex: { ...(base.opex || {}), waterBillBackPct: nv } })} />
-                    <NumberRow field="mgmtFeePct" label="Management (%)" unit="%" value={+(effectiveBase.opex?.mgmtFeePct ?? 0)}
-                      changed={+(effectiveBase.opex?.mgmtFeePct ?? 0) !== 0}
+                    <NumberRow field="mgmtFeePct" label="Management (%)" unit="%" step={0.1} value={sharedCompare?.snapshot?.mgmtFeePct ?? 0}
+                      changed={(effectiveBase.opex?.mgmtFeePct ?? null) !== (model.original?.base?.opex?.mgmtFeePct ?? effectiveLeadGuide?.opex?.mgmtFeePct ?? null)}
                       onChange={(nv) => setBase(syncOpexOverride ? syncOpexOverride(effectiveBase, 'mgmtFeePct', nv) : { ...effectiveBase, mgmtFeePct: nv })} />
                     <NumberRow field="holdMonths" label="Hold months" unit="n" value={+(effectiveBase.holdMonths ?? effectiveLeadGuide?.refi?.month ?? 12)}
                       changed={base.holdMonths !== undefined && base.holdMonths !== (effectiveLeadGuide?.refi?.month ?? 12)}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { buyerName } from '../lib/people.js';
-import { money, moneyCents } from '../lib/dealmath.js';
+import { money, moneyCents, operating } from '../lib/dealmath.js';
 import { buildLenderPackage, computePrivateReturn } from '../lib/lenderModel.js';
 import { sendToOwner } from './Messages.jsx';
 import { Button, Card, CardTitle, OverlayTrigger } from './Shell.jsx';
@@ -102,6 +102,12 @@ function ResultTile({ label, value, tone = 'default', overlay }) {
 
 // Local-only per-tab what-if calculator for lenders. Never saves to commercial_models or commercial_offers.
 export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guide, plan = null, contingencyUsed = null, lens = 'bridge' }) {
+  const savedOpex = base?.opex || guide?.opex || null;
+  const savedOpexCalc = savedOpex
+    ? operating({ ...base, opex: savedOpex, units: 10 }).opexCalc
+    : null;
+  const defaultMgmtFeePct = savedOpexCalc?.displayMgmtFeePct ?? (savedOpex?.mgmtFeePct ?? 0);
+
   const initialFromPkg = (p) => ({
     ratePct: p.ratePct,
     pointsPct: p.pointsPct,
@@ -118,7 +124,7 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
     refiYears: p.refiCheck.refiYears,
     refiFeesPct: p.refiCheck.refiFeesPct,
     refiFeesFlat: p.refiCheck.refiFeesFlat,
-    mgmtFeePct: base?.opex?.mgmtFeePct ?? 0,
+    mgmtFeePct: defaultMgmtFeePct,
   });
 
   const [inputs, setInputs] = useState(() => initialFromPkg(pkg));
@@ -145,7 +151,7 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
     pkg.refiCheck.refiYears,
     pkg.refiCheck.refiFeesPct,
     pkg.refiCheck.refiFeesFlat,
-    base?.opex?.mgmtFeePct,
+    defaultMgmtFeePct,
   ]);
 
   const defaults = initialFromPkg(pkg);
@@ -164,8 +170,11 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
   };
 
   const feesFlatTouched = +inputs.refiFeesFlat !== +defaults.refiFeesFlat;
+  const mgmtTouched = +inputs.mgmtFeePct !== +defaults.mgmtFeePct;
   const simHoldMonths = numOr(inputs.holdMonths, pkg.termMonths, 6, 18);
-  const simMgmtFeePct = numOr(inputs.mgmtFeePct, 0, 0, 15);
+  const simMgmtFeePct = mgmtTouched
+    ? numOr(inputs.mgmtFeePct, defaults.mgmtFeePct, 0, 15)
+    : (savedOpex?.mgmtFeePct ?? null);
   const simBase = {
     ...base,
     purchasePrice: pkg.purchase,
@@ -173,7 +182,7 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
     holdMonths: simHoldMonths,
     bridgeTermMonths: simHoldMonths,
     bridgeRehabMode: pkg.rehabMode,
-    opex: { ...(base?.opex || guide?.opex || {}), mgmtFeePct: simMgmtFeePct },
+    opex: { ...(savedOpex || {}), mgmtFeePct: simMgmtFeePct },
     bridgeRate: numOr(inputs.ratePct, pkg.ratePct, 0, 30),
     bridgePointsPct: numOr(inputs.pointsPct, pkg.pointsPct, 0, 10),
     bridgeDeferredMonths: numOr(inputs.deferredMonths, pkg.deferredMonths, 0, 12),
@@ -303,7 +312,7 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
       ['refiRate', 'Interest rate', '%', 0.25, 0, 20],
       ['refiYears', 'Amortization', 'yr', 5, 5, 40],
       ['refiFeesFlat', 'Refi fees', '$', 500, 0, undefined],
-      ['mgmtFeePct', 'Management %', '%', 0.5, 0, 15],
+      ['mgmtFeePct', 'Management %', '%', 0.1, 0, 15],
     ],
   };
 

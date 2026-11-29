@@ -153,7 +153,21 @@ export default function OwnerNumbersPanel({
   const setOpexField = (key, value, baseMirror = {}) => {
     const v = value === '' ? '' : +value;
     const prevOpex = effectiveBase.opex || {};
-    const nextOpex = syncOpexOverride(prevOpex, key, v === '' ? 0 : v) || { ...prevOpex, [key]: v };
+    let nextOpex;
+    if (key === 'mgmtFeePct') {
+      nextOpex = {
+        ...prevOpex,
+        mgmtFeePct: v === '' || !Number.isFinite(v) ? null : Math.min(15, Math.max(0, v)),
+      };
+    } else if (key === 'mgmtHelpAnnual') {
+      nextOpex = {
+        ...prevOpex,
+        mgmtHelpAnnual: v === '' || !Number.isFinite(v) ? 0 : Math.max(0, v),
+        mgmtFeePct: null,
+      };
+    } else {
+      nextOpex = syncOpexOverride(prevOpex, key, v === '' ? 0 : v) || { ...prevOpex, [key]: v };
+    }
     setBase({
       ...effectiveBase,
       ...baseMirror,
@@ -343,7 +357,7 @@ export default function OwnerNumbersPanel({
                         onChange={(v) => setOpexField('camerasAnnual', v)} />
                       <ControlRow label="Management / admin / yr ($)" unit="$" step={100} value={opexObj.mgmtHelpAnnual ?? 0}
                         onChange={(v) => setOpexField('mgmtHelpAnnual', v)} />
-                      <ControlRow field="mgmtFeePct" label="Management (%)" unit="%" step={0.5} min={0} max={15} value={opexObj.mgmtFeePct ?? 0}
+                      <ControlRow field="mgmtFeePct" label="Management (%)" unit="%" step={0.1} min={0} max={15} value={o?.opexCalc?.displayMgmtFeePct ?? opexObj.mgmtFeePct ?? 0}
                         onChange={(v) => setOpexField('mgmtFeePct', v)} />
                       <ControlRow label="Empty unit utilities / mo ($)" unit="$" step={5} value={effectiveBase.emptyUnitUtilMo}
                         onChange={(v) => setBase({ ...effectiveBase, emptyUnitUtilMo: v })} />

@@ -232,19 +232,49 @@ test('Deal Snapshot golden values at Month 12 and Month 6, row arithmetic within
   }
 });
 
-test('Management % (0-15% of collected rent) lowers NOI/ARV/refi loan at 8%, reverts at 0%, and matches across all roles', () => {
+test('Management % opens at owner saved flat help (~0.9%, live from opex), adjusts NOI/ARV/refi at 8%, supports explicit 0%, and matches across roles', () => {
   const guide = buildLeadGuide(CHARLOTTE_BASE, CHARLOTTE_PLAN, CHARLOTTE_OFFER);
-  const base0 = syncOpexOverride(CHARLOTTE_BASE, 'mgmtFeePct', 0);
-  const base8 = syncOpexOverride(CHARLOTTE_BASE, 'mgmtFeePct', 8);
+  const opDefault = computeOpex({ opex: CHARLOTTE_BASE.opex, laundry: CHARLOTTE_LAUNDRY, units: 10, rentedUnits: 10, grossRentMonthly: 10300, capRate: 9 });
+  const expectedDefaultPct = Math.round((opDefault.mgmtHelpAnnual / opDefault.effectiveRentAnnual) * 1000) / 10;
+  assert.equal(opDefault.mgmtHelpAnnual, 1200);
+  assert.equal(opDefault.mgmtFeePct, null);
+  assert.equal(opDefault.displayMgmtFeePct, expectedDefaultPct);
+  assert.ok(opDefault.displayMgmtFeePct > 0);
 
-  const op0 = computeOpex({ opex: base0.opex, laundry: CHARLOTTE_LAUNDRY, units: 10, rentedUnits: 10, grossRentMonthly: 10300, capRate: 9 });
+  // Changing owner flat mgmtHelpAnnual live-recomputes default % (never hard-coded)
+  const doubledFlat = { ...CHARLOTTE_BASE, opex: { ...CHARLOTTE_BASE.opex, mgmtHelpAnnual: 2400 } };
+  const opDoubled = computeOpex({ opex: doubledFlat.opex, laundry: CHARLOTTE_LAUNDRY, units: 10, rentedUnits: 10, grossRentMonthly: 10300, capRate: 9 });
+  assert.equal(opDoubled.displayMgmtFeePct, Math.round((2400 / opDoubled.effectiveRentAnnual) * 1000) / 10);
+  assert.ok(opDoubled.displayMgmtFeePct > opDefault.displayMgmtFeePct);
+
+  // Owner saving an explicit % becomes everyone's saved default
+  const ownerSaved6 = syncOpexOverride(CHARLOTTE_BASE, 'mgmtFeePct', 6);
+  const ownerSaved6Snap = compareSellerVsBridge({ base: ownerSaved6, plan: { ...CHARLOTTE_PLAN, opex: ownerSaved6.opex }, offer: CHARLOTTE_OFFER });
+  assert.equal(ownerSaved6Snap.snapshot.mgmtFeePct, 6);
+  const sharedDefault6 = buildSharedPlanCompare({ base: ownerSaved6, offer: CHARLOTTE_OFFER, guide: buildLeadGuide(ownerSaved6, CHARLOTTE_PLAN, CHARLOTTE_OFFER), role: 'reviewer' });
+  assert.equal(sharedDefault6.snapshot.mgmtFeePct, 6);
+
+  const baseDefault = CHARLOTTE_BASE;
+  const base8 = syncOpexOverride(CHARLOTTE_BASE, 'mgmtFeePct', 8);
+  const baseZero = syncOpexOverride(CHARLOTTE_BASE, 'mgmtFeePct', 0);
+  const baseReset = syncOpexOverride(base8, 'mgmtFeePct', null);
+
+  const op0 = computeOpex({ opex: baseDefault.opex, laundry: CHARLOTTE_LAUNDRY, units: 10, rentedUnits: 10, grossRentMonthly: 10300, capRate: 9 });
   const op8 = computeOpex({ opex: base8.opex, laundry: CHARLOTTE_LAUNDRY, units: 10, rentedUnits: 10, grossRentMonthly: 10300, capRate: 9 });
+  const opZero = computeOpex({ opex: baseZero.opex, laundry: CHARLOTTE_LAUNDRY, units: 10, rentedUnits: 10, grossRentMonthly: 10300, capRate: 9 });
+  const opReset = computeOpex({ opex: baseReset.opex, laundry: CHARLOTTE_LAUNDRY, units: 10, rentedUnits: 10, grossRentMonthly: 10300, capRate: 9 });
   assert.equal(op0.mgmtHelpAnnual, 1200);
   near(op8.mgmtHelpAnnual, op8.effectiveRentAnnual * 0.08, 0.01);
   assert.ok(op8.noiAnnual < op0.noiAnnual);
+  assert.equal(opZero.mgmtHelpAnnual, 0);
+  assert.equal(opReset.mgmtHelpAnnual, 1200);
+  assert.equal(opReset.displayMgmtFeePct, op0.displayMgmtFeePct);
 
-  const owner0 = compareSellerVsBridge({ base: base0, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER });
+  const owner0 = compareSellerVsBridge({ base: baseDefault, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER });
   const owner8 = compareSellerVsBridge({ base: base8, plan: { ...CHARLOTTE_PLAN, opex: base8.opex }, offer: CHARLOTTE_OFFER });
+  assert.equal(owner0.snapshot.mgmtFeePct, owner0.snapshot.impliedMgmtFeePct);
+  assert.ok(owner0.snapshot.mgmtFeePct > 0);
+  near(owner0.snapshot.arv, 854514, 1);
   assert.ok(owner8.snapshot.arv < owner0.snapshot.arv);
   assert.ok(owner8.snapshot.refiLoan < owner0.snapshot.refiLoan);
   assert.ok(owner8.snapshot.plan1A.metrics.cashFlowMo < owner0.snapshot.plan1A.metrics.cashFlowMo);
@@ -254,6 +284,8 @@ test('Management % (0-15% of collected rent) lowers NOI/ARV/refi loan at 8%, rev
   assert.equal(clamped.opex.mgmtFeePct, 15);
 
   for (const role of ['reviewer', 'realtor', 'lender']) {
+    const sharedDefault = buildSharedPlanCompare({ base: baseDefault, offer: CHARLOTTE_OFFER, guide, role });
+    assert.equal(sharedDefault.snapshot.mgmtFeePct, owner0.snapshot.mgmtFeePct);
     const shared8 = buildSharedPlanCompare({ base: base8, offer: CHARLOTTE_OFFER, guide, role });
     near(shared8.snapshot.arv, owner8.snapshot.arv, 1);
     near(shared8.snapshot.refiLoan, owner8.snapshot.refiLoan, 1);
@@ -293,11 +325,13 @@ test('DealSnapshotCard renders 11 rows, Verdict chip, Hold months stepper, numer
     snapshot: cmp.snapshot,
     holdMonths: 12,
     onHoldMonthsChange: () => {},
-    mgmtFeePct: 0,
+    mgmtFeePct: cmp.snapshot.mgmtFeePct,
     onMgmtFeePctChange: () => {},
   }));
   assert.match(html, /data-snapshot-input="holdMonths"/);
   assert.match(html, /data-snapshot-input="mgmtFeePct"/);
+  assert.match(html, new RegExp(`data-snapshot-input="mgmtFeePct"[^>]*value="${cmp.snapshot.mgmtFeePct}"`));
+  assert.doesNotMatch(html, /data-snapshot-input="mgmtFeePct"[^>]*value="0"/);
   assert.match(html, /type="number"[^>]*aria-label="Management %"/);
   assert.doesNotMatch(html, /type="range"/);
   assert.match(html, /Total cost in/);

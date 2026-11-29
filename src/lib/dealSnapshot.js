@@ -675,7 +675,9 @@ export function buildDealSnapshot({
   return {
     role,
     holdMonths: resolvedHoldMonths,
-    mgmtFeePct: opexCalc?.mgmtFeePct ?? Math.min(15, num(opex?.mgmtFeePct, 0)),
+    mgmtFeePct: opexCalc?.displayMgmtFeePct ?? (opex?.mgmtFeePct ?? 0),
+    explicitMgmtFeePct: opexCalc?.mgmtFeePct ?? null,
+    impliedMgmtFeePct: opexCalc?.impliedMgmtFeePct ?? 0,
     noiAnnual,
     noiMonthly,
     arv,

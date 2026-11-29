@@ -302,6 +302,10 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
   }, [base?.rent]);
 
   useEffect(() => {
+    setLocalMgmtFeePct(null);
+  }, [base?.opex?.mgmtFeePct]);
+
+  useEffect(() => {
     if (LENDER_LENSES[urlLens]) setLenderLens(urlLens);
   }, [urlLens]);
 

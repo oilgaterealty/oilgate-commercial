@@ -31,7 +31,9 @@ export function buildSharedPlanCompare({
     ...(laundry ? { laundry } : {}),
   };
   const resolvedHoldMonths = resolveHoldMonths({ base: commonBase, plan, guide, holdMonths });
-  const mgmtFeePct = Math.min(15, num(opex?.mgmtFeePct, 0));
+  const activeMgmt = opex?.mgmtFeePct ?? null;
+  const guideMgmt = guide?.opex?.mgmtFeePct ?? null;
+  const mgmtChanged = activeMgmt !== guideMgmt;
 
   const wrapInputs = offer?.inputs || {};
   const ev = evaluate('wrap', wrapInputs, commonBase, { comps });
@@ -49,7 +51,7 @@ export function buildSharedPlanCompare({
   const renoRate = Math.max(0, num(wrapInputs.renoRate, 8));
   const guideMonth = guide?.refi?.month ?? guide?.holdSchedule?.defaultHoldMonths ?? null;
   const holdChanged = guideMonth !== null && resolvedHoldMonths !== Math.round(num(guideMonth, 12));
-  const rf = !touched && !holdChanged && mgmtFeePct === 0 && guide?.refi ? guide.refi : null;
+  const rf = !touched && !holdChanged && !mgmtChanged && guide?.refi ? guide.refi : null;
 
   const lastRow = guide && Array.isArray(guide.rows) && guide.rows.length
     ? guide.rows[guide.rows.length - 1]
