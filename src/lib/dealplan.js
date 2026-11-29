@@ -2336,7 +2336,7 @@ function sellerNoteSummary({ title, table, guide, costSummary, unitsCount }) {
   const notePay = table.notePay;
   const renoPay = reno ? num(table.renoPay, 0) : 0;
   const NON_BILL_KEYS = new Set(['sellerLoan', 'renoNote', 'emptyUtils']);
-  const BILL_KEYS = ['taxes', 'insurance', 'water', 'waterSewerTrash', 'commonAreaUtilities', 'reserves', 'repairsMaint', 'mgmtHelp', 'wifi', 'cameras', 'rentalReg', 'snowLawn', 'emptyUtils'];
+  const BILL_KEYS = ['taxes', 'insurance', 'water', 'waterSewerTrash', 'commonAreaUtilities', 'reserves', 'repairsMaint', 'mgmtHelp', 'wifi', 'cameras', 'rentalReg', 'snowLawn', 'turnover', 'pestControl', 'legalAccounting', 'emptyUtils'];
   const fullRow = table.rows[table.rows.length - 1] || table.rows[0] || {};
   const zeroRow = table.rows[0] || {};
   const baseBillsList = (fullRow.sellerCostsBreakdown || []).filter((i) => !NON_BILL_KEYS.has(i.key));

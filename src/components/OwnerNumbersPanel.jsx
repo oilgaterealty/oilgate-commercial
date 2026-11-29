@@ -393,6 +393,12 @@ export default function OwnerNumbersPanel({
                         onChange={(v) => setOpexField('wifiAnnual', v)} />
                       <ControlRow label="Snow & lawn / yr ($)" unit="$" step={100} value={opexObj.snowLawnAnnual ?? 0}
                         onChange={(v) => setOpexField('snowLawnAnnual', v)} />
+                      <ControlRow label="Pest control / yr ($)" unit="$" step={100} value={opexObj.pestControlAnnual ?? 0}
+                        onChange={(v) => setOpexField('pestControlAnnual', v)} />
+                      <ControlRow label="Turnover & make-ready / yr ($)" unit="$" step={100} value={opexObj.turnoverAnnual ?? 0}
+                        onChange={(v) => setOpexField('turnoverAnnual', v)} />
+                      <ControlRow label="Legal & accounting reserve / yr ($)" unit="$" step={100} value={opexObj.legalAccountingAnnual ?? 0}
+                        onChange={(v) => setOpexField('legalAccountingAnnual', v)} />
                       <ControlRow label="Cameras / yr ($)" unit="$" step={50} value={opexObj.camerasAnnual ?? 0}
                         onChange={(v) => setOpexField('camerasAnnual', v)} />
                       <ControlRow field="mgmtFeePct" label="Management (%)" unit="%" step={0.1} min={0} max={15} value={o?.opexCalc?.displayMgmtFeePct ?? opexObj.mgmtFeePct ?? 0}
