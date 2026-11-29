@@ -42,6 +42,8 @@ test('Realtor payout timing: one-time cost, exact cash delta, preserved NOI/DSCR
       near(after.returnOnCostPct, snap.noiAnnual / after.totalCostIn * 100, 0.000001);
     }
     const rf = refi(base, CHARLOTTE_PLAN, CHARLOTTE_OFFER);
+    const seller = offerSellerSummary(CHARLOTTE_OFFER, base, CHARLOTTE_PLAN, [], true);
+    assert.doesNotMatch(JSON.stringify(seller), /realtorFee|buyer agent fee|your pay\b|refi bonus/i);
     near(rf.leftForYou, snap.plan1A.metrics.refiCash, 0.000001);
     for (const role of ['realtor', 'reviewer', 'lender']) {
       const shared = buildSharedPlanCompare({ base, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER, guide, role });

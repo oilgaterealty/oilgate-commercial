@@ -2267,6 +2267,11 @@ export function buildSellerSummary(offer, result, { base = {}, comps = [] } = {}
 
   const table = unitsRentedTable(effectiveBase, cleanPlan, offer || { structure, inputs: x });
   const guide = buildLeadGuide(effectiveBase, cleanPlan, offer || { structure, inputs: x }, comps, { includeUpside: false });
+  // Saved seller summaries are also readable by the seller. Buyer payout fields
+  // and their explanatory overlays belong only to the live underwriting guide.
+  delete guide.refi.realtorFee;
+  delete guide.refi.leftForYouOverlay;
+  delete guide.refi.leftForYouContUsedOverlay;
   const costSummary = guide.costSummary;
 
   const unitsCount = table.rows.length ? table.rows[table.rows.length - 1].units : 10;

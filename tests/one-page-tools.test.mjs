@@ -331,6 +331,14 @@ test('realtor renders WorkBoard, SellerPulse, Latest, SellerOffer, and WhatIfNum
   });
 
   const html = renderToStaticMarkup(React.createElement(realtorMod.default, { deal: DEAL, me: ME, preview: false }));
+  const payCard = renderToStaticMarkup(React.createElement(realtorMod.RealtorPayCard, { base: { purchasePrice: 275000 } }));
+  assert.match(payCard, /Your pay/);
+  assert.match(payCard, /\$10,000/);
+  assert.match(payCard, /\$8,250/);
+  assert.match(payCard, /\+\$1,750/);
+  assert.doesNotMatch(payCard, /<(input|select|button)\b/);
+  const changedPrice = renderToStaticMarkup(React.createElement(realtorMod.RealtorPayCard, { base: { purchasePrice: 300000 } }));
+  assert.match(changedPrice, /\$9,000/);
   assert.match(html, /data-mock="WorkBoard"/);
   assert.match(html, /data-mock="Activity"/);
   assert.match(html, /data-mock="DealRoomPanel"/);

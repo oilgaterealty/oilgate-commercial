@@ -194,7 +194,7 @@ export function buildSharedPlanCompare({
         label: 'Cash out at refinance',
         value: cashOut1A >= 0 ? money(cashOut1A) : v.bring(money(-cashOut1A)),
         tone: cashOut1A >= 0 ? 'pass' : 'fail',
-        overlay: [`${money(netRefiProceeds)} net takeout − ${money(sellerPayoff)} seller payoff${refiClosing1A > 0 ? ` − ${money(refiClosing1A)} closing` : ''} = ${cashOut1A >= 0 ? money(cashOut1A) : v.bring(money(-cashOut1A))}.`],
+        overlay: [`${money(netRefiProceeds)} net takeout − ${money(sellerPayoff)} seller payoff${refiClosing1A > 0 ? ` − ${money(refiClosing1A)} closing` : ''} − ${money(realtorFee.refi)} buyer agent fee = ${cashOut1A >= 0 ? money(cashOut1A) : v.bring(money(-cashOut1A))}.`],
       },
     ],
   };
@@ -254,7 +254,7 @@ export function buildSharedPlanCompare({
         label: 'Cash out at refinance',
         value: cashOut1B >= 0 ? money(cashOut1B) : v.bring(money(-cashOut1B)),
         tone: cashOut1B >= 0 ? 'pass' : 'fail',
-        overlay: [`At the same ${refiLtv}% LTV (${money(netRefiProceeds)} net takeout) − ${moneyCents(bridgePayoff)} bridge payoff = ${cashOut1B >= 0 ? money(cashOut1B) : v.bring(money(-cashOut1B))}.`],
+        overlay: [`At the same ${refiLtv}% LTV (${money(netRefiProceeds)} net takeout) − ${moneyCents(bridgePayoff)} bridge payoff − ${money(realtorFee.refi)} buyer agent fee = ${cashOut1B >= 0 ? money(cashOut1B) : v.bring(money(-cashOut1B))}.`],
       },
     ],
   };

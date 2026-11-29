@@ -943,7 +943,7 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
           display: money(shortfall),
           tone: 'warn',
           emphasis: 'accent',
-          overlay: [`After ${money(refiFeesTotal)} refi fees, ${money(netProceeds)} net proceeds leaves ${money(shortfall)} short of the ${money(bridgePayoff)} bridge payoff.`],
+          overlay: [`After ${money(refiFeesTotal)} refi fees, ${money(netProceeds)} net proceeds must cover ${money(bridgePayoff)} bridge payoff + ${money(realtorFee.refi)} buyer agent fee; funding shortfall ${money(shortfall)}.`],
         }]
       : []),
   ];
