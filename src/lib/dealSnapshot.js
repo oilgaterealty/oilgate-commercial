@@ -303,10 +303,10 @@ function buildPlanSnapshotRows({
   const cashOutFormula = `${money(refiLoan)} refi loan${refiFeesAndReserve > 0 ? ` − ${money(refiFeesAndReserve)} refi fees` : ''} − ${money(payoff)} payoff${upfrontCashIn > 0 ? ` − ${money(upfrontCashIn)} cash down` : ''} = ${cashOutText}`;
 
   const cocDisplay = cocInfinite
-    ? 'Infinite'
+    ? 'No cash in'
     : (cashLeftIn > 0 ? `${cashOnCashPct.toFixed(1)}%` : 'Negative');
   const cocOverlay = cocInfinite
-    ? [`${money(cashFlowAnnual)}/yr cash flow on $0 cash left in = Infinite.`]
+    ? [`${money(cashFlowAnnual)}/yr cash flow with $0 cash left in after refinance (not a percentage).`]
     : (cashLeftIn > 0
         ? [`${money(cashFlowAnnual)}/yr cash flow ÷ ${money(cashLeftIn)} cash left in = ${cashOnCashPct.toFixed(1)}%.`]
         : [`Negative cash flow (${money(cashFlowMo)}/mo) after debt.`]);

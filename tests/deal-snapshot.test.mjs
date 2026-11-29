@@ -173,6 +173,10 @@ test('Deal Snapshot golden values at Month 12 and Month 6, row arithmetic within
   near(snap12.plan1A.metrics.cashFlowMo, 1928, 1);
   near(snap12.plan1A.metrics.dscr, 1.43, 0.01);
   assert.equal(snap12.plan1A.metrics.cocInfinite, true);
+  const cocRow1A = snap12.plan1A.rows.find((r) => r.key === 'cashOnCash');
+  assert.equal(cocRow1A.value, 'No cash in');
+  assert.doesNotMatch(cocRow1A.value, /infinite/i);
+  assert.doesNotMatch((cocRow1A.overlay || []).join(' '), /infinite/i);
   assert.equal(snap12.plan1A.verdict.label, 'Deal');
 
   near(snap12.plan1B.metrics.totalCostIn, 466665, 1);
@@ -352,6 +356,8 @@ test('DealSnapshotCard is results-only (zero inputs), has clean header (0 header
   assert.match(html, /Cash left in \/ cash out/);
   assert.match(html, /Cash flow after all debt \/mo/);
   assert.match(html, /Cash-on-cash/);
+  assert.match(html, /No cash in/);
+  assert.doesNotMatch(html, /infinite/i);
   assert.match(html, /DSCR/);
   assert.match(html, /Return on cost/);
   assert.match(html, /Breakeven occupancy/);
