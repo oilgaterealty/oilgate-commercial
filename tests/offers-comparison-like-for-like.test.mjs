@@ -157,28 +157,28 @@ test('Reproduces Codex Charlotte equal-spend 12-mo comparison, canonical NOI led
   near(s.bridge.actualAdvancedPrincipal, 412055.56);
   near(s.bridge.points, 4320.56);
   near(s.bridge.acquisitionFees, 11115.56);
-  near(s.bridge.deferredInterest, 4953.97);
-  near(s.bridge.paidInterest, 33606.27);
-  near(s.bridge.totalInterest, 38560.25);
-  near(s.bridge.monthEndDeferredInterest, 5596.23);
-  near(s.bridge.monthEndTotalInterest, 39609.75);
-  near(s.bridge.payoff, 417009.53);
-  near(s.bridge.holdCash, 5138.39);
-  near(s.bridge.refiCash, 208875.80);
-  near(s.bridge.totalCash, 214014.19);
+  near(s.bridge.deferredInterest, 5596.23);
+  near(s.bridge.paidInterest, 34013.52);
+  near(s.bridge.totalInterest, 39609.75);
+  near(s.bridge.monthEndDeferredInterest, 4953.97);
+  near(s.bridge.monthEndTotalInterest, 38560.25);
+  near(s.bridge.payoff, 417651.78);
+  near(s.bridge.holdCash, 4731.14);
+  near(s.bridge.refiCash, 208233.55);
+  near(s.bridge.totalCash, 212964.69);
 
-  // Equal-spend 12-mo gap (~$15.8k) and reconciliation identities
-  near(s.diff.interestSaved, 10227.53);
+  // Equal-spend 12-mo gap (~$16.9k) and reconciliation identities
+  near(s.diff.interestSaved, 11277.03);
   near(s.diff.feeSaved, 5615.56);
-  near(s.diff.holdCashDiff, 17656.47);
-  near(s.diff.refiCashDiff, -1813.39);
-  near(s.diff.advantageTotalCash, 15843.09);
+  near(s.diff.holdCashDiff, 18063.72);
+  near(s.diff.refiCashDiff, -1171.13);
+  near(s.diff.advantageTotalCash, 16892.59);
   near(s.diff.advantageTotalCash, s.diff.interestSaved + s.diff.feeSaved, 0.01);
   near(s.diff.advantageTotalCash, s.diff.holdCashDiff + s.diff.refiCashDiff, 0.01);
-  near(s.diff.monthEndAdvantageTotalCash, 16892.59);
+  near(s.diff.monthEndAdvantageTotalCash, 15843.09);
 
-  // Commitment-basis refi cash gap (~$18.2k aligned)
-  near(s.diff.commitmentRefiGap, 18186.62);
+  // Commitment-basis refi cash gap (~$18.8k aligned)
+  near(s.diff.commitmentRefiGap, 18828.87);
 });
 
 test('Like-for-like comparison enforces identical LTV across 75% and 80% and never compares different LTVs', () => {
@@ -191,10 +191,10 @@ test('Like-for-like comparison enforces identical LTV across 75% and 80% and nev
   assert.equal(c80.selected.seller.refiLtv, c80.selected.bridge.refiLtv);
 
   // Changing common LTV shifts both options by the exact same refi takeout amount, preserving the true advantage
-  near(c75.selected.diff.advantageTotalCash, 15843.09);
-  near(c80.selected.diff.advantageTotalCash, 15843.09);
+  near(c75.selected.diff.advantageTotalCash, 16892.59);
+  near(c80.selected.diff.advantageTotalCash, 16892.59);
   near(c80.selected.seller.refiCash, 249788.11);
-  near(c80.selected.bridge.refiCash, 251601.49);
+  near(c80.selected.bridge.refiCash, 250959.24);
 });
 
 test('Contingency symmetry applies identical spend and resimulates interest on both 1A and 1B', () => {
@@ -220,9 +220,9 @@ test('planMonthlyWorkDraws sums exactly to repair work budget and scales bridge 
   near(d.workBudget, 125940);
   near(d.totalDraws, 125940);
   const pkg = buildLenderPackage({ base: AUDIT_BASE, plan: AUDIT_PLAN, offer: AUDIT_OFFER, lens: 'bridge', contingencyUsed: 0 });
-  near(pkg.deferredInterest, 4953.97);
-  near(pkg.totalHoldInterest, 38560.25);
-  near(pkg.bridgePayoff, 417009.53);
+  near(pkg.deferredInterest, 5596.23);
+  near(pkg.totalHoldInterest, 39609.75);
+  near(pkg.bridgePayoff, 417651.78);
 });
 
 test('billsFromRent=false and custom refiMonth horizons preserve exact interest+fee reconciliation', () => {

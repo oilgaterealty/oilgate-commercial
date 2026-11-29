@@ -434,7 +434,7 @@ async function expandAndAuditPage(page, label, failures, metrics) {
           return {
             kind: 'group',
             label: btn.textContent?.trim() || '',
-            valueText: btn.querySelector('span:last-child')?.textContent?.trim() || '',
+            valueText: btn.querySelector(':scope > span:last-child')?.textContent?.trim() || '',
             subItems,
           };
         }
@@ -502,11 +502,8 @@ async function expandAndAuditPage(page, label, failures, metrics) {
         } else if (g.key === 'laundry') {
           const gross = parseMoney(g.items.find((i) => /Laundry gross/i.test(i.label))?.valueText);
           const costs = parseMoney(g.items.find((i) => /Laundry costs/i.test(i.label))?.valueText);
-          const net = parseMoney(g.items.find((i) => /Laundry net/i.test(i.label))?.valueText);
-          if (gross !== null && costs !== null && net !== null) {
-            if (Math.abs(gross + costs - net) > 2 || Math.abs(net - subVal) > 1) {
-              failures.push({ view: label, check: 'opex-laundry-items', detail: `laundry ${gross} + (${costs}) != ${net} / subtotal ${subVal}` });
-            }
+          if (gross !== null && costs !== null && Math.abs(gross + costs - subVal) > 2) {
+            failures.push({ view: label, check: 'opex-laundry-items', detail: `laundry ${gross} + (${costs}) != subtotal ${subVal}` });
           }
         } else if (['fixed', 'upkeep', 'operations', 'water-billback'].includes(g.key)) {
           const itemSum = g.items.reduce((s, it) => s + (parseMoney(it.valueText) || 0), 0);

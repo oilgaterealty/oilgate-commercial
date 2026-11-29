@@ -19,7 +19,7 @@ import {
   validateFieldValue,
   valueSummary,
 } from './dealmath.js';
-import { computeOpex, normalizeLaundry, normalizeOpex, normalizeUpside } from './opex.js';
+import { computeOpex, normalizeLaundry, normalizeOpex, normalizeUpside, resolveCapRate } from './opex.js';
 
 const resolveOpex = (baseIn, plan) => resolveCanonicalOpex(baseIn, plan);
 const resolveLaundry = (baseIn, plan) => resolveCanonicalLaundry(baseIn, plan);
@@ -404,7 +404,7 @@ export function buildCostSummary(baseIn = {}, planIn = {}) {
       detail: '',
       overlay: [c.source, `${c.label}: ${money(c.cost)}`].filter(Boolean),
     })),
-    ...(contingency > 0 ? [{ key: 'contingency', label: `Contingency ${money(contingency)}`, detail: '', overlay: [`Repair contingency: ${money(contingency)}.`] }] : []),
+    ...(contingency > 0 ? [{ key: 'contingency', label: `Contingency ${money(contingency)}`, title: 'Contingency', amount: contingency, detail: '', overlay: [`Repair contingency: ${money(contingency)}.`] }] : []),
   ];
   const partSummaries = lines.map((l) => l.label);
   const oneLine = partSummaries.length ? `${heading} — ${partSummaries.join(', ')}` : heading;
@@ -455,8 +455,7 @@ export function monthlyPlan(structure, inputsIn = {}, baseIn = {}, planIn = {}) 
 
   // Stabilized: every unit renting long-term. Sizes the bank refinance and the "full" stage.
   const fullGrossMo = units.reduce((s, u) => s + u.rent, 0);
-  const capCheck = validateFieldValue('valueCapRate', baseIn?.valueCapRate);
-  const capRate = capCheck.valid ? capCheck.value : 0;
+  const capRate = resolveCapRate(baseIn?.valueCapRate);
   const fullOpex = opex
     ? computeOpex({ opex, laundry, upside, units: total, rentedUnits: total, grossRentMonthly: fullGrossMo, applyVacancy: true, capRate })
     : null;
@@ -597,7 +596,7 @@ export function monthlyPlan(structure, inputsIn = {}, baseIn = {}, planIn = {}) 
         wrapTotalPrincipalPaid += prinPaid;
         wrapUnpaidInterest += unpaidInt;
         const renoBase = renoFromSeller
-          ? (plan.costs.reduce((s, c) => s + num(c.cost), 0) + units.reduce((s, u) => s + num(u.rehab), 0) + Math.max(0, num(x.closing, 0)))
+          ? (plan.costs.filter((c) => c.cost > 0).reduce((s, c) => s + num(c.cost), 0) + units.reduce((s, u) => s + num(u.rehab), 0) + Math.max(0, num(x.closing, 0)))
           : 0;
         const renoMo = renoFromSeller ? (renoBase * Math.max(0, num(x.renoRate, 8))) / 100 / 12 : 0;
         const renoPaid = Math.min(Math.max(0, rentAfterBills - seller), renoMo);
@@ -934,13 +933,16 @@ export function buildOfferStory(result, { base = {}, comps = [], offer = null } 
   // Step 2: Rehab
   const rehabItems = result.items.filter((item) => item.group !== 'closing' && item.cost > 0);
   const rehabTotal = rehabItems.reduce((s, item) => s + item.cost, 0);
+  const step2Contingency = Math.max(0, num(plan?.contingency, 0));
+  const step2Total = rehabTotal + step2Contingency;
   const rehabLines = [
     {
       label: 'Repair budget',
-      value: money(rehabTotal),
+      value: money(step2Total),
       overlay: [
         ...rehabItems.map((item) => `${item.label}: ${money(item.cost)}`),
-        `Repair budget: ${money(rehabTotal)}.`,
+        ...(step2Contingency > 0 ? [`Contingency: ${money(step2Contingency)}`] : []),
+        `Repair budget: ${money(step2Total)}.`,
       ],
     },
   ];
@@ -1458,8 +1460,7 @@ export function refi(baseIn = {}, planIn = {}, offerIn = {}) {
   const opex = resolveOpex(baseIn, plan);
   const laundry = resolveLaundry(baseIn, plan);
   const upside = resolveUpside(baseIn, plan);
-  const capCheck = validateFieldValue('valueCapRate', baseIn?.valueCapRate);
-  const capRate = capCheck.valid ? capCheck.value : 0;
+  const capRate = resolveCapRate(baseIn?.valueCapRate);
   const opexCalc = opex
     ? computeOpex({ opex, laundry, upside, units: 10, rentedUnits: 10, grossRentMonthly: 10 * rent, applyVacancy: true, capRate })
     : null;
@@ -1945,7 +1946,7 @@ export function rentValue(baseIn = {}, planIn = {}, offerIn = {}, { includeUpsid
   const waterMo = Math.max(0, num(baseIn?.waterMo, 0));
   const emptyUnitUtilMo = Math.max(0, num(baseIn?.emptyUnitUtilMo, 0));
   const reservesPerUnit = opex ? opex.reservesPerUnitAnnual : Math.max(0, num(baseIn?.reservesPerUnit, BASE_DEFAULTS.reservesPerUnit));
-  const capRate = num(baseIn?.valueCapRate, 9) > 0 ? num(baseIn?.valueCapRate, 9) : 9;
+  const capRate = resolveCapRate(baseIn?.valueCapRate);
   const noteInfo = sellerNote(offerIn, plan);
   const x = offerIn?.inputs && typeof offerIn.inputs === 'object' ? offerIn.inputs : {};
   const buyout = Math.max(0, num(baseIn?.purchasePrice, 0))
@@ -2042,7 +2043,7 @@ export function rentValue(baseIn = {}, planIn = {}, offerIn = {}, { includeUpsid
   const fullCosts = views[1].costsMo;
   const allInAfter = buyout + repairs;
   // Market rent range per unit (lender and owner only; the reviewer's copy drops it) and the value range:
-  // the locked value is the floor, the high end is value by income after repairs.
+  // when an explicit value floor overrides opex (or opex is absent), floor is the entered value and top is views[1].value.
   const baseLowRent = optNum(baseIn?.marketRentLow);
   const baseHighRent = optNum(baseIn?.marketRentHigh);
   const lowRent = baseLowRent && baseLowRent > 0 ? baseLowRent : (plan.marketRent ? plan.marketRent.low : null);

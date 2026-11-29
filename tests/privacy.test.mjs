@@ -191,3 +191,35 @@ test('walkthrough and dictation use local Transformers.js Whisper with no OpenAI
   assert.match(workerSrc, /@huggingface\/transformers/);
   assert.match(workerSrc, /whisper-tiny\.en/);
 });
+
+test('Seller.jsx restricts liveSummary to preview mode and strips non-seller keys via pickSafeSellerSummary', async () => {
+  const { transformSync } = await import('esbuild');
+  const { createRequire } = await import('node:module');
+  const req = createRequire(import.meta.url);
+  const src = readFileSync(new URL('../src/views/Seller.jsx', import.meta.url), 'utf8')
+    .replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
+  assert.match(src, /preview\s*\?\s*pickSafeSellerSummary\(liveSummary\)\s*:\s*null/);
+  const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
+  const mod = { exports: {} };
+  const stub = new Proxy({}, { get: () => () => null });
+  new Function('module', 'exports', 'require', code)(mod, mod.exports, (id) => (
+    id === 'react' ? req('react') : id === 'react/jsx-runtime' ? req('react/jsx-runtime') : stub
+  ));
+  const sanitized = mod.exports.pickSafeSellerSummary({
+    version: 1,
+    title: 'Seller financing',
+    sellerTable: [{ units: 10, rentIn: 10000, covered: 'yes' }],
+    terms: [{ label: 'Buyout', value: '$418,823' }],
+    guide: { secret: 'owner-guide' },
+    buyerNet: 1234,
+    refi: { loan: 640000 },
+    costSummary: { total: 166000 },
+    comps: [{ id: 'c1' }],
+  });
+  assert.equal(sanitized.title, 'Seller financing');
+  assert.equal(sanitized.guide, undefined);
+  assert.equal(sanitized.buyerNet, undefined);
+  assert.equal(sanitized.refi, undefined);
+  assert.equal(sanitized.costSummary, undefined);
+  assert.equal(sanitized.comps, undefined);
+});

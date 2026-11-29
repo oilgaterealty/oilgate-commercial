@@ -25,6 +25,21 @@ const SECTIONS = [
   ['deal-room', 'Deal room'],
 ];
 
+const SAFE_SELLER_SUMMARY_KEYS = new Set([
+  'version', 'locked', 'title', 'intro', 'sellerTable', 'sellerCoveredAt',
+  'refiLine', 'terms', 'steps', 'stepBudgets', 'laundryItems', 'paperworkItems',
+  'billsFromRent',
+]);
+
+export function pickSafeSellerSummary(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = {};
+  for (const key of Object.keys(raw)) {
+    if (SAFE_SELLER_SUMMARY_KEYS.has(key) && raw[key] !== undefined) out[key] = raw[key];
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
   const c = deal.seller_content || {};
   const root = preview ? `#/d/${deal.slug}/view/seller` : `#/d/${deal.slug}`;
@@ -127,7 +142,7 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
     scrollJumpTo(k, base);
   };
 
-  const rawSummary = liveSummary || sellerOffer?.seller_summary;
+  const rawSummary = (preview ? pickSafeSellerSummary(liveSummary) : null) || pickSafeSellerSummary(sellerOffer?.seller_summary);
   const summary = rawSummary && ((Array.isArray(rawSummary.sellerTable) && rawSummary.sellerTable.length > 0) || (Array.isArray(rawSummary.terms) && rawSummary.terms.length > 0))
     ? rawSummary
     : null;

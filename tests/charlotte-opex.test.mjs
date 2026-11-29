@@ -346,6 +346,7 @@ test('Lender, Realtor WhatIfNumbers, and Owner Dashboard render consistent opex 
     '../lib/sheetBadges.js': { useSheetBadges: () => ({ docBadge: 0, msgBadge: 0, markDocsSeen: () => {}, markMsgsSeen: () => {} }) },
     '../components/UnitGallery.jsx': { __esModule: true, default: () => null },
     '../components/CostSummary.jsx': CostSummaryMod,
+    '../components/OverviewSummaryCards.jsx': { OverviewCollapsibleCard: () => null, OverviewPlanStepsCard: () => null },
     '../components/LeadOfferCard.jsx': { ExecutionPlanCard: () => null },
     '../components/UnitsRentedGuide.jsx': { isUnitsGuide: (g) => Boolean(g && Array.isArray(g.rows) && g.rows.length > 0 && g.refi) },
     '../components/RentValue.jsx': RentValueMod,

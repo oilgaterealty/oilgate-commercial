@@ -39,7 +39,16 @@ function NumberStepRow({ label, unit, value, step, min = 0, max, onChange, chang
               max={max}
               step={step}
               value={v}
-              onChange={(e) => onChange(e.target.value === '' ? '' : Math.max(min, +e.target.value))}
+              onChange={(e) => {
+                if (e.target.value === '') {
+                  onChange('');
+                  return;
+                }
+                const n = +e.target.value;
+                if (!Number.isFinite(n)) return;
+                const clamped = Math.max(min, max !== undefined ? Math.min(max, n) : n);
+                onChange(clamped);
+              }}
               className={`h-10 w-24 rounded-lg border border-line bg-white text-right text-sm tabular-nums outline-none focus:border-ink sm:w-28 ${
                 unit === '$' ? 'pl-5 pr-2' : 'px-2'
               }`}
@@ -92,7 +101,7 @@ function ResultTile({ label, value, tone = 'default', overlay }) {
 }
 
 // Local-only per-tab what-if calculator for lenders. Never saves to commercial_models or commercial_offers.
-export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guide, lens = 'bridge' }) {
+export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guide, plan = null, contingencyUsed = null, lens = 'bridge' }) {
   const initialFromPkg = (p) => ({
     ratePct: p.ratePct,
     pointsPct: p.pointsPct,
@@ -144,28 +153,35 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
   const activeKeys = keysByLens[lens] || keysByLens.bridge;
   const touched = activeKeys.some((k) => +inputs[k] !== +defaults[k]);
 
-  const numOr = (val, fallback) => (val === '' || val === null || val === undefined || !Number.isFinite(+val) ? fallback : Math.max(0, +val));
+  const numOr = (val, fallback, min = 0, max = undefined) => {
+    if (val === '' || val === null || val === undefined || !Number.isFinite(+val)) return fallback;
+    const n = Math.max(min, +val);
+    return max !== undefined ? Math.min(max, n) : n;
+  };
 
   const feesFlatTouched = +inputs.refiFeesFlat !== +defaults.refiFeesFlat;
   const simBase = {
     ...base,
     purchasePrice: pkg.purchase,
     bridgeClosing: pkg.closing,
-    bridgeRate: numOr(inputs.ratePct, pkg.ratePct),
-    bridgePointsPct: numOr(inputs.pointsPct, pkg.pointsPct),
-    bridgeDeferredMonths: numOr(inputs.deferredMonths, pkg.deferredMonths),
-    bridgeProcessing: numOr(inputs.processing, pkg.processing),
-    rehab: numOr(inputs.repairs, pkg.repairs),
+    bridgeTermMonths: pkg.termMonths,
+    bridgeRehabMode: pkg.rehabMode,
+    bridgeRate: numOr(inputs.ratePct, pkg.ratePct, 0, 30),
+    bridgePointsPct: numOr(inputs.pointsPct, pkg.pointsPct, 0, 10),
+    bridgeDeferredMonths: numOr(inputs.deferredMonths, pkg.deferredMonths, 0, 12),
+    bridgeProcessing: numOr(inputs.processing, pkg.processing, 0),
+    rehab: numOr(inputs.repairs, pkg.repairs, 0),
     privateMinParticipation: pkg.minParticipation,
-    privateRate: numOr(inputs.privateRate, pkg.privatePool.ratePct),
-    privateTermMonths: numOr(inputs.privateTermMonths, pkg.privatePool.termMonths),
-    refiLtv: numOr(inputs.refiLtv, pkg.refiCheck.refiLtv),
-    value: numOr(inputs.value, pkg.value),
+    privateRate: numOr(inputs.privateRate, pkg.privatePool.ratePct, 0, 30),
+    privateTermMonths: numOr(inputs.privateTermMonths, pkg.privatePool.termMonths, 1),
+    refiLtv: numOr(inputs.refiLtv, pkg.refiCheck.refiLtv, 0, 100),
+    value: numOr(inputs.value, pkg.value, 0),
     _valueOverride: +inputs.value !== +defaults.value,
-    refiRate: numOr(inputs.refiRate, pkg.refiCheck.refiRate),
-    refiYears: numOr(inputs.refiYears, pkg.refiCheck.refiYears),
-    refiFeesPct: feesFlatTouched ? 0 : numOr(inputs.refiFeesPct, pkg.refiCheck.refiFeesPct),
-    refiFeesFlat: numOr(inputs.refiFeesFlat, pkg.refiCheck.refiFeesFlat),
+    refiRate: numOr(inputs.refiRate, pkg.refiCheck.refiRate, 0, 20),
+    refiYears: numOr(inputs.refiYears, pkg.refiCheck.refiYears, 5, 40),
+    refiFeesPct: feesFlatTouched ? 0 : numOr(inputs.refiFeesPct, pkg.refiCheck.refiFeesPct, 0),
+    refiFeesFlat: numOr(inputs.refiFeesFlat, pkg.refiCheck.refiFeesFlat, 0),
+    refiReserve: pkg.refiCheck?.refiReserve ?? base?.refiReserve,
   };
   const simGuide = guide
     ? {
@@ -177,10 +193,21 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
           ltvPct: simBase.refiLtv,
           feesPct: simBase.refiFeesPct,
           feesFlat: simBase.refiFeesFlat,
+          reserve: simBase.refiReserve,
         },
       }
     : null;
-  const simPkg = buildLenderPackage({ base: simBase, offer, guide: simGuide, lens });
+  const simPkg = buildLenderPackage({
+    deal,
+    plan,
+    base: simBase,
+    offer,
+    guide: simGuide,
+    lens,
+    contingencyUsed: contingencyUsed ?? pkg.contingencyUsed ?? null,
+    fallbackDrawSchedule: pkg?.drawSchedule,
+    fallbackDrawRepairs: pkg?.repairs,
+  });
 
   const reset = () => {
     setInputs(defaults);
@@ -214,7 +241,9 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
         `- Takeout loan: ${simPkg.refiCheck.refiLtv}% LTV · Value ${money(simPkg.value)} · Loan ${money(simPkg.refiCheck.newLoan)}`,
         `- Rate & amortization: ${simPkg.refiCheck.refiRate}% over ${simPkg.refiCheck.refiYears} years (${money(simPkg.refiCheck.refiPayment)}/mo P&I)`,
         `- Refi fees: ${money(simPkg.refiCheck.refiFeesTotal)}`,
-        `- Pays off bridge: ${money(simPkg.refiCheck.bridgePayoff)}`,
+        simPkg.refiCheck.coversPayoff
+          ? `- Pays off bridge: ${money(simPkg.refiCheck.bridgePayoff)}`
+          : `- Bridge payoff needed: ${money(simPkg.refiCheck.bridgePayoff)} (shortfall: ${money(simPkg.refiCheck.shortfall)})`,
         simPkg.refiCheck.actualDscr !== null ? `- Actual DSCR: ${simPkg.refiCheck.actualDscr.toFixed(2)}x` : null,
       ].filter(Boolean).join('\n');
     }
@@ -332,8 +361,11 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
           },
           {
             key: 'payoff',
-            label: 'Pays off bridge',
-            value: money(simPkg.refiCheck.bridgePayoff),
+            label: simPkg.refiCheck.coversPayoff ? 'Pays off bridge' : 'Bridge payoff needed',
+            value: simPkg.refiCheck.coversPayoff
+              ? money(simPkg.refiCheck.bridgePayoff)
+              : `${money(simPkg.refiCheck.bridgePayoff)} (${money(simPkg.refiCheck.shortfall)} short)`,
+            tone: simPkg.refiCheck.coversPayoff ? 'default' : 'warn',
             overlay: simPkg.refiCheckRows.find((r) => r.key === 'payoff')?.overlay,
           },
           {
@@ -381,13 +413,17 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
             key: 'deferred',
             label: `Deferred (${simPkg.deferredMonths} mo · due at payoff)`,
             value: money(simPkg.deferredInterest),
-            overlay: [`${simPkg.deferredMonths} months × ${money(simPkg.initialMonthlyInterest)}/mo = ${money(simPkg.deferredInterest)} due at payoff.`],
+            overlay: [
+              simPkg.drawScheduleUnavailable
+                ? `Draw schedule unavailable; initial-balance estimate: ${simPkg.deferredMonths} months × ${money(simPkg.initialMonthlyInterest)}/mo = ${money(simPkg.deferredInterest)} due at payoff.`
+                : `${simPkg.deferredMonths}-month ${simPkg.timingBasis === 'beginning_of_month' ? 'draw-based' : 'deferred'} interest = ${money(simPkg.deferredInterest)} due at payoff.`,
+            ],
           },
           {
             key: 'payoff',
             label: 'Total payoff',
             value: money(simPkg.bridgePayoff),
-            overlay: [`${money(simPkg.totalLoan)} principal + ${money(simPkg.deferredInterest)} deferred interest = ${money(simPkg.bridgePayoff)}.`],
+            overlay: [`${money(simPkg.actualAdvancedPrincipal)} advanced principal + ${money(simPkg.deferredInterest)} deferred interest${simPkg.drawFeesTotal > 0 ? ` + ${money(simPkg.drawFeesTotal)} draw fees` : ''} = ${money(simPkg.bridgePayoff)}.`],
           },
         ];
 

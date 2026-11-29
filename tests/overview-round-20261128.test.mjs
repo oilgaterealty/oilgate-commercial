@@ -84,3 +84,61 @@ test('Overview round: standard abbreviations with tap overlays, compact tile gri
   assert.match(openViewer, /h-20 w-full object-cover sm:h-24/);
   assert.match(read('src/views/Reviewer.jsx'), /<Cover items=\{gallery\.items\} compact initialGrid=\{!viewer\}/);
 });
+
+test('Overview round: Reviewer, Realtor, and Lender fill Overview cleanly with collapsed summary cards and no subtext', async () => {
+  const cardsSrc = read('src/components/OverviewSummaryCards.jsx');
+  assert.doesNotMatch(cardsSrc, /<p\b|<small\b|<caption\b|dealplan\.js|CityRecords|owner_notes|WorkBoard/);
+
+  const reviewer = read('src/views/Reviewer.jsx');
+  const revOverview = reviewer.slice(reviewer.indexOf('id="sec-overview"'), reviewer.indexOf('id="sec-offers"'));
+  assert.match(revOverview, /<OverviewCompareCard/);
+  assert.match(revOverview, /<OverviewCollapsibleCard/);
+  assert.match(revOverview, /<OperatingBreakdown/);
+  assert.match(revOverview, /<OverviewPlanStepsCard/);
+
+  const realtor = read('src/views/Realtor.jsx');
+  const realOverview = realtor.slice(realtor.indexOf('function RealtorOverview'), realtor.indexOf('export default function Realtor'));
+  assert.match(realOverview, /<OverviewCompareCard/);
+  assert.match(realOverview, /<OverviewCollapsibleCard/);
+  assert.match(realOverview, /<OverviewPlanStepsCard/);
+
+  const lender = read('src/views/Lender.jsx');
+  const lenderOverview = lender.slice(lender.indexOf('id="sec-overview"'), lender.indexOf('id="sec-terms"'));
+  assert.match(lenderOverview, /<OverviewCollapsibleCard/);
+  assert.match(lenderOverview, /<OverviewPlanStepsCard/);
+  assert.doesNotMatch(lenderOverview, /<p\b(?!.*role="alert")|<small\b|<caption\b/);
+
+  const [{ transformSync }, { createRequire }, React, { renderToStaticMarkup }] = await Promise.all([
+    import('esbuild'),
+    import('node:module'),
+    import('react'),
+    import('react-dom/server'),
+  ]);
+  const req = createRequire(import.meta.url);
+  const code = transformSync(cardsSrc, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
+  const mod = { exports: {} };
+  const shellMock = {
+    Card: ({ children, className, ...rest }) => React.createElement('div', { className, ...rest }, children),
+    OverlayTrigger: ({ children }) => React.createElement('button', { type: 'button' }, children),
+  };
+  new Function('module', 'exports', 'require', code)(mod, mod.exports, (id) => (
+    id === 'react' ? React : id === 'react/jsx-runtime' ? req('react/jsx-runtime') : id === './Shell.jsx' ? shellMock : { money: (n) => `$${Math.round(n).toLocaleString('en-US')}` }
+  ));
+  const { OverviewCompareCard, OverviewCollapsibleCard, OverviewPlanStepsCard } = mod.exports;
+  const html = renderToStaticMarkup(React.createElement(React.Fragment, null,
+    React.createElement(OverviewCompareCard, {
+      compare: {
+        v: { cashIn: 'Cash in', bring: (t) => `Bring ${t}` },
+        plan1A: { badge: 'Plan 1A', buyerCashIn: 0, sellerPayoff: 418823, cashOutAtRefi: 207062, lines: [] },
+        plan1B: { badge: 'Plan 1B', ratePct: 10, pointsPct: 1, bridgeFees: 11116, bridgePayoff: 417652, cashOutAtRefi: 208234, lines: [] },
+      },
+      offerHref: '#offers',
+    }),
+    React.createElement(OverviewCollapsibleCard, { title: 'Operating numbers', summaryText: '$76,906/yr', dataAttr: 'operating' }, React.createElement('div', null, 'Body')),
+    React.createElement(OverviewPlanStepsCard, { steps: [{ title: 'Close & secure' }, { title: 'Renovate' }] }),
+  ));
+  assert.match(html, /1A Seller financing · 1B Bridge/);
+  assert.match(html, /aria-expanded="false"/);
+  assert.match(html, /Plan steps/);
+  assert.doesNotMatch(html, /<p\b|<small\b|<caption\b/);
+});

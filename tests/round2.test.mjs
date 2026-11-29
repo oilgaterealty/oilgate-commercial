@@ -131,7 +131,7 @@ test('Task 1 & 6: buildCostSummary formats Repair budget, Units top-2, Building,
   });
   const html = renderToStaticMarkup(React.createElement(CostSummary, { summary: cs }));
   assert.match(html, /Repair budget \$74,000/);
-  assert.match(html, /Contingency \$5,000/);
+  assert.match(html, /Contingency[\s\S]*\$5,000/);
   assert.doesNotMatch(html, /to inspect|\$0,|<p\b|<small\b|<caption\b/);
 });
 

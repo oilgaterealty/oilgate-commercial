@@ -2,6 +2,16 @@
 
 const num = (v, d = 0) => (v !== undefined && v !== null && v !== '' && Number.isFinite(+v) ? Math.max(0, +v) : d);
 
+export const DEFAULT_CAP_RATE = 9;
+
+// Shared cap-rate normalizer across operating(), valueSummary(), refi(), rentValue(), and buildLenderPackage().
+export function resolveCapRate(raw) {
+  if (raw === '' || raw === null || raw === undefined) return DEFAULT_CAP_RATE;
+  const n = +raw;
+  if (!Number.isFinite(n) || n < 0.1 || n > 30) return DEFAULT_CAP_RATE;
+  return n;
+}
+
 export const DEFAULT_LAUNDRY = {
   enabled: false,
   stacks: 2,
@@ -186,26 +196,27 @@ export function groupOpexCalc(calc) {
   const lineMap = new Map((calc.lines || []).map((l) => [l.key, l]));
   const take = (keys) => keys.map((k) => lineMap.get(k)).filter(Boolean);
   const sum = (items) => items.reduce((s, l) => s + (l.annual || 0), 0);
-  const perUnitMo = calc.units > 0 ? calc.grossMonthly / calc.units : calc.grossMonthly;
+  const activeUnits = calc.rentedUnits > 0 ? calc.rentedUnits : calc.units;
+  const perUnitMo = activeUnits > 0 ? calc.grossMonthly / activeUnits : calc.grossMonthly;
   const hasWifiAdd = (calc.wifiRentAddAnnual || 0) > 0 && (calc.wifiRentAddPerUnit || 0) > 0;
-  const perUnitBaseMo = calc.rentedUnits > 0
-    ? (calc.baseGrossMonthly ?? calc.grossMonthly) / calc.rentedUnits
-    : (calc.units > 0 ? (calc.baseGrossMonthly ?? calc.grossMonthly) / calc.units : 0);
+  const perUnitBaseMo = activeUnits > 0
+    ? (calc.baseGrossMonthly ?? calc.grossMonthly) / activeUnits
+    : 0;
 
   const rentItems = hasWifiAdd
     ? [
         {
           key: 'baseRent',
-          label: `Base rent (${calc.units} × ${moneyRound(perUnitBaseMo)}/mo)`,
+          label: `Base rent (${activeUnits} × ${moneyRound(perUnitBaseMo)}/mo)`,
           valueText: `${moneyRound(calc.baseGrossAnnual)}/yr`,
-          overlay: [`${calc.units} units × ${moneyRound(perUnitBaseMo)}/mo = ${moneyRound(calc.baseGrossMonthly)}/mo (${moneyRound(calc.baseGrossAnnual)}/yr)`],
+          overlay: [`${activeUnits} units × ${moneyRound(perUnitBaseMo)}/mo = ${moneyRound(calc.baseGrossMonthly)}/mo (${moneyRound(calc.baseGrossAnnual)}/yr)`],
           tone: 'default',
         },
         {
           key: 'wifiRent',
           label: `Wi-Fi included (+${moneyRound(calc.wifiRentAddPerUnit)}/unit)`,
           valueText: `+${moneyRound(calc.wifiRentAddAnnual)}/yr`,
-          overlay: [`${calc.rentedUnits || calc.units} units × ${moneyRound(calc.wifiRentAddPerUnit)}/mo = +${moneyRound(calc.wifiRentAddMonthly)}/mo (+${moneyRound(calc.wifiRentAddAnnual)}/yr)`],
+          overlay: [`${activeUnits} units × ${moneyRound(calc.wifiRentAddPerUnit)}/mo = +${moneyRound(calc.wifiRentAddMonthly)}/mo (+${moneyRound(calc.wifiRentAddAnnual)}/yr)`],
           tone: 'default',
         },
         {
@@ -219,9 +230,9 @@ export function groupOpexCalc(calc) {
     : [
         {
           key: 'grossRent',
-          label: `Gross rent (${calc.units} × ${moneyRound(perUnitMo)}/mo)`,
+          label: `Gross rent (${activeUnits} × ${moneyRound(perUnitMo)}/mo)`,
           valueText: `${moneyRound(calc.grossAnnual)}/yr`,
-          overlay: [`${calc.units} units × ${moneyRound(perUnitMo)}/mo = ${moneyRound(calc.grossMonthly)}/mo (${moneyRound(calc.grossAnnual)}/yr)`],
+          overlay: [`${activeUnits} units × ${moneyRound(perUnitMo)}/mo = ${moneyRound(calc.grossMonthly)}/mo (${moneyRound(calc.grossAnnual)}/yr)`],
           tone: 'default',
         },
         {
@@ -273,8 +284,8 @@ export function groupOpexCalc(calc) {
       key: 'laundry',
       label: 'Laundry income (net)',
       subtotalAnnual: l.netAnnual,
-      subtotalText: `+${moneyRound(l.netAnnual)}/yr`,
-      tone: 'good',
+      subtotalText: l.netAnnual < 0 ? `${moneyRound(l.netAnnual)}/yr` : `+${moneyRound(l.netAnnual)}/yr`,
+      tone: l.netAnnual < 0 ? 'fail' : 'good',
       items: [
         {
           key: 'laundryPricing',
@@ -303,13 +314,6 @@ export function groupOpexCalc(calc) {
           valueText: `−${moneyRound(l.costsAnnual)}/yr`,
           overlay: l.overlay,
           tone: 'default',
-        },
-        {
-          key: 'laundryNet',
-          label: 'Laundry net',
-          valueText: `+${moneyRound(l.netAnnual)}/yr`,
-          overlay: l.overlay,
-          tone: 'good',
         },
       ],
     });

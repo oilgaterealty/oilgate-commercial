@@ -15,6 +15,7 @@ import { DealRoomPanel, InPagePanel } from '../components/OverlaySheet.jsx';
 import { useSheetBadges } from '../lib/sheetBadges.js';
 import UnitGallery from '../components/UnitGallery.jsx';
 import CostSummary from '../components/CostSummary.jsx';
+import { OverviewCollapsibleCard, OverviewPlanStepsCard } from '../components/OverviewSummaryCards.jsx';
 import { ExecutionPlanCard } from '../components/LeadOfferCard.jsx';
 import { isUnitsGuide } from '../components/UnitsRentedGuide.jsx';
 import RentValue, { isRentValue } from '../components/RentValue.jsx';
@@ -843,6 +844,14 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                       ? <RentValue data={effectiveGuide.rentValue} showMarket hideUnits hideSlider hideValueRange collapseTables rent={activeRent} onRentChange={setSharedRent} />
                       : <RentValue data={fallbackRent} showMarket hideUnits hideSlider hideValueRange collapseTables rent={activeRent} onRentChange={setSharedRent} />}
                   </div>
+                )}
+                {effectiveGuide?.costSummary && (
+                  <OverviewCollapsibleCard title="Repair budget" summaryText={effectiveGuide.costSummary.total !== undefined ? money(effectiveGuide.costSummary.total) : ''} dataAttr="repair">
+                    <CostSummary summary={effectiveGuide.costSummary} />
+                  </OverviewCollapsibleCard>
+                )}
+                {Array.isArray(effectiveGuide?.steps) && effectiveGuide.steps.length > 0 && (
+                  <OverviewPlanStepsCard steps={effectiveGuide.steps} planHref={`${root}/plan`} planLabel="Open the plan" onOpenPlan={() => jumpTo('plan', root)} />
                 )}
               </>
             )}

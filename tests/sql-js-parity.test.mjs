@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { computeTakeout, pmt, pv } from '../src/lib/dealmath.js';
 import { computeOpex } from '../src/lib/opex.js';
-import { buildLeadGuide, offerSellerSummary, simulateSellerNoteLedger } from '../src/lib/dealplan.js';
+import { buildLeadGuide, normalizePlan, offerSellerSummary, simulateSellerNoteLedger } from '../src/lib/dealplan.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -47,11 +47,12 @@ function runSqlFormulaMirror({ base, plan, offer }) {
   ));
   const maxStartMonth = Math.max(0, ...unitStarts);
   const endMonth = Math.max(1, plan.refiMonth || 12, maxStartMonth);
+  const totalUnits = plan.units.length || 10;
   for (let m = 1; m <= endMonth; m++) {
     const rented = unitStarts.filter((s) => s <= m).length;
-    const rowOpex = computeOpex({ opex, laundry, units: 10, rentedUnits: rented, grossRentMonthly: rented * rent, applyVacancy: true, capRate: base.valueCapRate || 9 });
+    const rowOpex = computeOpex({ opex, laundry, units: totalUnits, rentedUnits: rented, grossRentMonthly: rented * rent, applyVacancy: true, capRate: base.valueCapRate || 9 });
     let rem = Math.max(0, (rowOpex.effectiveRentMonthly || 0) + (rowOpex.waterBillBackMonthly || 0) + (rowOpex.laundryNetMonthly || 0));
-    const bills = rowOpex.totalExpensesMonthly + (10 - rented) * emptyMo;
+    const bills = rowOpex.totalExpensesMonthly + (totalUnits - rented) * emptyMo;
     if (offer.inputs?.billsFromRent) {
       const bp = Math.min(rem, bills);
       unpaidBills += Math.max(0, bills - bp);
@@ -173,6 +174,7 @@ test('SQL formula mirror matches JS dealplan/lenderModel within $1 across amorti
   for (const scenario of [
     { name: 'amortizing 6.5%/25yr', b: base, offer: { structure: 'wrap', inputs: { note: 275000, rate: 6.5, amortYears: 25, closing: 5500, billsFromRent: true, renoFromSeller: true, renoRate: 8 } } },
     { name: 'amortizing 6.5%/25yr + 75% water bill-back', b: { ...base, opex: { ...opex, waterBillBackPct: 75 } }, offer: { structure: 'wrap', inputs: { note: 275000, rate: 6.5, amortYears: 25, closing: 5500, billsFromRent: true, renoFromSeller: true, renoRate: 8 } } },
+    { name: 'billsFromRent=false (6.5%/25yr)', b: base, offer: { structure: 'wrap', inputs: { note: 275000, rate: 6.5, amortYears: 25, closing: 5500, billsFromRent: false, renoFromSeller: true, renoRate: 8 } } },
     { name: 'interest-only 7.5%/0yr', b: base, offer: { structure: 'wrap', inputs: { note: 275000, rate: 7.5, amortYears: 0, closing: 5500, billsFromRent: true, renoFromSeller: true, renoRate: 8 } } },
     { name: 'adverse DSCR cap (11% / 2.0x / $700 rent)', b: { ...base, rent: 700, refiRate: 11, refiDscr: 2.0 }, offer: { structure: 'wrap', inputs: { note: 275000, rate: 6.5, amortYears: 25, closing: 5500, billsFromRent: true, renoFromSeller: true, renoRate: 8 } } },
   ]) {
@@ -193,4 +195,12 @@ test('SQL formula mirror matches JS dealplan/lenderModel within $1 across amorti
       : fmtMoney(scenario.offer.inputs.note);
     assert.equal(jsSummary.terms.find((t) => t.label === 'Purchase note')?.value, expectedPurchaseNote);
   }
+
+  // Sparse 5-unit plan normalizes consistently between JS ledger and SQL mirror
+  const sparsePlan = { ...plan, units: plan.units.slice(0, 5) };
+  const sparseOffer = { structure: 'wrap', inputs: { note: 275000, rate: 6.5, amortYears: 25, closing: 5500, billsFromRent: true, renoFromSeller: true, renoRate: 8 } };
+  const jsSparse = simulateSellerNoteLedger(base, sparsePlan, sparseOffer);
+  const sqlSparse = runSqlFormulaMirror({ base, plan: normalizePlan(sparsePlan), offer: sparseOffer });
+  near(sqlSparse.remPrincipal, jsSparse.remainingPrincipal, 1, 'sparse 5-unit plan');
+  near(sqlSparse.deferred, jsSparse.total, 1, 'sparse 5-unit deferred');
 });

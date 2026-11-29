@@ -85,7 +85,7 @@ export default function UnitsRentedGuide({ guide, Trigger = OverlayTrigger, show
           <thead className="bg-ink text-xs text-white">
             <tr>
               <th scope="col" className="sticky left-0 z-10 bg-ink px-3 py-2.5 text-left">Units</th>
-              <th scope="col" className="px-3 py-2.5">Rent in</th>
+              <th scope="col" className="px-3 py-2.5">Gross rent in</th>
               <th scope="col" className="px-3 py-2.5">{guide.costsLabel || 'Seller’s costs'}</th>
               <th scope="col" className="px-3 py-2.5 text-center">Covered</th>
               {!shared && <th scope="col" className="px-3 py-2.5">{v.youNet}</th>}
@@ -101,7 +101,9 @@ export default function UnitsRentedGuide({ guide, Trigger = OverlayTrigger, show
               return (
                 <tr key={row.units} className={`${rowBg} border-t border-line`}>
                   <th scope="row" className={`sticky left-0 z-10 px-3 py-2 text-left ${stickyBg}`}>{row.units}</th>
-                  <td className="px-3 py-2">{money(row.rentIn)}</td>
+                  <td className="px-3 py-2">
+                    <Trigger lines={Array.isArray(row.rentInOverlay) && row.rentInOverlay.length ? row.rentInOverlay : ['Gross monthly rent + water bill-back before vacancy and operating expenses.']}>{money(row.rentIn)}</Trigger>
+                  </td>
                   <td className="px-3 py-2">
                     <Trigger lines={row.sellerCostsOverlay}>{money(row.sellerCosts)}</Trigger>
                   </td>

@@ -5,13 +5,46 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import * as React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { transformSync } from 'esbuild';
 
-import { computeTakeout, evaluate, operating, pmt } from '../src/lib/dealmath.js';
-import { computeLaundry, computeOpex } from '../src/lib/opex.js';
-import { buildLeadGuide, offerSellerSummary, refi, simulateSellerNoteLedger, unitsRentedTable } from '../src/lib/dealplan.js';
+import * as dealmathNs from '../src/lib/dealmath.js';
+import * as opexNs from '../src/lib/opex.js';
+import * as lenderModelNs from '../src/lib/lenderModel.js';
+import { buildLeadStory, computeTakeout, evaluate, operating, pmt, validateFieldValue, valueSummary } from '../src/lib/dealmath.js';
+import { computeLaundry, computeOpex, DEFAULT_CAP_RATE, groupOpexCalc, resolveCapRate } from '../src/lib/opex.js';
+import { buildCostSummary, buildLeadGuide, offerSellerSummary, refi, rentValue, simulateSellerNoteLedger, unitsRentedTable } from '../src/lib/dealplan.js';
 import { buildFallbackRentValue, buildLenderPackage, computePrivateReturn } from '../src/lib/lenderModel.js';
 import { compareSellerVsBridge } from '../src/lib/offerCompare.js';
+import { buildSharedPlanCompare } from '../src/lib/sharedOfferCompare.js';
 import { whatIfGrid, whatIfViews } from '../src/lib/rangeValue.js';
+
+const require = createRequire(import.meta.url);
+const jsxRuntime = require('react/jsx-runtime');
+function loadJsx(file, mocks = {}) {
+  const src = readFileSync(join(fileURLToPath(new URL('../', import.meta.url)), file), 'utf8')
+    .replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
+  const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
+  const mod = { exports: {} };
+  const builtInMocks = {
+    '../lib/dealmath.js': dealmathNs,
+    '../lib/opex.js': opexNs,
+    '../lib/lenderModel.js': lenderModelNs,
+    '../lib/people.js': { buyerName: () => 'Buyer' },
+    './Messages.jsx': { sendToOwner: () => {} },
+    ...mocks,
+  };
+  const localRequire = (spec) => {
+    if (spec === 'react') return React;
+    if (spec === 'react/jsx-runtime') return jsxRuntime;
+    if (spec in builtInMocks) return builtInMocks[spec];
+    return require(spec);
+  };
+  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
+  return mod.exports;
+}
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -150,15 +183,15 @@ test('1. Golden numbers for Charlotte live model', () => {
   near(cmp75.refiLoan, 640885.33);
   near(cmp80.refiLoan, 683611.02);
   near(cmp75.selected.bridge.commitment, 432055.56);
-  near(cmp75.selected.bridge.deferredInterest, 4953.97);
-  near(cmp75.selected.bridge.payoff, 417009.53);
+  near(cmp75.selected.bridge.deferredInterest, 5596.23);
+  near(cmp75.selected.bridge.payoff, 417651.78);
   near(cmp75.selected.seller.payoff, 418822.91);
   near(cmp75.selected.seller.refiCash, 207062.42);
-  near(cmp75.selected.bridge.refiCash, 208875.80);
+  near(cmp75.selected.bridge.refiCash, 208233.55);
   near(cmp80.selected.seller.refiCash, 249788.11);
-  near(cmp80.selected.bridge.refiCash, 251601.49);
-  near(cmp75.selected.diff.advantageTotalCash, 15843.09);
-  near(cmp80.selected.diff.advantageTotalCash, 15843.09);
+  near(cmp80.selected.bridge.refiCash, 250959.24);
+  near(cmp75.selected.diff.advantageTotalCash, 16892.59);
+  near(cmp80.selected.diff.advantageTotalCash, 16892.59);
 
   const priv = computePrivateReturn(20000, 8);
   near(priv.perYearAtRate, 1600);
@@ -319,4 +352,154 @@ test('5. Like-for-like A-vs-B comparison always matches LTV, contingency, NOI, a
       near(s.diff.advantageTotalCash, s.diff.holdCashDiff + s.diff.refiCashDiff, 0.02);
     }
   }
+});
+
+test('6. P1/P2 regressions: sharedCompare pmt/fallback, lenderModel reserve/LTV0/BOM>=ME, capRate resolver, offerCompare renoOff', () => {
+  // sharedCompare pmt argument order & negative netRefiProceeds unclamped
+  const shared = buildSharedPlanCompare({
+    base: { ...CHARLOTTE_BASE, refiLtv: 20, refiFeesFlat: 250000 },
+    offer: CHARLOTTE_OFFER,
+    guide: null,
+    touched: true,
+  });
+  assert.ok(shared.netRefiProceeds < 0, 'negative netRefiProceeds must not be clamped to 0');
+  assert.ok(shared.plan1A.sellerPayoff < 500000, 'pmt argument order must not inflate seller payoff');
+  assert.ok(shared.plan1B.bridgeFees > 0, 'bridge closing/points/processing fallback must populate bridgeFees');
+
+  // computeTakeout refiLtv: 0, refiReserve subtraction, negative netProceeds unclamped
+  const tk0 = computeTakeout({
+    noiAnnual: 80000,
+    value: 850000,
+    refiLtv: 0,
+    refiRate: 7.5,
+    refiYears: 30,
+    refiDscr: 1.25,
+    refiFeesFlat: 15000,
+    refiReserve: 10000,
+    payoffNeeded: 400000,
+  });
+  assert.equal(tk0.ltvPct, 0);
+  assert.equal(tk0.ltvCapacity, 0);
+  assert.equal(tk0.fundedLoan, 0);
+  assert.equal(tk0.coversPayoff, false);
+  assert.equal(tk0.netProceeds, -25000);
+
+  // Cap rate normalization across all calculators + validateFieldValue rejection
+  assert.equal(validateFieldValue('valueCapRate', 0).valid, false);
+  const opexNoCap = { ...CHARLOTTE_OPEX, capRate: undefined };
+  const capBase9 = { ...CHARLOTTE_BASE, opex: opexNoCap, valueCapRate: 9 };
+  const capPlan9 = { ...CHARLOTTE_PLAN, opex: opexNoCap };
+  const refVs = valueSummary({ base: capBase9, noi: 80000, units: 10 });
+  const refRf = refi(capBase9, capPlan9, CHARLOTTE_OFFER);
+  const refPkg = buildLenderPackage({ base: capBase9, plan: capPlan9, offer: CHARLOTTE_OFFER, lens: 'bridge' });
+  for (const badCap of [0, -5, 50, Number.NaN]) {
+    assert.equal(resolveCapRate(badCap), DEFAULT_CAP_RATE);
+    const badBase = { ...CHARLOTTE_BASE, opex: opexNoCap, valueCapRate: badCap };
+    const badPlan = { ...CHARLOTTE_PLAN, opex: opexNoCap };
+    assert.equal(operating(badBase).opexCalc.capRate, DEFAULT_CAP_RATE);
+    const badVs = valueSummary({ base: badBase, noi: 80000, units: 10 });
+    assert.equal(badVs.capRate, DEFAULT_CAP_RATE);
+    near(badVs.income, refVs.income, 0.01);
+    near(refi(badBase, badPlan, CHARLOTTE_OFFER).estimatedValue, refRf.estimatedValue, 0.01);
+    const pkgBad = buildLenderPackage({ base: badBase, plan: badPlan, offer: CHARLOTTE_OFFER, lens: 'bridge' });
+    near(pkgBad.value, refPkg.value, 0.01);
+    assert.equal(rentValue(badBase, badPlan, CHARLOTTE_OFFER).capRate, DEFAULT_CAP_RATE);
+    assert.equal(buildFallbackRentValue(badBase, badPlan, CHARLOTTE_OFFER).capRate, DEFAULT_CAP_RATE);
+  }
+
+  // BOM hold interest > ME hold interest
+  const bomCmp = compareSellerVsBridge({ base: CHARLOTTE_BASE, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER, contingencyUsed: 0 });
+  assert.ok(bomCmp.selected.bridge.totalInterest > bomCmp.selected.bridge.monthEndTotalInterest);
+
+  // offerCompare renoFromSeller=false deducts buyer-funded repairs from seller holdCash
+  const offRenoOffer = { ...CHARLOTTE_OFFER, inputs: { ...CHARLOTTE_OFFER.inputs, renoFromSeller: false } };
+  const basePlanCmp = compareSellerVsBridge({ base: CHARLOTTE_BASE, plan: CHARLOTTE_PLAN, offer: offRenoOffer, contingencyUsed: 0 });
+  const plus10kPlan = {
+    ...CHARLOTTE_PLAN,
+    costs: [...CHARLOTTE_PLAN.costs, { label: 'Extra roof work', cost: 10000, start: 0, end: 1 }],
+  };
+  const plus10kCmp = compareSellerVsBridge({ base: CHARLOTTE_BASE, plan: plus10kPlan, offer: offRenoOffer, contingencyUsed: 0 });
+  near(basePlanCmp.selected.seller.holdCash - plus10kCmp.selected.seller.holdCash, 10000, 2);
+});
+
+test('7. P1/P2 regressions: dealmath waterfall/step5, opex Wi-Fi/laundry, CostSummary, OperatingBreakdown, UnitsRentedGuide, LenderWhatIf', () => {
+  // opex: partial occupancy Wi-Fi unit count + negative laundry without duplicate laundryNet row
+  const negLaundry = { enabled: true, stacks: 1, loadsPerUnitPerWeek: 1, pricePerLoad: 1, utilityPerLoad: 0.5, cardSharePct: 0, cardFeePct: 0, readerFeesAnnual: 1200, repairsPerStackAnnual: 600 };
+  const calcPartial = computeOpex({ opex: CHARLOTTE_OPEX, laundry: negLaundry, units: 10, rentedUnits: 4, grossRentMonthly: 4000, applyVacancy: true, capRate: 9 });
+  assert.ok(calcPartial.laundryNetMonthly < 0);
+  const groups = groupOpexCalc(calcPartial);
+  const rentGroup = groups.find((g) => g.key === 'rent-in');
+  const baseRentItem = rentGroup?.items?.find((i) => i.key === 'baseRent');
+  const wifiItem = rentGroup?.items?.find((i) => i.key === 'wifiRent');
+  assert.match(baseRentItem?.label || '', /4 × /);
+  assert.match(wifiItem?.overlay?.[0] || '', /^4 units × /);
+  const laundryGroup = groups.find((g) => g.key === 'laundry');
+  assert.equal(laundryGroup?.tone, 'fail');
+  assert.ok(!laundryGroup?.items?.some((i) => i.key === 'laundryNet'));
+
+  // dealmath waterfall keeps negative laundry net (tone: 'fail') and partnership step 5
+  const negOpBase = { ...CHARLOTTE_BASE, opex: CHARLOTTE_OPEX, laundry: negLaundry };
+  const negEval = evaluate('wrap', CHARLOTTE_OFFER.inputs, negOpBase);
+  const negStory = buildLeadStory('wrap', negEval, { base: negOpBase });
+  const negLines = negStory.steps.flatMap((s) => s.lines || []);
+  const laundryLine = negLines.find((l) => /laundry/i.test(l.label));
+  assert.equal(laundryLine?.tone, 'fail');
+  assert.match(laundryLine?.value || '', /^−\$/);
+
+  const partnerEval = evaluate('partnership', { equityPct: 50, prefPct: 8, note: 275000, rate: 6.5, amortYears: 25 }, CHARLOTTE_BASE);
+  const partnerStory = buildLeadStory('partnership', partnerEval, { base: CHARLOTTE_BASE });
+  const partnerLines = partnerStory.steps.flatMap((s) => s.lines || []);
+  assert.ok(partnerLines.some((l) => /left over|cash/i.test(l.label) || /split/i.test(l.label)));
+
+  // Shared mock for Shell.jsx
+  const shellMock = {
+    Button: ({ children, ...rest }) => React.createElement('button', { type: 'button', ...rest }, children),
+    Card: ({ children, className }) => React.createElement('div', { className }, children),
+    CardTitle: ({ children }) => React.createElement('h3', null, children),
+    OverlayTrigger: ({ children, className }) => React.createElement('button', { type: 'button', className }, children),
+    Abbr: ({ children }) => React.createElement('span', null, children),
+    Pill: ({ children }) => React.createElement('span', null, children),
+    Empty: ({ children }) => React.createElement('div', null, children),
+    GlossaryText: ({ text }) => React.createElement('span', null, text),
+    voiceForRole: () => ({ youNet: 'Buyer nets', youNetContUsed: 'Buyer nets, contingency used', leftForBuyer: 'Left for buyer' }),
+  };
+
+  // CostSummary rounds $10.50 + $10.55 to $22
+  const { default: CostSummary } = loadJsx('src/components/CostSummary.jsx', { './Shell.jsx': shellMock });
+  const csHtml = renderToStaticMarkup(React.createElement(CostSummary, {
+    summary: {
+      heading: 'Repair budget $22',
+      lines: [{ key: 'building', title: 'Building', amount: 21.05, items: [{ key: 'a', label: 'A', amount: 10.5 }, { key: 'b', label: 'B', amount: 10.55 }] }],
+    },
+  }));
+  assert.match(csHtml, /\$22/);
+
+  // OperatingBreakdown invalid capRate renders '—' instead of '÷ 9% = $0'
+  const { default: OperatingBreakdown } = loadJsx('src/components/OperatingBreakdown.jsx', { './Shell.jsx': shellMock });
+  const obHtml = renderToStaticMarkup(React.createElement(OperatingBreakdown, { calc: { noiAnnual: 50000, capRate: 0, value: 0, groups: [] } }));
+  assert.match(obHtml, />—</);
+  assert.doesNotMatch(obHtml, /÷ 9%/);
+
+  // UnitsRentedGuide header 'Gross rent in'
+  const { default: UnitsRentedGuide } = loadJsx('src/components/UnitsRentedGuide.jsx', { './Shell.jsx': shellMock, './CostSummary.jsx': { __esModule: true, default: CostSummary } });
+  const guide = buildLeadGuide(CHARLOTTE_BASE, CHARLOTTE_PLAN, CHARLOTTE_OFFER);
+  const urgHtml = renderToStaticMarkup(React.createElement(UnitsRentedGuide, { guide }));
+  assert.match(urgHtml, />Gross rent in</);
+
+  // LenderWhatIf: draws + coversPayoff=false shortfall + clamped NumberStepRow source check
+  const { default: LenderWhatIf } = loadJsx('src/components/LenderWhatIf.jsx', { './Shell.jsx': shellMock });
+  const lowLtvBase = { ...CHARLOTTE_BASE, refiLtv: 30 };
+  const lowPkg = buildLenderPackage({ base: lowLtvBase, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER, lens: 'dscr' });
+  const lwiHtml = renderToStaticMarkup(React.createElement(LenderWhatIf, {
+    deal: { id: 'd1', slug: 'charlotte' },
+    pkg: lowPkg,
+    base: lowLtvBase,
+    offer: CHARLOTTE_OFFER,
+    plan: CHARLOTTE_PLAN,
+    contingencyUsed: 0,
+    lens: 'dscr',
+  }));
+  assert.match(lwiHtml, /\(\$\d[\d,]* short\)/);
+  assert.doesNotMatch(lwiHtml, /Draw schedule unavailable|Pays off bridge/);
+  assert.match(read('src/components/LenderWhatIf.jsx'), /Math\.max\(min,\s*max !== undefined \? Math\.min\(max,\s*n\) : n\)/);
 });

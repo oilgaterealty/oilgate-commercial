@@ -597,6 +597,9 @@ test('Signed-in viewer mode uses PropertyFacts, removes bare property card, and 
     './Comps.jsx': { __esModule: true, default: () => null },
     './Offers.jsx': { __esModule: true, default: () => null },
     '../components/CostSummary.jsx': { __esModule: true, default: () => null },
+    '../components/OperatingBreakdown.jsx': { __esModule: true, default: () => null },
+    '../lib/sharedOfferCompare.js': { buildSharedPlanCompare: () => null },
+    '../components/OverviewSummaryCards.jsx': { OverviewCompareCard: () => null, OverviewCollapsibleCard: () => null, OverviewPlanStepsCard: () => null },
     '../components/Shell.jsx': {
       Button: ({ children, ...p }) => React.createElement('button', p, children),
       Card: ({ children }) => React.createElement('div', null, children),

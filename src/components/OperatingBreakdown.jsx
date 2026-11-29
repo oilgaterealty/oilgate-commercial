@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Card, CardTitle, OverlayTrigger, Abbr as _Abbr } from './Shell.jsx';
 import { money } from '../lib/dealmath.js';
-import { groupOpexCalc } from '../lib/opex.js';
+import { groupOpexCalc, resolveCapRate } from '../lib/opex.js';
 
 const Abbr = _Abbr || (({ term, children }) => children || term);
 
@@ -12,7 +12,8 @@ export default function OperatingBreakdown({ calc, Trigger = OverlayTrigger, car
 
   const groups = Array.isArray(calc.groups) && calc.groups.length ? calc.groups : groupOpexCalc(calc);
   const toggle = (key) => setOpen((prev) => ({ ...prev, [key]: !prev[key] }));
-  const capRate = calc.capRate > 0 ? calc.capRate : 9;
+  const hasCapRate = Number.isFinite(+calc.capRate) && +calc.capRate >= 0.1 && +calc.capRate <= 30;
+  const capRate = hasCapRate ? resolveCapRate(calc.capRate) : null;
 
   const body = (
     <div data-wb="opex-breakdown" className={card ? 'divide-y divide-line text-sm tabular-nums' : `mt-3 divide-y divide-line border-t border-line pt-2 text-sm tabular-nums ${className}`}>
@@ -65,10 +66,12 @@ export default function OperatingBreakdown({ calc, Trigger = OverlayTrigger, car
       </div>
 
       <div data-opex-summary="value" className="flex items-baseline justify-between gap-x-3 pt-2 font-semibold">
-        <span className="min-w-0 text-ink">Value at {capRate}% <Abbr term="Cap" Trigger={Trigger}>cap</Abbr></span>
+        <span className="min-w-0 text-ink">
+          {hasCapRate ? <>Value at {capRate}% <Abbr term="Cap" Trigger={Trigger}>cap</Abbr></> : <>Value</>}
+        </span>
         <span className="shrink-0 whitespace-nowrap font-display text-xl text-ink">
-          <Trigger lines={[`${money(calc.noiAnnual)}/yr ÷ ${capRate}% cap rate = ${money(calc.value)}`]}>
-            {money(calc.value)}
+          <Trigger lines={hasCapRate ? [`${money(calc.noiAnnual)}/yr ÷ ${capRate}% cap rate = ${money(calc.value)}`] : ['Enter a valid cap rate (0.1%–30%)']}>
+            {hasCapRate ? money(calc.value) : '—'}
           </Trigger>
         </span>
       </div>

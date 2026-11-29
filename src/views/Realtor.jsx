@@ -13,6 +13,8 @@ import Activity from '../components/Activity.jsx';
 import { SellerPulse, AlertsCard } from '../components/Pulse.jsx';
 import SellerOffer, { useSellerOffer } from '../components/SellerOffer.jsx';
 import SharedPlanCards from '../components/SharedPlanCards.jsx';
+import CostSummary from '../components/CostSummary.jsx';
+import { OverviewCompareCard, OverviewCollapsibleCard, OverviewPlanStepsCard } from '../components/OverviewSummaryCards.jsx';
 import { buildSharedPlanCompare } from '../lib/sharedOfferCompare.js';
 import { WorkBoard } from '../components/DealWorkspace.jsx';
 import { WhatIfNumbers } from '../components/Switches.jsx';
@@ -53,7 +55,7 @@ const DEAL_ROOM_ALIASES = {
   comps: 'comps',
 };
 
-function RealtorOverview({ deal, me, preview, root, onJump, onOpenPanel, offerState }) {
+function RealtorOverview({ deal, me, preview, root, onJump, onOpenPanel, offerState, sharedCompare = null }) {
   const [rows] = useUploads(deal);
   const gallery = useDealGallery(deal, 'realtor', preview, { externalRows: rows });
   const { row, summary } = offerState;
@@ -122,6 +124,21 @@ function RealtorOverview({ deal, me, preview, root, onJump, onOpenPanel, offerSt
           </div>
         </dl>
       </Card>
+      {sharedCompare && (
+        <OverviewCompareCard compare={sharedCompare} offerHref={`${root}/offers`} offerLabel="Open the offer" onOpenOffers={() => onJump('offers', root)} />
+      )}
+      {summary?.guide?.costSummary ? (
+        <OverviewCollapsibleCard title="Repair budget" summaryText={shownRehab} dataAttr="repair">
+          <CostSummary summary={summary.guide.costSummary} />
+        </OverviewCollapsibleCard>
+      ) : planTotal > 0 && (
+        <OverviewCollapsibleCard title="Repair budget" summaryText={shownRehab} dataAttr="repair">
+          <div className="text-sm text-ink-soft">Full repair schedule is in The offer.</div>
+        </OverviewCollapsibleCard>
+      )}
+      {Array.isArray(summary?.steps) && summary.steps.length > 0 && (
+        <OverviewPlanStepsCard steps={summary.steps} planHref={`${root}/offers`} planLabel="Open the offer" onOpenPlan={() => onJump('offers', root)} />
+      )}
       <WorkBoard deal={deal} me={me} role="realtor" preview={preview} compactLimit={3} />
       <Activity
         deal={deal}
@@ -266,7 +283,7 @@ export default function Realtor({ deal, me, member, preview, tab }) {
         {!panel && (
           <>
             <section id="sec-overview" data-section="overview" className="scroll-mt-20">
-              <RealtorOverview deal={deal} me={me} preview={preview} root={root} onJump={jumpTo} onOpenPanel={openPanel} offerState={offerState} />
+              <RealtorOverview deal={deal} me={me} preview={preview} root={root} onJump={jumpTo} onOpenPanel={openPanel} offerState={offerState} sharedCompare={sharedCompare} />
             </section>
 
             <section id="sec-offers" data-section="offers" className="scroll-mt-20 space-y-5">

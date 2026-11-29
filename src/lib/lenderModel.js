@@ -13,6 +13,7 @@ import {
   resolveCanonicalLaundry,
   resolveCanonicalOpex,
   resolveCanonicalUpside,
+  resolveCapRate,
 } from './opex.js';
 import { overallRepairBudget, planMonthlyWorkDraws } from './dealplan.js';
 export { moneyCents };
@@ -124,7 +125,7 @@ const firstText = (...vals) => {
   return '';
 };
 
-export function buildLenderPackage({ deal = null, plan = null, base = {}, offer = null, guide = null, valSummary = null, lens = 'bridge', contingencyUsed = null } = {}) {
+export function buildLenderPackage({ deal = null, plan = null, base = {}, offer = null, guide = null, valSummary = null, lens = 'bridge', contingencyUsed = null, fallbackDrawSchedule = null, fallbackDrawRepairs = 0 } = {}) {
   const baseLens = LENDER_LENSES[lens] || LENDER_LENSES.bridge;
   const x = offer?.inputs && typeof offer.inputs === 'object' ? offer.inputs : {};
   const rf = guide?.refi || {};
@@ -199,11 +200,21 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
   const drawInfo = hasPlanSchedule
     ? planMonthlyWorkDraws(base, plan, termMonths, { contingencyUsed: effectiveContingencyUsed })
     : null;
+  const fallbackDraws = !drawInfo && Array.isArray(fallbackDrawSchedule) && fallbackDrawSchedule.length > 0
+    ? fallbackDrawSchedule
+    : null;
+  const fallbackTotalDraws = fallbackDraws ? fallbackDraws.reduce((s, d) => s + Math.max(0, num(d, 0)), 0) : 0;
   const drawScale = fundedRepairs > 0 && rehabMode !== 'no_rehab'
-    ? (drawInfo && drawInfo.workBudget + contingency > 0 ? Math.min(1, fundedRepairs / (drawInfo.workBudget + contingency)) : 1)
+    ? (drawInfo && drawInfo.workBudget + contingency > 0
+        ? Math.min(1, fundedRepairs / (drawInfo.workBudget + contingency))
+        : (fallbackDraws && fallbackDrawRepairs > 0 ? fundedRepairs / fallbackDrawRepairs : 1))
     : 0;
-  const scaledDraws = drawInfo ? drawInfo.draws.map((d) => d * drawScale) : [];
-  const drawnRepairAmount = drawInfo
+  const scaledDraws = drawInfo
+    ? drawInfo.draws.map((d) => d * drawScale)
+    : (fallbackDraws ? Array.from({ length: termMonths }, (_, i) => Math.max(0, num(fallbackDraws[i], 0)) * drawScale) : []);
+  const hasDrawSchedule = Boolean((drawInfo && drawInfo.totalDraws > 0) || (fallbackDraws && fallbackTotalDraws > 0));
+  const drawScheduleUnavailable = rehabMode === 'draws_non_dutch' && fundedRepairs > 0 && !hasDrawSchedule;
+  const drawnRepairAmount = hasDrawSchedule
     ? Math.min(fundedRepairs, scaledDraws.reduce((s, v) => s + v, 0))
     : (contingencyUsed !== null && contingencyUsed !== undefined && fundedRepairs >= contingency
       ? Math.max(0, fundedRepairs - (contingency - effectiveContingencyUsed))
@@ -226,7 +237,7 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
       total = deferred + paid;
       return { deferred, paid, total };
     }
-    if (rehabMode === 'no_rehab' || !drawInfo || drawInfo.totalDraws <= 0) {
+    if (rehabMode === 'no_rehab' || !hasDrawSchedule) {
       const mInt = initialDrawn * monthlyRate;
       const defM = Math.min(termMonths, Math.max(0, deferredMonths));
       deferred = mInt * defM;
@@ -237,12 +248,12 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
     let bal = initialDrawn;
     for (let m = 1; m <= termMonths; m++) {
       const monthDraw = scaledDraws[m - 1] || 0;
-      if (basis === 'month_end') bal = Math.min(actualAdvancedPrincipal, bal + monthDraw);
+      if (basis !== 'month_end') bal = Math.min(actualAdvancedPrincipal, bal + monthDraw);
       const intM = bal * monthlyRate;
       total += intM;
       if (m <= deferredMonths) deferred += intM;
       else paid += intM;
-      if (basis !== 'month_end') bal = Math.min(actualAdvancedPrincipal, bal + monthDraw);
+      if (basis === 'month_end') bal = Math.min(actualAdvancedPrincipal, bal + monthDraw);
     }
     return { deferred, paid, total };
   };
@@ -291,7 +302,7 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
   const opexSrc = resolveCanonicalOpex(base, null, guide);
   const laundrySrc = resolveCanonicalLaundry(base, null, guide);
   const rentPerUnit = firstSet(base?.rent) ?? pos(guide?.rentValue?.ourRent, guide?.rent);
-  const capRate = pos(base?.valueCapRate, 9);
+  const capRate = resolveCapRate(base?.valueCapRate);
   const opexCalc = opexSrc
     ? computeOpex({ opex: opexSrc, laundry: laundrySrc, units, rentedUnits: units, grossRentMonthly: units * rentPerUnit, applyVacancy: rentPerUnit > 0, capRate })
     : null;
@@ -300,12 +311,14 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
   const value = opexCalc && !base?._valueOverride
     ? pos(opexCalc.value, valSummary?.income, rf.estimatedValue, base?.value)
     : pos(rf.estimatedValue, base?.value, valSummary?.income);
-  const refiLtv = pos(base?.refiLtv, rf.ltvPct, LENDER_DEFAULTS.refiLtv);
+  const rawRefiLtv = firstSet(base?.refiLtv, rf.ltvPct);
+  const refiLtv = rawRefiLtv === null ? LENDER_DEFAULTS.refiLtv : Math.max(0, Math.min(100, rawRefiLtv));
   const refiRate = firstSet(base?.refiRate) ?? LENDER_DEFAULTS.refiRate;
   const refiYears = pos(base?.refiYears, LENDER_DEFAULTS.refiYears);
   const refiDscr = pos(base?.refiDscr, LENDER_DEFAULTS.refiDscr);
   const refiFeesFlat = firstSet(base?.refiFeesFlat, rf.feesFlat) ?? LENDER_DEFAULTS.refiFeesFlat;
   const refiFeesPct = firstSet(base?.refiFeesPct, rf.feesPct) ?? LENDER_DEFAULTS.refiFeesPct;
+  const refiReserve = Math.max(0, firstSet(base?.refiReserve, rf.reserve) ?? 0);
   const refiFeesSource = firstText(base?.refiFeesSource, opexSrc?.sources?.refiFees, '');
 
   const takeout = computeTakeout({
@@ -317,6 +330,7 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
     refiYears,
     refiFeesFlat,
     refiFeesPct,
+    refiReserve,
     payoffNeeded: bridgePayoff,
   });
   const newLoan = hasRealNoi
@@ -328,7 +342,7 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
   const limitedBy = hasRealNoi ? takeout.limitedBy : 'LTV';
   const refiFeesPctAmt = (newLoan * refiFeesPct) / 100;
   const refiFeesTotal = refiFeesFlat + refiFeesPctAmt;
-  const netProceeds = Math.max(0, newLoan - refiFeesTotal);
+  const netProceeds = hasRealNoi && value > 0 ? takeout.netProceeds : (newLoan - refiFeesTotal - refiReserve);
   const shortfall = bridgePayoff > 0 ? Math.max(0, bridgePayoff - netProceeds) : 0;
   const surplus = bridgePayoff > 0 ? Math.max(0, netProceeds - bridgePayoff) : netProceeds;
   const coversPayoff = shortfall < 0.01;
@@ -976,7 +990,9 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
     monthEndDeferredInterest,
     monthEndTotalInterest,
     drawSchedule: scaledDraws,
-    timingBasis: drawInfo && rehabMode === 'draws_non_dutch' ? 'beginning_of_month' : 'initial_balance',
+    drawScheduleUnavailable,
+    timingBasis: hasDrawSchedule && rehabMode === 'draws_non_dutch' ? 'beginning_of_month' : 'initial_balance',
+    drawnRepairAmount,
     bridgePayoff,
     fullCommitmentPayoff,
     downPayment,
@@ -1025,6 +1041,7 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
       refiFeesPct,
       refiFeesPctAmt,
       refiFeesTotal,
+      refiReserve,
       refiFeesSource,
       bridgePayoff,
       netProceeds,
@@ -1051,7 +1068,7 @@ export function buildFallbackRentValue(base = {}, pkg = null) {
   const laundry = base?.laundry || opex?.laundry || null;
   const wifiAddPerUnit = Math.max(0, num(opex?.wifiRentAddPerUnit, 0));
   const vacancyPct = opex ? num(opex.vacancyPct, BASE_DEFAULTS.vacancyPct) : num(base?.vacancyPct, BASE_DEFAULTS.vacancyPct);
-  const capRate = num(base?.valueCapRate, 9) > 0 ? num(base?.valueCapRate, 9) : 9;
+  const capRate = resolveCapRate(base?.valueCapRate);
   const taxesMo = Math.max(0, num(base?.taxes, 0)) / 12;
   const insuranceMo = Math.max(0, num(base?.insurance, 0)) / 12;
   const waterMo = Math.max(0, num(base?.waterMo, 0));

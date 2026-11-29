@@ -10,7 +10,7 @@ export default function CostSummary({ summary, Trigger = OverlayTrigger, classNa
 
   const allLines = summary.lines || [];
   const laundryLines = allLines.filter(isLaundryLine);
-  const laundryTotal = laundryLines.reduce((s, l) => s + (Number.isFinite(+l.amount) ? +l.amount : 0), 0);
+  const laundryTotal = laundryLines.reduce((s, l) => s + (Number.isFinite(+l.amount) ? Math.round(+l.amount) : 0), 0);
   const toggleGroup = (key) => setOpen((prev) => ({ ...prev, [key]: !prev[key] }));
   let renderedLaundry = false;
 
@@ -60,6 +60,9 @@ export default function CostSummary({ summary, Trigger = OverlayTrigger, classNa
           }
           if (Array.isArray(line.items) && line.items.length > 0) {
             const gOpen = Boolean(open[line.key]);
+            const groupAmount = line.items.every((sub) => Number.isFinite(+sub.amount))
+              ? line.items.reduce((s, sub) => s + Math.round(+sub.amount), 0)
+              : line.amount;
             return (
               <li key={line.key || line.label} className="text-sm leading-snug">
                 <button
@@ -73,7 +76,7 @@ export default function CostSummary({ summary, Trigger = OverlayTrigger, classNa
                     <span aria-hidden="true" className="shrink-0 text-xs text-ink-soft">{gOpen ? '▴' : '▾'}</span>
                     <span>{line.title || line.label}</span>
                   </span>
-                  <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-ink">{fmtAmt(line.amount)}</span>
+                  <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-ink">{fmtAmt(groupAmount)}</span>
                 </button>
                 {gOpen && (
                   <ul className="mt-1 space-y-1.5 border-t border-line/70 pt-1.5 pl-4">

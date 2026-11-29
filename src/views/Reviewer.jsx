@@ -18,6 +18,9 @@ import UnitGallery from '../components/UnitGallery.jsx';
 import { seenBy } from '../lib/visibility.js';
 import { isUnitsGuide } from '../components/UnitsRentedGuide.jsx';
 import RentValue, { isRentValue } from '../components/RentValue.jsx';
+import OperatingBreakdown from '../components/OperatingBreakdown.jsx';
+import { buildSharedPlanCompare } from '../lib/sharedOfferCompare.js';
+import { OverviewCompareCard, OverviewCollapsibleCard, OverviewPlanStepsCard } from '../components/OverviewSummaryCards.jsx';
 import { VIEWER_REQUEST_ROLES } from '../lib/requestRoles.js';
 
 const CityRecords = lazy(() => import('./CityRecords.jsx'));
@@ -330,6 +333,26 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
   const refiGuide = activeGuide?.refi || null;
   const shownValue = o.opexCalc ? (val.income || o.b.value) : (refiGuide?.estimatedValue || val.income || o.b.value);
   const shownRepair = activeGuide?.costSummary?.total ?? o.b.rehab;
+  const revOffers = Array.isArray(model.offers) ? model.offers : [];
+  const leadOffer = revOffers.find((x) => x.structure === 'wrap' && x.is_lead)
+    || revOffers.find((x) => x.is_lead)
+    || revOffers.find((x) => x.structure === 'wrap')
+    || revOffers[0]
+    || null;
+  const bridgeOffer = revOffers.find((x) => x.structure === 'cash' || /\b1B\b|bridge/i.test(String(x.name || ''))) || null;
+  const revCompare = leadOffer
+    ? buildSharedPlanCompare({
+        deal,
+        base: b,
+        plan: model.plan,
+        offer: leadOffer,
+        bridgeOffer,
+        guide: activeGuide,
+        touched: model.touched,
+        role: 'reviewer',
+      })
+    : null;
+  const overviewSteps = activeGuide?.steps?.length ? activeGuide.steps : (leadOffer?.seller_summary?.steps || []);
   const reviewerRentValue = activeGuide?.rentValue
     ? {
         ...activeGuide.rentValue,
@@ -438,7 +461,24 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
                   </dl>
                 </Card>
 
-                {activeGuide?.costSummary && <CostSummary summary={activeGuide.costSummary} />}
+                {revCompare && (
+                  <OverviewCompareCard compare={revCompare} offerHref={`${root}/offers`} offerLabel="Open the offer" onOpenOffers={() => jumpTo('offers', root)} />
+                )}
+                {activeGuide?.costSummary ? (
+                  <CostSummary summary={activeGuide.costSummary} />
+                ) : shownRepair > 0 && (
+                  <OverviewCollapsibleCard title="Repair budget" summaryText={money(shownRepair)} dataAttr="repair-fallback">
+                    <div className="text-sm text-ink-soft">Repair breakdown opens in The offer.</div>
+                  </OverviewCollapsibleCard>
+                )}
+                {o?.opexCalc && (
+                  <OverviewCollapsibleCard title="Operating numbers" summaryText={`${money(o.noi)}/yr`} dataAttr="operating">
+                    <OperatingBreakdown calc={o.opexCalc} />
+                  </OverviewCollapsibleCard>
+                )}
+                {overviewSteps.length > 0 && (
+                  <OverviewPlanStepsCard steps={overviewSteps} planHref={`${root}/offers`} planLabel="Open the offer" onOpenPlan={() => jumpTo('offers', root)} />
+                )}
               </>
             )}
           </section>

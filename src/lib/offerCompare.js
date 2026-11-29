@@ -53,12 +53,15 @@ export function compareSellerVsBridge({
       contingencyUsed: usedCont,
     });
 
+    const renoFromSeller = offer?.inputs?.renoFromSeller !== false;
     const sellerClosing = Math.max(0, num(sellerRefi.closingInLoan, 0) + num(sellerRefi.closing, 0));
+    const buyerFundedRepairs = renoFromSeller ? 0 : Math.max(0, num(bridgePkg.drawnRepairAmount, 0));
+    const buyerUpfrontClosing = renoFromSeller ? 0 : Math.max(0, num(sellerRefi.closingInLoan, 0));
     const sellerPurchasePayoff = ledger.remainingPrincipal + ledger.bills + ledger.purchaseNote + ledger.renoNote;
     const sellerRenoPayoff = ledger.renoPrincipal;
     const sellerPayoff = sellerPurchasePayoff + sellerRenoPayoff;
     const sellerTotalInterest = ledger.totalInterestAccrued + ledger.totalRenoInterestAccrued;
-    const sellerHoldCash = ledger.netOwnerCash;
+    const sellerHoldCash = ledger.netOwnerCash - buyerFundedRepairs - buyerUpfrontClosing;
     const sellerRefiCash = netRefiProceeds - sellerPayoff - num(sellerRefi.closing, 0);
     const sellerTotalCash = sellerHoldCash + sellerRefiCash;
 
@@ -106,6 +109,9 @@ export function compareSellerVsBridge({
         renoInterestAccrued: ledger.totalRenoInterestAccrued,
         totalInterest: sellerTotalInterest,
         acquisitionFees: sellerClosing,
+        renoFromSeller,
+        buyerFundedRepairs,
+        buyerUpfrontClosing,
       },
       bridge: {
         refiLtv: bridgePkg.refiCheck?.refiLtv ?? refiLtv,
@@ -171,7 +177,7 @@ export function compareSellerVsBridge({
     ].filter(Boolean),
     seller: [
       `1A Seller financing · ${refiLtv}% LTV · ${contLabel}`,
-      `${horizonMonths}-month owner cash during hold: ${moneyCents(selected.seller.holdCash)}`,
+      `${horizonMonths}-month owner cash during hold: ${moneyCents(selected.seller.holdCash)}${!selected.seller.renoFromSeller ? ` (after ${moneyCents(selected.seller.buyerFundedRepairs)} buyer-funded repairs + ${moneyCents(selected.seller.buyerUpfrontClosing)} closing)` : ''}`,
       `Cash out at refinance: ${moneyCents(selected.seller.refiCash)} (${moneyCents(netRefiProceeds)} net − ${moneyCents(selected.seller.payoff)} payoff)`,
       `Payoff breakdown: ${moneyCents(selected.seller.remainingPurchasePrincipal)} purchase balance + ${moneyCents(selected.seller.renoPrincipal)} reno note + ${moneyCents(selected.seller.deferredTotal)} deferred (${moneyCents(selected.seller.deferredBills)} bills, ${moneyCents(selected.seller.deferredPurchaseInterest)} purchase int, ${moneyCents(selected.seller.deferredRenoInterest)} reno int).`,
       `${horizonMonths}-month interest accrued: ${moneyCents(selected.seller.totalInterest)} (${moneyCents(selected.seller.purchaseInterestAccrued)} purchase + ${moneyCents(selected.seller.renoInterestAccrued)} reno).`,

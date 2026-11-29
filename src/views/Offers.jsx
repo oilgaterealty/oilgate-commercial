@@ -625,20 +625,26 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
     if (loadPlanLib && canPlan && planLib && sharedPlan) {
       return [o.id, planLib.offerPlanStory(o, effectiveBase, sharedPlan, comps)];
     }
-    const baseStory = buildLeadStory(o.structure, evals[o.id], { base: effectiveBase, comps, role });
-    if (useStaticGuide) {
-      const g = (effectiveLeadGuide && isUnitsGuide(effectiveLeadGuide) ? effectiveLeadGuide : null)
+    const g = useStaticGuide
+      ? ((effectiveLeadGuide && isUnitsGuide(effectiveLeadGuide) ? effectiveLeadGuide : null)
         || (fetchedLeadGuide && isUnitsGuide(fetchedLeadGuide) ? fetchedLeadGuide : null)
-        || (isUnitsGuide(o.seller_summary?.guide) ? o.seller_summary.guide : null);
-      if (g) {
-        if (g.refi) Object.assign(baseStory, applyGuideRefi(baseStory, g.refi, g, { role }));
-        baseStory.unitsGuide = g;
-        if (g.costSummary) baseStory.costSummary = g.costSummary;
-        else if (g.cost?.length) baseStory.costSummary = { heading: g.costHeading, headingOverlay: g.costHeadingOverlay || [], lines: g.cost };
-      } else if (o.seller_summary?.guide?.cost?.length) {
-        const guide = o.seller_summary.guide;
-        baseStory.costSummary = { heading: guide.costHeading, headingOverlay: guide.costHeadingOverlay || [], lines: guide.cost };
-      }
+        || (isUnitsGuide(o.seller_summary?.guide) ? o.seller_summary.guide : null))
+      : null;
+    const baseStory = buildLeadStory(o.structure, evals[o.id], {
+      base: effectiveBase,
+      comps,
+      role,
+      repairBudget: g?.costSummary?.total ?? effectiveBase.rehab,
+      renoNotePrincipal: g?.refi?.renoNotePrincipal ?? null,
+    });
+    if (g) {
+      if (g.refi) Object.assign(baseStory, applyGuideRefi(baseStory, g.refi, g, { role }));
+      baseStory.unitsGuide = g;
+      if (g.costSummary) baseStory.costSummary = g.costSummary;
+      else if (g.cost?.length) baseStory.costSummary = { heading: g.costHeading, headingOverlay: g.costHeadingOverlay || [], lines: g.cost };
+    } else if (useStaticGuide && o.seller_summary?.guide?.cost?.length) {
+      const guide = o.seller_summary.guide;
+      baseStory.costSummary = { heading: guide.costHeading, headingOverlay: guide.costHeadingOverlay || [], lines: guide.cost };
     }
     if (!owner) Object.assign(baseStory, sharedRefiStory(baseStory, { loanOption: role === 'reviewer', keepRefi: role === 'reviewer' || role === 'realtor', role }));
     return [o.id, baseStory];
@@ -879,7 +885,7 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
                   <dd className={`mt-1 font-display text-xl font-semibold ${bridgeCashLeft >= 0 ? 'text-good' : 'text-ink'}`}>
                     <OverlayTrigger lines={[
                       `${bridgePkg.refiCheck?.refiLtv}% LTV · Value ${money(bridgePkg.value)} · Loan ${money(bridgePkg.refiCheck?.newLoan ?? 0)}.`,
-                      `Net proceeds after ${money(bridgePkg.refiCheck?.refiFeesTotal ?? 0)} refi fees: ${money(bridgePkg.refiCheck?.netProceeds ?? 0)}.`,
+                      `Net proceeds after ${money(bridgePkg.refiCheck?.refiFeesTotal ?? 0)} refi fees${(bridgePkg.refiCheck?.refiReserve ?? 0) > 0 ? ` + ${money(bridgePkg.refiCheck.refiReserve)} reserve holdback` : ''}: ${money(bridgePkg.refiCheck?.netProceeds ?? 0)}.`,
                     ]}>
                       {money(bridgePkg.refiCheck?.newLoan ?? bridgePkg.refiCheck?.loan ?? 0)}
                     </OverlayTrigger>
@@ -893,7 +899,7 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
                   <dt className="text-xs text-ink-soft">{bridgeCashLeft >= 0 ? 'Cash out at refi' : 'Cash needed at refi'}</dt>
                   <dd className={`mt-1 font-display text-lg font-semibold ${bridgeCashLeft >= 0 ? 'text-good' : 'text-red-700'}`}>
                     <OverlayTrigger lines={[
-                      `Net refi proceeds: ${money(bridgePkg.refiCheck?.netProceeds ?? 0)}.`,
+                      `Net refi proceeds${(bridgePkg.refiCheck?.refiReserve ?? 0) > 0 ? ` (after ${money(bridgePkg.refiCheck.refiReserve)} reserve holdback)` : ''}: ${money(bridgePkg.refiCheck?.netProceeds ?? 0)}.`,
                       `Actual-draws payoff: ${money(bridgePkg.bridgePayoff)} (${money(bridgePkg.actualAdvancedPrincipal)} advanced + ${money(bridgePkg.deferredInterest)} draw-based deferred interest).`,
                       `12-month total interest (${bridgePkg.timingBasis === 'beginning_of_month' ? 'beginning-of-month draws' : 'initial balance'}): ${money(bridgePkg.totalHoldInterest)} (${money(bridgePkg.paidInterest)} paid during hold).`,
                     ]}>

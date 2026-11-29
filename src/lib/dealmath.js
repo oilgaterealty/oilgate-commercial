@@ -10,6 +10,7 @@ import {
   resolveCanonicalLaundry,
   resolveCanonicalOpex,
   resolveCanonicalUpside,
+  resolveCapRate,
   syncOpexOverride,
 } from './opex.js';
 import { voiceForRole } from './voice.js';
@@ -25,6 +26,7 @@ export {
   resolveCanonicalLaundry,
   resolveCanonicalOpex,
   resolveCanonicalUpside,
+  resolveCapRate,
   syncOpexOverride,
 };
 
@@ -322,8 +324,7 @@ export function operating(baseIn = {}) {
   const canonicalOpex = resolveCanonicalOpex(baseIn);
   const canonicalLaundry = resolveCanonicalLaundry(baseIn);
   const canonicalUpside = resolveCanonicalUpside(baseIn);
-  const capCheck = validateFieldValue('valueCapRate', baseIn.valueCapRate);
-  const capRate = capCheck.valid ? capCheck.value : 0;
+  const capRate = resolveCapRate(baseIn.valueCapRate);
 
   if (canonicalOpex) {
     const opexCalc = computeOpex({
@@ -431,8 +432,7 @@ export function projectOccupancyCashFlow({
   const canonicalOpex = resolveCanonicalOpex(base, plan, guide);
   const canonicalLaundry = resolveCanonicalLaundry(base, plan, guide);
   const canonicalUpside = resolveCanonicalUpside(base, plan, guide);
-  const capCheck = validateFieldValue('valueCapRate', base?.valueCapRate);
-  const capRate = capCheck.valid ? capCheck.value : 0;
+  const capRate = resolveCapRate(base?.valueCapRate);
 
   let opexCalc = null;
   let operatingCashFlowMonthly = 0;
@@ -654,7 +654,7 @@ export function compsMedian(comps = [], units = 0) {
 // Income value (NOI / cap rate) is primary; comps median is secondary. Math and valueSource stay in overlays.
 export function valueSummary({ base = {}, noi = 0, units = 0, comps = [] } = {}) {
   const unitCount = Math.round(+units || +base.units || 0);
-  const capRate = Number.isFinite(+base.valueCapRate) && +base.valueCapRate > 0 ? +base.valueCapRate : 9;
+  const capRate = resolveCapRate(base.valueCapRate);
   const noiAnnual = Number.isFinite(+noi) ? +noi : 0;
   const incomeFromNoi = noiAnnual > 0 ? noiAnnual / (capRate / 100) : null;
   const savedVal = Number.isFinite(+base.value) && +base.value > 0 ? +base.value : null;
@@ -709,16 +709,18 @@ export function valueSummary({ base = {}, noi = 0, units = 0, comps = [] } = {})
   };
 }
 
+const signedEquationTerm = (amt, label) => (amt >= 0 ? ` + ${money(amt)} ${label}` : ` − ${money(-amt)} ${label}`);
+
 // Snapshot story for non-owner roles (never imports dealplan).
-export function buildLeadStory(structure, evalResult, { base = {}, comps = [], role = 'owner' } = {}) {
+export function buildLeadStory(structure, evalResult, { base = {}, comps = [], role = 'owner', repairBudget = null, renoNotePrincipal = null } = {}) {
   const v = voiceForRole(role);
   const o = evalResult.operating;
   const b = o.b;
   const x = evalResult.inputs;
   const val = valueSummary({ base: { ...b, ...base }, noi: o.noi, units: b.units, comps });
   const rentMo = o.egi / 12;
-  const waterBillBackMo = o.opexCalc ? Math.max(0, num(o.opexCalc.waterBillBackMonthly, 0)) : 0;
-  const laundryNetMo = o.opexCalc ? Math.max(0, num(o.opexCalc.laundryNetMonthly, 0)) : 0;
+  const waterBillBackMo = o.opexCalc ? num(o.opexCalc.waterBillBackMonthly, 0) : 0;
+  const laundryNetMo = o.opexCalc ? num(o.opexCalc.laundryNetMonthly, 0) : 0;
   const taxesMo = b.taxes / 12;
   const insMo = b.insurance / 12;
   const waterMo = num(b.waterMo, 0);
@@ -734,13 +736,17 @@ export function buildLeadStory(structure, evalResult, { base = {}, comps = [], r
     ? o.opexCalc.costsOverlay
     : (runningParts.length ? [`${runningParts.join(' + ')} = ${money(runningMo)}/mo.`] : ['No running costs entered.']);
   const paymentMo = evalResult.sellerMonthly ?? (o.cashFlow / 12 - evalResult.keepMonthly);
-  const fullLeft = evalResult.keepMonthly;
+  const fullLeft = structure === 'partnership' ? (o.cashFlow / 12 - paymentMo) : evalResult.keepMonthly;
 
   const advances = structure === 'master_lease' || structure === 'partnership' ? x.sellerAdvances : structure === 'seller_rehab' ? x.sellerFund : 0;
   const closingCostRaw = structure === 'master_lease' ? x.exerciseClosing : (structure === 'partnership' || structure === 'seller_rehab' || structure === 'wrap') ? x.closing : 0;
   // Seller repair note (seller financing): the repair budget (excluding unused contingency when provided) plus closing costs rolled into it.
+  const shownRehab = repairBudget !== null && repairBudget !== undefined && Number.isFinite(+repairBudget)
+    ? Math.max(0, +repairBudget)
+    : b.rehab;
+  const defaultRenoEst = Math.max(0, num(shownRehab, 0) - Math.max(0, num(base?.contingency ?? b.contingency, 0))) + Math.max(0, num(x.closing, 0));
   const renoNoteEst = structure === 'wrap' && x.renoFromSeller
-    ? Math.max(0, num(b.rehab, 0) - Math.max(0, num(base?.contingency ?? b.contingency, 0))) + Math.max(0, num(x.closing, 0))
+    ? (renoNotePrincipal !== null && renoNotePrincipal !== undefined && Number.isFinite(+renoNotePrincipal) ? Math.max(0, +renoNotePrincipal) : defaultRenoEst)
     : 0;
   const closingCost = renoNoteEst > 0 ? 0 : closingCostRaw;
   const sellerPayoffBase = structure === 'master_lease'
@@ -781,7 +787,7 @@ export function buildLeadStory(structure, evalResult, { base = {}, comps = [], r
             ]
           : [`${money(x.price)} paid at closing; bank payment ${money(paymentMo)}/mo (${x.downPct}% down, ${x.rate}% / ${x.years} yrs).`];
 
-  const rehabItems = [`Repair budget: ${money(b.rehab)}`];
+  const rehabItems = [`Repair budget: ${money(shownRehab)}`];
 
   const steps = [
     {
@@ -802,7 +808,7 @@ export function buildLeadStory(structure, evalResult, { base = {}, comps = [], r
       num: 2,
       title: 'Rehab',
       lines: [
-        { label: 'Repair budget', value: money(b.rehab), overlay: [...rehabItems, `Total: ${money(b.rehab)}.`] },
+        { label: 'Repair budget', value: money(shownRehab), overlay: [...rehabItems, `Total: ${money(shownRehab)}.`] },
       ],
     },
     {
@@ -822,15 +828,15 @@ export function buildLeadStory(structure, evalResult, { base = {}, comps = [], r
           ]
         : [
             { label: 'Rent in', value: `${money(rentMo)}/mo`, overlay: [`${b.units} units after ${b.vacancyPct}% vacancy = ${money(rentMo)}/mo.`] },
-            ...(waterBillBackMo > 0 ? [{ label: 'Water bill-back', value: `${money(waterBillBackMo)}/mo`, overlay: [`${o.opexCalc?.waterBillBackPct ?? 75}% of ${money(o.opexCalc?.waterSewerTrashAnnual ? o.opexCalc.waterSewerTrashAnnual / 12 : waterMo)}/mo water/sewer/trash = ${money(waterBillBackMo)}/mo.`] }] : []),
-            ...(laundryNetMo > 0 ? [{ label: 'Laundry', value: `${money(laundryNetMo)}/mo`, overlay: [`Net laundry income: ${money(laundryNetMo)}/mo.`] }] : []),
+            ...(Math.abs(waterBillBackMo) >= 0.005 ? [{ label: 'Water bill-back', value: `${money(waterBillBackMo)}/mo`, ...(waterBillBackMo < 0 ? { tone: 'fail' } : {}), overlay: [`${o.opexCalc?.waterBillBackPct ?? 75}% of ${money(o.opexCalc?.waterSewerTrashAnnual ? o.opexCalc.waterSewerTrashAnnual / 12 : waterMo)}/mo water/sewer/trash = ${money(waterBillBackMo)}/mo.`] }] : []),
+            ...(Math.abs(laundryNetMo) >= 0.005 ? [{ label: 'Laundry', value: `${money(laundryNetMo)}/mo`, ...(laundryNetMo < 0 ? { tone: 'fail' } : {}), overlay: [`Net laundry income: ${money(laundryNetMo)}/mo.`] }] : []),
             ...(runningMo > 0 ? [{ label: 'Running costs', value: `${money(runningMo)}/mo`, overlay: runningOverlay }] : []),
             { label: structure === 'cash' ? 'Bank payment' : (renoNoteEst > 0 ? 'Both note payments' : 'Seller payment'), value: `${money(paymentMo)}/mo`, overlay: sellerOverlay },
             {
               label: fullLeft >= 0 ? 'Left over each month after every bill' : `Short ${money(-fullLeft)} a month`,
               value: `${money(fullLeft)}/mo`,
               tone: fullLeft >= 0 ? 'pass' : 'fail',
-              overlay: [`${money(rentMo)} rent${waterBillBackMo > 0 ? ` + ${money(waterBillBackMo)} water bill-back` : ''}${laundryNetMo > 0 ? ` + ${money(laundryNetMo)} laundry` : ''} − ${money(runningMo)} running costs − ${money(paymentMo)} payment = ${money(fullLeft)}/mo.`],
+              overlay: [`${money(rentMo)} rent${Math.abs(waterBillBackMo) >= 0.005 ? signedEquationTerm(waterBillBackMo, 'water bill-back') : ''}${Math.abs(laundryNetMo) >= 0.005 ? signedEquationTerm(laundryNetMo, 'laundry') : ''} − ${money(runningMo)} running costs − ${money(paymentMo)} payment = ${money(fullLeft)}/mo.`],
             },
           ],
     },
@@ -1072,15 +1078,15 @@ export function applyGuideRefi(story, rf, guide = null, { role = story?.role || 
           ...s,
           lines: [
             { label: 'Rent in', value: `${money(op.rentMo)}/mo`, overlay: [] },
-            ...(op.waterBillBackMo > 0 ? [{ label: 'Water bill-back', value: `${money(op.waterBillBackMo)}/mo`, overlay: [] }] : []),
-            ...(op.laundryNetMo > 0 ? [{ label: 'Laundry', value: `${money(op.laundryNetMo)}/mo`, overlay: [] }] : []),
+            ...(Math.abs(op.waterBillBackMo) >= 0.005 ? [{ label: 'Water bill-back', value: `${money(op.waterBillBackMo)}/mo`, ...(op.waterBillBackMo < 0 ? { tone: 'fail' } : {}), overlay: [] }] : []),
+            ...(Math.abs(op.laundryNetMo) >= 0.005 ? [{ label: 'Laundry', value: `${money(op.laundryNetMo)}/mo`, ...(op.laundryNetMo < 0 ? { tone: 'fail' } : {}), overlay: [] }] : []),
             ...(op.runningMo > 0 ? [{ label: 'Running costs', value: `${money(op.runningMo)}/mo`, overlay: [] }] : []),
             { label: 'Both note payments', value: `${money(payments)}/mo`, overlay: notesOverlay },
             {
               label: fullLeft >= 0 ? 'Left over each month after every bill' : `Short ${money(-fullLeft)} a month`,
               value: `${money(fullLeft)}/mo`,
               tone: fullLeft >= 0 ? 'pass' : 'fail',
-              overlay: [`${money(op.rentMo)} rent${op.waterBillBackMo > 0 ? ` + ${money(op.waterBillBackMo)} water bill-back` : ''}${op.laundryNetMo > 0 ? ` + ${money(op.laundryNetMo)} laundry` : ''} − ${money(op.runningMo)} running − ${money(payments)} both notes = ${money(fullLeft)}/mo.`],
+              overlay: [`${money(op.rentMo)} rent${Math.abs(op.waterBillBackMo) >= 0.005 ? signedEquationTerm(op.waterBillBackMo, 'water bill-back') : ''}${Math.abs(op.laundryNetMo) >= 0.005 ? signedEquationTerm(op.laundryNetMo, 'laundry') : ''} − ${money(op.runningMo)} running − ${money(payments)} both notes = ${money(fullLeft)}/mo.`],
             },
           ],
         };

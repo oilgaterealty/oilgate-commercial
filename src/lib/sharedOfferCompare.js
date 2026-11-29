@@ -48,7 +48,7 @@ export function buildSharedPlanCompare({
   const lastRow = guide && Array.isArray(guide.rows) && guide.rows.length
     ? guide.rows[guide.rows.length - 1]
     : null;
-  const notePay = rf && lastRow ? +(lastRow.notePaid ?? 0) : (purchaseAmortYears > 0 ? pmt(purchaseOriginal, purchaseRate, purchaseAmortYears) : (purchaseOriginal * purchaseRate) / 1200);
+  const notePay = rf && lastRow ? +(lastRow.notePaid ?? 0) : (purchaseAmortYears > 0 ? pmt(purchaseRate, purchaseAmortYears, purchaseOriginal) : (purchaseOriginal * purchaseRate) / 1200);
   const plannedRepairs = Math.max(0, num(guide?.costSummary?.planned ?? (num(commonBase.rehab, 80000) - num(commonBase.contingency, 20000)), 80000));
   const contingencyTotal = Math.max(0, num(guide?.costSummary?.contingency ?? commonBase.contingency, 20000));
   const closingSeller = Math.max(0, num(rf?.closing ?? wrapInputs.closing, 5000));
@@ -67,7 +67,8 @@ export function buildSharedPlanCompare({
   const refiLtv = num(rf?.ltvPct ?? commonBase.refiLtv, LENDER_DEFAULTS.refiLtv);
   const refiLoan = num(rf?.loan ?? o.refiLoan, 0);
   const refiFees = Math.max(0, num(commonBase.refiFeesFlat, LENDER_DEFAULTS.refiFeesFlat));
-  const netRefiProceeds = Math.max(0, num(rf?.inHand ?? o.refiNet, refiLoan - refiFees));
+  const refiReserve = Math.max(0, num(rf?.reserve ?? commonBase.refiReserve, 0));
+  const netRefiProceeds = num(rf?.inHand ?? o.refiNet, refiLoan - refiFees - refiReserve);
   const refiPayment = num(rf?.monthlyPayment ?? o.refiPayment, 0);
   const afterLeft = noiMo - refiPayment;
 
@@ -95,9 +96,9 @@ export function buildSharedPlanCompare({
       rehab: plannedRepairs + contingencyTotal,
       contingency: contingencyTotal,
       bridgeRate: num(bridgeInputs.rate, num(commonBase.bridgeRate, LENDER_DEFAULTS.bridgeRate)),
-      bridgePointsPct: num(bridgeInputs.pointsPct, LENDER_DEFAULTS.bridgePointsPct),
-      bridgeProcessing: num(bridgeInputs.processing, LENDER_DEFAULTS.bridgeProcessing),
-      bridgeClosing: num(bridgeInputs.closing, 5000),
+      bridgePointsPct: num(bridgeInputs.pointsPct, num(commonBase.bridgePointsPct, LENDER_DEFAULTS.bridgePointsPct)),
+      bridgeProcessing: num(bridgeInputs.processing, num(commonBase.bridgeProcessing, LENDER_DEFAULTS.bridgeProcessing)),
+      bridgeClosing: num(bridgeInputs.closing, num(commonBase.bridgeClosing, 5000)),
       bridgeTermMonths: num(rf?.month ?? guide?.refi?.month, 12),
     },
     offer,
