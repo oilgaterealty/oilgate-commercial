@@ -202,10 +202,6 @@ export default function Realtor({ deal, me, member, preview, tab }) {
         role: 'realtor',
       })
     : null;
-  const handleRealtorSnapshotJump = (field) => {
-    setWhatIfOpen(true);
-    setWhatIfFocus({ field, seq: Date.now() });
-  };
 
   useEffect(() => {
     setPanel(PANEL_ALIASES[tab] || null);
@@ -303,10 +299,7 @@ export default function Realtor({ deal, me, member, preview, tab }) {
                 <SendWhatIf deal={deal} me={me} role="realtor" preview={preview} model={{ ...model, base: effectiveBase }} />
               )}
               {sharedCompare?.snapshot && (
-                <DealSnapshotCard
-                  snapshot={sharedCompare.snapshot}
-                  onJumpToInput={handleRealtorSnapshotJump}
-                />
+                <DealSnapshotCard snapshot={sharedCompare.snapshot} />
               )}
               {sharedCompare && (
                 <div className="space-y-3" data-realtor-plans="1a-1b">

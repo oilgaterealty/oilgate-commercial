@@ -941,13 +941,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
             {offers === null ? <Empty>Loading…</Empty> : !plan ? <Card><Empty>{buyerName()} will share the plan here.</Empty></Card> : (
               <>
                 {lenderCompare?.snapshot && (
-                  <DealSnapshotCard
-                    snapshot={lenderCompare.snapshot}
-                    onJumpToInput={(field) => {
-                      jumpTo('terms', root);
-                      setTermsFocus({ field, seq: Date.now() });
-                    }}
-                  />
+                  <DealSnapshotCard snapshot={lenderCompare.snapshot} />
                 )}
                 {lenderLens === 'private' ? (
                   <Card data-plan="private">

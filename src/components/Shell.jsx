@@ -92,7 +92,11 @@ export function JumpNav({ sections, active, onJump, base, preview }) {
 
   const defaultKey = sections[0]?.[0] || 'overview';
   return (
-    <div className={`sticky ${preview ? 'top-8' : 'top-0'} z-20 -mx-3 mb-2.5 border-b border-line/80 bg-paper/95 px-3 py-1.5 backdrop-blur sm:-mx-4 sm:px-4`}>
+    <div
+      data-jump-nav="true"
+      style={preview ? { top: 'var(--preview-banner-h, 0px)' } : undefined}
+      className={`sticky ${preview ? '' : 'top-0'} z-20 -mx-3 mb-2.5 border-b border-line/80 bg-paper/95 px-3 py-1.5 backdrop-blur sm:-mx-4 sm:px-4`}
+    >
       {/* Only the chosen section shows; the rest stay one tap away on this bar. */}
       <style>{`[data-section]:not([data-section="${active}"]){display:none!important}`}</style>
       <nav
@@ -186,7 +190,7 @@ export const Empty = ({ children }) => <p className="text-sm text-ink">{children
 
 export const Badge = ({ tone = 'none', children }) => {
   const c = { pass: 'bg-good/10 text-good', close: 'bg-amber-100 text-amber-800', fail: 'bg-red-50 text-red-700', none: 'bg-warm-soft text-ink-soft' }[tone];
-  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${c}`}>{children}</span>;
+  return <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium leading-4 ${c}`}>{children}</span>;
 };
 
 function useNonScrollingOverlay(lines) {

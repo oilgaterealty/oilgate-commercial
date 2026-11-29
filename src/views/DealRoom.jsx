@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { roleLabel } from '../lib/format.js';
 import { setDealNames, buyerName } from '../lib/people.js';
@@ -22,6 +22,46 @@ function Page({ role, ...p }) {
   if (role === 'lender' && Lender) return <Lender {...p} />;
   if (Reviewer) return <Reviewer {...p} role={role} />; // reviewer, viewer, guest
   return null;
+}
+
+function PreviewFrame({ slug, sub, children }) {
+  const bannerRef = useRef(null);
+  const [bannerHeight, setBannerHeight] = useState(0);
+
+  useEffect(() => {
+    const el = bannerRef.current;
+    if (!el) return undefined;
+    const sync = () => {
+      const next = Math.ceil(el.getBoundingClientRect().height);
+      setBannerHeight((prev) => (prev === next ? prev : next));
+    };
+    sync();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
+    if (ro) ro.observe(el);
+    window.addEventListener('resize', sync);
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      document.fonts.ready.then(sync).catch(() => {});
+    }
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', sync);
+    };
+  }, [sub]);
+
+  return (
+    <div className="min-h-screen" style={{ '--preview-banner-h': `${bannerHeight}px` }}>
+      <div
+        ref={bannerRef}
+        data-preview-banner="true"
+        className="sticky top-0 z-40 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-ink px-3 py-1.5 text-center text-[11px] leading-snug text-white sm:px-4 sm:text-xs"
+      >
+        <span>Seeing it as the {roleLabel[sub].toLowerCase()}. Nothing can be sent from here.</span>
+        {PREVIEWABLE.filter((r) => r !== sub).map((r) => <a key={r} href={`#/d/${slug}/view/${r}`} className="shrink-0 underline-offset-2 opacity-70 hover:underline hover:opacity-100">{roleLabel[r]}</a>)}
+        <a href={`#/d/${slug}`} className="shrink-0 rounded-full bg-white px-3 py-0.5 font-medium text-ink">Exit</a>
+      </div>
+      {children}
+    </div>
+  );
 }
 
 export default function DealRoom({ slug, tab, sub, session, urlLens = '' }) {
@@ -89,18 +129,13 @@ export default function DealRoom({ slug, tab, sub, session, urlLens = '' }) {
   if (viewing && state.role === 'owner' && PREVIEWABLE.includes(sub)) {
     const innerTab = (window.location.hash.split('/')[5] || '').split('?')[0];
     return (
-      <div className="min-h-screen">
-        <div className="sticky top-0 z-40 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 bg-ink px-4 py-1.5 text-xs text-white">
-          <span>Seeing it as the {roleLabel[sub].toLowerCase()}. Nothing can be sent from here.</span>
-          {PREVIEWABLE.filter((r) => r !== sub).map((r) => <a key={r} href={`#/d/${slug}/view/${r}`} className="shrink-0 underline-offset-2 opacity-70 hover:underline hover:opacity-100">{roleLabel[r]}</a>)}
-          <a href={`#/d/${slug}`} className="shrink-0 rounded-full bg-white px-3 py-0.5 font-medium text-ink">Exit</a>
-        </div>
+      <PreviewFrame slug={slug} sub={sub}>
         <Shell head={<PropertyHead deal={state.deal} role={sub} />} wide={sub === 'seller'}>
           <Suspense fallback={<Empty>Loading…</Empty>}>
             <Page role={sub} deal={state.deal} me={{ email: '__preview__', name: 'Preview', company: '' }} preview tab={innerTab} initialLens={cleanUrlLens || 'bridge'} urlLens={cleanUrlLens} liveSummary={sub === 'seller' ? liveSellerSummary : null} />
           </Suspense>
         </Shell>
-      </div>
+      </PreviewFrame>
     );
   }
 

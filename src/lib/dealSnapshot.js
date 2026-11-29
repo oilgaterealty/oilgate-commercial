@@ -245,34 +245,8 @@ export function evaluateDealVerdict(metrics = {}, thresholds = DEAL_VERDICT_THRE
   const cashFlowPass = cashFlowMo > t.minCashFlowMonthly;
   const cocPass = cocInfinite || (Number.isFinite(cashOnCashPct) && cashOnCashPct >= t.minCashOnCashPct);
 
-  const tests = [
-    {
-      key: 'dscr',
-      label: `DSCR ≥ ${t.minDscrDeal.toFixed(2)}x`,
-      pass: dscrPass,
-      actual: Number.isFinite(dscr) ? `${dscr.toFixed(2)}x` : '—',
-    },
-    {
-      key: 'equity',
-      label: `Equity created > ${money(t.minEquityCreated)}`,
-      pass: equityPass,
-      actual: money(equityCreated),
-    },
-    {
-      key: 'cashFlow',
-      label: `Cash flow after debt > ${money(t.minCashFlowMonthly)}/mo`,
-      pass: cashFlowPass,
-      actual: `${money(cashFlowMo)}/mo`,
-    },
-    {
-      key: 'cashOnCash',
-      label: `Cash-on-cash ≥ ${t.minCashOnCashPct}% (or Infinite)`,
-      pass: cocPass,
-      actual: cocInfinite ? 'Infinite' : (Number.isFinite(cashOnCashPct) ? `${cashOnCashPct.toFixed(1)}%` : 'Negative'),
-    },
-  ];
-
-  const failCount = tests.filter((item) => !item.pass).length;
+  const checks = [dscrPass, equityPass, cashFlowPass, cocPass];
+  const failCount = checks.filter((passed) => !passed).length;
   const hardFail = !Number.isFinite(dscr) || dscr < t.minDscrNoDeal || equityCreated <= t.minEquityCreated;
 
   let label = 'Deal';
@@ -285,18 +259,11 @@ export function evaluateDealVerdict(metrics = {}, thresholds = DEAL_VERDICT_THRE
     tone = 'warn';
   }
 
-  const overlay = [
-    `Verdict: ${label} (${tests.length - failCount}/${tests.length} checks pass).`,
-    ...tests.map((item) => `${item.pass ? 'PASS' : 'FAIL'} — ${item.label}: ${item.actual}`),
-  ];
-
   return {
     label,
     tone,
-    passCount: tests.length - failCount,
+    passCount: checks.length - failCount,
     failCount,
-    tests,
-    overlay,
   };
 }
 

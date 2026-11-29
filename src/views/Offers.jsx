@@ -764,12 +764,6 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
     const bridgeCashLeft = bridgePkg?.refiCheck
       ? (bridgePkg.refiCheck.coversPayoff ? (bridgePkg.refiCheck.surplus || 0) : -(bridgePkg.refiCheck.shortfall || 0))
       : 0;
-    const handleOwnerSnapshotJump = (field) => setOwnerFocus({
-      target: field === 'holdMonths' ? '1b' : '1a',
-      group: field === 'holdMonths' ? 'lender-refi' : 'operating-costs',
-      field,
-      seq: Date.now(),
-    });
 
     return (
       <div className="space-y-4">
@@ -787,10 +781,7 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
         )}
 
         {cmp?.snapshot && (
-          <DealSnapshotCard
-            snapshot={cmp.snapshot}
-            onJumpToInput={handleOwnerSnapshotJump}
-          />
+          <DealSnapshotCard snapshot={cmp.snapshot} />
         )}
 
         {cmp && (
@@ -1092,13 +1083,7 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
       {!owner && offers.length > 0 && (view === 'cards' || view === 'table') && (
         <div className="space-y-5">
           {sharedCompare?.snapshot && (
-            <DealSnapshotCard
-              snapshot={sharedCompare.snapshot}
-              onJumpToInput={(field) => {
-                setView('edit');
-                setSharedFocus({ field, seq: Date.now() });
-              }}
-            />
+            <DealSnapshotCard snapshot={sharedCompare.snapshot} />
           )}
           {sharedCompare && (
             <section className="space-y-3" data-offer-section="purchase-financing-terms">

@@ -296,8 +296,11 @@ test('Management % opens at owner saved flat help (~0.9%, live from opex), adjus
   }
 });
 
-test('evaluateDealVerdict applies Deal / Thin / No deal rules and configurable thresholds', () => {
-  assert.equal(evaluateDealVerdict({ dscr: 1.43, equityCreated: 400000, cashFlowMo: 1900, cashLeftIn: 0, cashOnCashPct: Infinity }).label, 'Deal');
+test('evaluateDealVerdict applies Deal / Thin / No deal rules and configurable thresholds without 4-check overlay strings', () => {
+  const deal = evaluateDealVerdict({ dscr: 1.43, equityCreated: 400000, cashFlowMo: 1900, cashLeftIn: 0, cashOnCashPct: Infinity });
+  assert.equal(deal.label, 'Deal');
+  assert.equal(deal.overlay, undefined);
+  assert.equal(deal.tests, undefined);
   assert.equal(evaluateDealVerdict({ dscr: 1.15, equityCreated: 100000, cashFlowMo: 500, cashLeftIn: 40000, cashOnCashPct: 15 }).label, 'Thin');
   assert.equal(evaluateDealVerdict({ dscr: 0.95, equityCreated: 100000, cashFlowMo: -200, cashLeftIn: 40000, cashOnCashPct: -6 }).label, 'No deal');
   assert.equal(evaluateDealVerdict({ dscr: 1.35, equityCreated: -1000, cashFlowMo: 1000, cashLeftIn: 0, cashOnCashPct: Infinity }).label, 'No deal');
@@ -311,9 +314,9 @@ test('evaluateDealVerdict applies Deal / Thin / No deal rules and configurable t
   );
 });
 
-test('DealSnapshotCard is results-only (zero inputs), renders 11 rows, Verdict chip, tappable jump labels, and zero banned phrases', () => {
+test('DealSnapshotCard is results-only (zero inputs), has clean header (0 header pills), static verdict chips (no 4-check overlay), grouped Plan 1B badges, and 11 rows', () => {
   const ShellMock = {
-    Badge: ({ children }) => React.createElement('span', null, children),
+    Badge: ({ children }) => React.createElement('span', { 'data-badge': 'true' }, children),
     Card: ({ children, ...p }) => React.createElement('section', p, children),
     OverlayTrigger: ({ children, label, lines = [], ...p }) => React.createElement('button', { type: 'button', 'aria-label': label, 'data-overlay': lines.join(' | '), ...p }, children),
     GlossaryText: ({ text }) => React.createElement('span', null, text),
@@ -325,12 +328,23 @@ test('DealSnapshotCard is results-only (zero inputs), renders 11 rows, Verdict c
   const cmp = compareSellerVsBridge({ base: CHARLOTTE_BASE, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER });
   const html = renderToStaticMarkup(React.createElement(CardMod.default, {
     snapshot: cmp.snapshot,
-    onJumpToInput: () => {},
   }));
   assert.doesNotMatch(html, /<input\b/i);
   assert.doesNotMatch(html, /type="range"/);
-  assert.match(html, /data-snapshot-jump="holdMonths"[^>]*>12 mo<\/button>/);
-  assert.match(html, new RegExp(`data-snapshot-jump="mgmtFeePct"[^>]*>Mgmt ${cmp.snapshot.mgmtFeePct}%<\\/button>`));
+  // Clean header: only "Deal snapshot", 0 header pills (no 75% LTV, 12 mo, Mgmt 1%)
+  const headerMatch = html.match(/data-snapshot-header="true"[^>]*>([\s\S]*?)<\/div>/);
+  assert.ok(headerMatch, 'DealSnapshotCard renders data-snapshot-header');
+  assert.equal(headerMatch[1].replace(/<[^>]+>/g, '').trim(), 'Deal snapshot');
+  assert.doesNotMatch(headerMatch[1], /75%\s*LTV|12 mo|Mgmt 1%/i);
+  assert.doesNotMatch(html, /data-snapshot-jump/);
+  assert.doesNotMatch(html, /data-snapshot-label/);
+  assert.doesNotMatch(html, />75%\s*LTV<|>12 mo<|>Mgmt 1%</i);
+  // No 4-check verdict overlay anywhere
+  assert.doesNotMatch(html, /checks pass|PASS\s*[—-]|FAIL\s*[—-]|Verdict:/i);
+  // Static verdict badges (plain span, not button) and grouped Plan 1B badge row
+  assert.match(html, /<span[^>]*data-snapshot-verdict="1a"[^>]*>Deal<\/span>/);
+  assert.match(html, /<span[^>]*data-snapshot-verdict="1b"[^>]*>Deal<\/span>/);
+  assert.match(html, /data-snapshot-plan-badges="1b"[^>]*class="[^"]*flex-nowrap[^"]*"[^>]*>[\s\S]*?>Alternative<\/span>[\s\S]*?data-snapshot-verdict="1b"[^>]*>Deal<\/span>/);
   assert.match(html, /Total cost in/);
   assert.match(html, /Value \(ARV\)/);
   assert.match(html, /Equity created/);
@@ -342,13 +356,7 @@ test('DealSnapshotCard is results-only (zero inputs), renders 11 rows, Verdict c
   assert.match(html, /Return on cost/);
   assert.match(html, /Breakeven occupancy/);
   assert.match(html, /Hold months/);
-  assert.match(html, /data-snapshot-verdict="1a"[\s\S]*?>Deal</);
   assert.doesNotMatch(html, /Refinance month/);
-
-  const staticHtml = renderToStaticMarkup(React.createElement(CardMod.default, { snapshot: cmp.snapshot }));
-  assert.doesNotMatch(staticHtml, /<input\b/i);
-  assert.match(staticHtml, /data-snapshot-label="holdMonths"[^>]*>12 mo<\/span>/);
-  assert.match(staticHtml, new RegExp(`data-snapshot-label="mgmtFeePct"[^>]*>Mgmt ${cmp.snapshot.mgmtFeePct}%<\\/span>`));
 });
 
 test('All role input panels hold Hold months and Management % at live saved defaults with no duplicate or snapshot inputs', () => {
@@ -418,7 +426,7 @@ test('All role input panels hold Hold months and Management % at live saved defa
   assert.match(lenderTermsSrc, /id="lender-test-holdMonths"/);
   assert.match(lenderTermsSrc, /id="lender-test-mgmtFeePct"/);
 
-  // Snapshot callers never pass inline input handlers; Realtor shares model with WhatIfNumbers
+  // Snapshot callers pass only snapshot (no inline input handlers or jump pills); Realtor shares model with WhatIfNumbers
   const snapshotCalls = [
     ...read('src/views/Offers.jsx').matchAll(/<DealSnapshotCard[\s\S]*?\/>/g),
     ...read('src/views/Realtor.jsx').matchAll(/<DealSnapshotCard[\s\S]*?\/>/g),
@@ -426,10 +434,17 @@ test('All role input panels hold Hold months and Management % at live saved defa
   ];
   assert.equal(snapshotCalls.length, 4);
   for (const m of snapshotCalls) {
-    assert.doesNotMatch(m[0], /onHoldMonthsChange|onMgmtFeePctChange/);
-    assert.match(m[0], /onJumpToInput/);
+    assert.doesNotMatch(m[0], /onHoldMonthsChange|onMgmtFeePctChange|onJumpToInput/);
   }
   assert.match(read('src/views/Realtor.jsx'), /<WhatIfNumbers[\s\S]*?model=\{model\}/);
+
+  // Sticky preview banner measures height into --preview-banner-h and JumpNav offsets by that var (never hardcoded top-8)
+  const dealRoomSrc = read('src/views/DealRoom.jsx');
+  const shellSrc = read('src/components/Shell.jsx');
+  assert.match(dealRoomSrc, /data-preview-banner="true"/);
+  assert.match(dealRoomSrc, /'--preview-banner-h'/);
+  assert.match(shellSrc, /--preview-banner-h/);
+  assert.doesNotMatch(shellSrc, /preview \? 'top-8'/);
 });
 
 test('Percent-type inputs are entry fields (not sliders) across src/ and Seller isolation stays intact', () => {
