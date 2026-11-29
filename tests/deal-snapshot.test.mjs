@@ -19,6 +19,8 @@ import { buildLeadGuide } from '../src/lib/dealplan.js';
 import { compareSellerVsBridge } from '../src/lib/offerCompare.js';
 import { buildSharedPlanCompare } from '../src/lib/sharedOfferCompare.js';
 import { computeOpex, syncOpexOverride } from '../src/lib/opex.js';
+import * as dealmathNs from '../src/lib/dealmath.js';
+import * as lenderModelNs from '../src/lib/lenderModel.js';
 import { GLOSSARY, abbrLines } from '../src/lib/glossary.js';
 
 const require = createRequire(import.meta.url);
@@ -309,7 +311,7 @@ test('evaluateDealVerdict applies Deal / Thin / No deal rules and configurable t
   );
 });
 
-test('DealSnapshotCard renders 11 rows, Verdict chip, Hold months stepper, numeric Management % field, and zero banned phrases', () => {
+test('DealSnapshotCard is results-only (zero inputs), renders 11 rows, Verdict chip, tappable jump labels, and zero banned phrases', () => {
   const ShellMock = {
     Badge: ({ children }) => React.createElement('span', null, children),
     Card: ({ children, ...p }) => React.createElement('section', p, children),
@@ -323,17 +325,12 @@ test('DealSnapshotCard renders 11 rows, Verdict chip, Hold months stepper, numer
   const cmp = compareSellerVsBridge({ base: CHARLOTTE_BASE, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER });
   const html = renderToStaticMarkup(React.createElement(CardMod.default, {
     snapshot: cmp.snapshot,
-    holdMonths: 12,
-    onHoldMonthsChange: () => {},
-    mgmtFeePct: cmp.snapshot.mgmtFeePct,
-    onMgmtFeePctChange: () => {},
+    onJumpToInput: () => {},
   }));
-  assert.match(html, /data-snapshot-input="holdMonths"/);
-  assert.match(html, /data-snapshot-input="mgmtFeePct"/);
-  assert.match(html, new RegExp(`data-snapshot-input="mgmtFeePct"[^>]*value="${cmp.snapshot.mgmtFeePct}"`));
-  assert.doesNotMatch(html, /data-snapshot-input="mgmtFeePct"[^>]*value="0"/);
-  assert.match(html, /type="number"[^>]*aria-label="Management %"/);
+  assert.doesNotMatch(html, /<input\b/i);
   assert.doesNotMatch(html, /type="range"/);
+  assert.match(html, /data-snapshot-jump="holdMonths"[^>]*>12 mo<\/button>/);
+  assert.match(html, new RegExp(`data-snapshot-jump="mgmtFeePct"[^>]*>Mgmt ${cmp.snapshot.mgmtFeePct}%<\\/button>`));
   assert.match(html, /Total cost in/);
   assert.match(html, /Value \(ARV\)/);
   assert.match(html, /Equity created/);
@@ -347,6 +344,92 @@ test('DealSnapshotCard renders 11 rows, Verdict chip, Hold months stepper, numer
   assert.match(html, /Hold months/);
   assert.match(html, /data-snapshot-verdict="1a"[\s\S]*?>Deal</);
   assert.doesNotMatch(html, /Refinance month/);
+
+  const staticHtml = renderToStaticMarkup(React.createElement(CardMod.default, { snapshot: cmp.snapshot }));
+  assert.doesNotMatch(staticHtml, /<input\b/i);
+  assert.match(staticHtml, /data-snapshot-label="holdMonths"[^>]*>12 mo<\/span>/);
+  assert.match(staticHtml, new RegExp(`data-snapshot-label="mgmtFeePct"[^>]*>Mgmt ${cmp.snapshot.mgmtFeePct}%<\\/span>`));
+});
+
+test('All role input panels hold Hold months and Management % at live saved defaults with no duplicate or snapshot inputs', () => {
+  const cmp = compareSellerVsBridge({ base: CHARLOTTE_BASE, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER });
+  assert.equal(cmp.snapshot.mgmtFeePct, 1);
+  assert.equal(Math.round(cmp.snapshot.noiAnnual), 76906);
+  assert.equal(Math.round(cmp.snapshot.arv), 854514);
+
+  const ShellMock = {
+    Badge: ({ children }) => React.createElement('span', null, children),
+    Button: ({ children, ...p }) => React.createElement('button', { type: 'button', ...p }, children),
+    Card: ({ children, ...p }) => React.createElement('section', p, children),
+    CardTitle: ({ children }) => React.createElement('h3', null, children),
+    Empty: ({ children }) => React.createElement('div', null, children),
+    OverlayTrigger: ({ children, ...p }) => React.createElement('span', p, children),
+    GlossaryText: ({ text }) => React.createElement('span', null, text),
+  };
+
+  // OwnerNumbersPanel: single Management (%) opening at 1 and Hold months opening at 12, no duplicate dollar management row
+  const OwnerPanelMod = loadJsx('src/components/OwnerNumbersPanel.jsx', {
+    './Shell.jsx': ShellMock,
+    '../lib/dealmath.js': dealmathNs,
+    '../lib/useDealModel.js': {
+      useDealModel: () => ({
+        offers: [CHARLOTTE_OFFER],
+        base: CHARLOTTE_BASE,
+        setBase: () => {},
+        plan: CHARLOTTE_PLAN,
+        setPlan: () => {},
+        patchOffer: () => {},
+        saved: 'Saved',
+        error: '',
+        failedWrites: [],
+      }),
+    },
+  });
+  const ownerHtml = renderToStaticMarkup(React.createElement(OwnerPanelMod.default, { deal: { id: 'd1', slug: 'charlotte' } }));
+  assert.match(ownerHtml, /Operating costs/);
+  const ownerPanelSrc = read('src/components/OwnerNumbersPanel.jsx');
+  assert.doesNotMatch(ownerPanelSrc, /Management \/ admin \/ yr/i);
+  assert.match(ownerPanelSrc, /field="mgmtFeePct"/);
+  assert.match(ownerPanelSrc, /field="holdMonths"/);
+
+  // LenderTerms: Test the numbers exposes numeric Hold months & Management % opening at saved defaults
+  const guide = buildLeadGuide(CHARLOTTE_BASE, CHARLOTTE_PLAN, CHARLOTTE_OFFER);
+  const LenderTermsMod = loadJsx('src/views/LenderTerms.jsx', {
+    '../components/Shell.jsx': ShellMock,
+    '../components/Dictation.jsx': { DictatedField: (p) => React.createElement('textarea', p) },
+    '../components/Messages.jsx': { sendToOwner: async () => null },
+    '../lib/dealmath.js': dealmathNs,
+    '../lib/lenderModel.js': lenderModelNs,
+    '../lib/supabase.js': { supabase: { from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }), then: () => {} }) }) }) } },
+    '../lib/format.js': { when: () => '' },
+    '../lib/v63.js': { lenderBoard: (r) => r || [] },
+  });
+  const lenderTermsHtml = renderToStaticMarkup(React.createElement(LenderTermsMod.default, {
+    deal: { id: 'd1', slug: 'charlotte' },
+    me: { uid: 'l1' },
+    preview: true,
+    guide,
+    base: CHARLOTTE_BASE,
+    offer: CHARLOTTE_OFFER,
+    lenderLens: 'bridge',
+  }));
+  assert.match(lenderTermsHtml, /12 mo · Mgmt 1%/);
+  const lenderTermsSrc = read('src/views/LenderTerms.jsx');
+  assert.match(lenderTermsSrc, /id="lender-test-holdMonths"/);
+  assert.match(lenderTermsSrc, /id="lender-test-mgmtFeePct"/);
+
+  // Snapshot callers never pass inline input handlers; Realtor shares model with WhatIfNumbers
+  const snapshotCalls = [
+    ...read('src/views/Offers.jsx').matchAll(/<DealSnapshotCard[\s\S]*?\/>/g),
+    ...read('src/views/Realtor.jsx').matchAll(/<DealSnapshotCard[\s\S]*?\/>/g),
+    ...read('src/views/Lender.jsx').matchAll(/<DealSnapshotCard[\s\S]*?\/>/g),
+  ];
+  assert.equal(snapshotCalls.length, 4);
+  for (const m of snapshotCalls) {
+    assert.doesNotMatch(m[0], /onHoldMonthsChange|onMgmtFeePctChange/);
+    assert.match(m[0], /onJumpToInput/);
+  }
+  assert.match(read('src/views/Realtor.jsx'), /<WhatIfNumbers[\s\S]*?model=\{model\}/);
 });
 
 test('Percent-type inputs are entry fields (not sliders) across src/ and Seller isolation stays intact', () => {

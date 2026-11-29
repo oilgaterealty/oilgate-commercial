@@ -11,6 +11,7 @@ import {
   resolveCanonicalOpex,
   resolveCanonicalUpside,
   resolveCapRate,
+  resolveHoldMonths,
   syncOpexOverride,
 } from './opex.js';
 import { voiceForRole } from './voice.js';
@@ -27,6 +28,7 @@ export {
   resolveCanonicalOpex,
   resolveCanonicalUpside,
   resolveCapRate,
+  resolveHoldMonths,
   syncOpexOverride,
 };
 

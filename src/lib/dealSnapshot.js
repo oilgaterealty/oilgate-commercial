@@ -1,6 +1,8 @@
 import { BASE_DEFAULTS, breakEven, computeTakeout, money, pmt } from './dealmath.js';
 import { LENDER_DEFAULTS, buildLenderPackage, moneyCents } from './lenderModel.js';
-import { computeOpex, resolveCanonicalLaundry, resolveCanonicalOpex, resolveCapRate } from './opex.js';
+import { computeOpex, resolveCanonicalLaundry, resolveCanonicalOpex, resolveCapRate, resolveHoldMonths } from './opex.js';
+
+export { resolveHoldMonths };
 
 const num = (v, d = 0) => (v !== undefined && v !== null && v !== '' && Number.isFinite(+v) ? +v : d);
 
@@ -11,23 +13,6 @@ export const DEAL_VERDICT_THRESHOLDS = Object.freeze({
   minCashFlowMonthly: 0,
   minCashOnCashPct: 10,
 });
-
-export function resolveHoldMonths({ base = null, plan = null, guide = null, holdMonths = null } = {}) {
-  const candidates = [
-    holdMonths,
-    base?.holdMonths,
-    plan?.refiMonth,
-    guide?.refi?.month,
-    guide?.holdSchedule?.defaultHoldMonths,
-    base?.bridgeTermMonths,
-  ];
-  for (const c of candidates) {
-    if (c !== undefined && c !== null && c !== '' && Number.isFinite(+c) && +c >= 1) {
-      return Math.max(1, Math.round(+c));
-    }
-  }
-  return 12;
-}
 
 function resolveUnitStartMonths(plan, base) {
   const units = Array.isArray(plan?.units) ? plan.units : [];

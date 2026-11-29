@@ -18,10 +18,10 @@ import CostSummary from '../components/CostSummary.jsx';
 import { OverviewCompareCard, OverviewCollapsibleCard, OverviewPlanStepsCard } from '../components/OverviewSummaryCards.jsx';
 import { buildSharedPlanCompare } from '../lib/sharedOfferCompare.js';
 import { WorkBoard } from '../components/DealWorkspace.jsx';
-import { WhatIfNumbers } from '../components/Switches.jsx';
+import { SendWhatIf, WhatIfNumbers } from '../components/Switches.jsx';
 import { useDealModel } from '../lib/useDealModel.js';
 import { supabase } from '../lib/supabase.js';
-import { money, syncOpexOverride } from '../lib/dealmath.js';
+import { money } from '../lib/dealmath.js';
 import { SITE_KIND, canAccessCityRecords } from '../lib/site.js';
 
 export { SellerPulse, AlertsCard };
@@ -161,6 +161,7 @@ export default function Realtor({ deal, me, member, preview, tab }) {
   const [panel, setPanel] = useState(() => PANEL_ALIASES[tab] || null);
   const [dealRoomTab, setDealRoomTab] = useState(() => DEAL_ROOM_ALIASES[tab] || 'documents');
   const [whatIfOpen, setWhatIfOpen] = useState(() => tab === 'what-if');
+  const [whatIfFocus, setWhatIfFocus] = useState(null);
   const [rows] = useUploads(deal);
   const docs = (rows || []).filter((r) => r.kind === 'document');
   const { docBadge, msgBadge, markDocsSeen, markMsgsSeen } = useSheetBadges({ deal, me, role: 'realtor', preview, docs });
@@ -183,8 +184,14 @@ export default function Realtor({ deal, me, member, preview, tab }) {
     ? { loaded: true, row: leadWrapOffer, summary: model.liveSummary }
     : fetchedOfferState;
   const planRepairBudget = +(offerState.summary?.stepBudgets?.total || offerState.summary?.guide?.costSummary?.total || 0);
-  const effectiveBase = planRepairBudget > 0 ? { ...model.base, rehab: planRepairBudget } : model.base;
   const compareGuide = model.liveGuide || offerState.summary?.guide || null;
+  const rehabEdited = Boolean(model.original && model.base?.rehab !== model.original.base?.rehab);
+  const effectiveBase = {
+    ...model.base,
+    ...(planRepairBudget > 0 && !rehabEdited ? { rehab: planRepairBudget } : {}),
+    ...(compareGuide?.opex && !model.base?.opex ? { opex: compareGuide.opex } : {}),
+    ...(compareGuide?.laundry && !model.base?.laundry ? { laundry: compareGuide.laundry } : {}),
+  };
   const sharedCompare = offerState.summary || model.offers?.length
     ? buildSharedPlanCompare({
         deal,
@@ -195,6 +202,10 @@ export default function Realtor({ deal, me, member, preview, tab }) {
         role: 'realtor',
       })
     : null;
+  const handleRealtorSnapshotJump = (field) => {
+    setWhatIfOpen(true);
+    setWhatIfFocus({ field, seq: Date.now() });
+  };
 
   useEffect(() => {
     setPanel(PANEL_ALIASES[tab] || null);
@@ -288,13 +299,13 @@ export default function Realtor({ deal, me, member, preview, tab }) {
             </section>
 
             <section id="sec-offers" data-section="offers" className="scroll-mt-20 space-y-5">
+              {!whatIfOpen && (
+                <SendWhatIf deal={deal} me={me} role="realtor" preview={preview} model={{ ...model, base: effectiveBase }} />
+              )}
               {sharedCompare?.snapshot && (
                 <DealSnapshotCard
                   snapshot={sharedCompare.snapshot}
-                  holdMonths={sharedCompare.horizonMonths}
-                  onHoldMonthsChange={(m) => model.setBase({ ...effectiveBase, holdMonths: m, bridgeTermMonths: m })}
-                  mgmtFeePct={sharedCompare.snapshot.mgmtFeePct}
-                  onMgmtFeePctChange={(p) => model.setBase(syncOpexOverride ? syncOpexOverride(effectiveBase, 'mgmtFeePct', p) : { ...effectiveBase, mgmtFeePct: p })}
+                  onJumpToInput={handleRealtorSnapshotJump}
                 />
               )}
               {sharedCompare && (
@@ -317,7 +328,16 @@ export default function Realtor({ deal, me, member, preview, tab }) {
                 </button>
                 {whatIfOpen && (
                   <div className="mt-4 border-t border-line pt-4">
-                    <WhatIfNumbers deal={deal} me={me} role="realtor" preview={preview} planRepairBudget={planRepairBudget} />
+                    <WhatIfNumbers
+                      deal={deal}
+                      me={me}
+                      role="realtor"
+                      preview={preview}
+                      planRepairBudget={planRepairBudget}
+                      model={model}
+                      guide={compareGuide}
+                      focusRequest={whatIfFocus}
+                    />
                   </div>
                 )}
               </Card>

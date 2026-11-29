@@ -6,7 +6,7 @@ import { lenderBoard } from '../lib/v63.js';
 import { Card, CardTitle, Button, Empty, OverlayTrigger, GlossaryText as _GlossaryText } from '../components/Shell.jsx';
 
 const GlossaryText = _GlossaryText || (({ text }) => text ?? null);
-import { BASE_DEFAULTS, money } from '../lib/dealmath.js';
+import { BASE_DEFAULTS, computeOpex, money, resolveCanonicalLaundry, resolveCanonicalOpex, resolveCapRate, resolveHoldMonths } from '../lib/dealmath.js';
 import { buildLenderPackage, computeTermsOutcome, LENDER_LENSES, moneyCents } from '../lib/lenderModel.js';
 import { sendToOwner } from '../components/Messages.jsx';
 
@@ -591,6 +591,13 @@ export default function LenderTerms({
   unitsRented: controlledUnits = null,
   onUnitsRentedChange = null,
   defaultRent = null,
+  holdMonths: controlledHoldMonths = null,
+  defaultHoldMonths = null,
+  onHoldMonthsChange = null,
+  mgmtFeePct: controlledMgmtFeePct = null,
+  defaultMgmtFeePct = null,
+  onMgmtFeePctChange = null,
+  focusRequest = null,
 }) {
   const identity = resolveLenderIdentity(me, member, preview);
   const controlledProgram = lenderLens && LENDER_PROGRAMS[LENDER_LENSES[lenderLens]?.program]
@@ -615,6 +622,33 @@ export default function LenderTerms({
   const [internalRent, setInternalRent] = useState(resolvedDefaultRent);
   const [internalUnits, setInternalUnits] = useState(10);
   const [testParticipation, setTestParticipation] = useState(null);
+  const opexSrc = typeof resolveCanonicalOpex === 'function'
+    ? resolveCanonicalOpex(base, null, guide)
+    : (base?.opex || guide?.opex || null);
+  const laundrySrc = typeof resolveCanonicalLaundry === 'function'
+    ? resolveCanonicalLaundry(base, null, guide)
+    : (base?.laundry || guide?.laundry || opexSrc?.laundry || null);
+  const resolvedDefaultHold = defaultHoldMonths !== null && defaultHoldMonths !== undefined && Number.isFinite(+defaultHoldMonths)
+    ? Math.max(6, Math.min(18, Math.round(+defaultHoldMonths)))
+    : (typeof resolveHoldMonths === 'function'
+        ? resolveHoldMonths({ base, guide })
+        : (base?.holdMonths ?? guide?.refi?.month ?? 12));
+  const fallbackOpexCalc = opexSrc && typeof computeOpex === 'function'
+    ? computeOpex({
+        opex: opexSrc,
+        laundry: laundrySrc,
+        units: 10,
+        rentedUnits: 10,
+        grossRentMonthly: 10 * resolvedDefaultRent,
+        applyVacancy: true,
+        capRate: typeof resolveCapRate === 'function' ? resolveCapRate(base?.valueCapRate ?? opexSrc?.capRate) : 9,
+      })
+    : null;
+  const resolvedDefaultMgmt = defaultMgmtFeePct !== null && defaultMgmtFeePct !== undefined && Number.isFinite(+defaultMgmtFeePct)
+    ? +defaultMgmtFeePct
+    : (fallbackOpexCalc?.displayMgmtFeePct ?? opexSrc?.mgmtFeePct ?? 0);
+  const [internalHold, setInternalHold] = useState(resolvedDefaultHold);
+  const [internalMgmt, setInternalMgmt] = useState(null);
   const activeRent = controlledRent !== null && controlledRent !== undefined && Number.isFinite(+controlledRent)
     ? +controlledRent
     : internalRent;
@@ -623,6 +657,40 @@ export default function LenderTerms({
     ? +controlledUnits
     : internalUnits;
   const setActiveUnits = typeof onUnitsRentedChange === 'function' ? onUnitsRentedChange : setInternalUnits;
+  const activeHold = controlledHoldMonths !== null && controlledHoldMonths !== undefined && Number.isFinite(+controlledHoldMonths)
+    ? Math.max(6, Math.min(18, Math.round(+controlledHoldMonths)))
+    : internalHold;
+  const setActiveHold = typeof onHoldMonthsChange === 'function' ? onHoldMonthsChange : setInternalHold;
+  const activeMgmt = controlledMgmtFeePct !== null && controlledMgmtFeePct !== undefined && Number.isFinite(+controlledMgmtFeePct)
+    ? +controlledMgmtFeePct
+    : (internalMgmt !== null ? internalMgmt : resolvedDefaultMgmt);
+  const setActiveMgmt = typeof onMgmtFeePctChange === 'function' ? onMgmtFeePctChange : setInternalMgmt;
+  const [draftHold, setDraftHold] = useState(() => String(activeHold));
+  const [draftMgmt, setDraftMgmt] = useState(() => String(activeMgmt));
+
+  useEffect(() => {
+    setDraftHold(String(activeHold));
+  }, [activeHold]);
+
+  useEffect(() => {
+    setDraftMgmt(String(activeMgmt));
+  }, [activeMgmt]);
+
+  useEffect(() => {
+    if (!focusRequest?.seq) return;
+    setExtrasOpen((p) => ({ ...p, test: true }));
+    if (focusRequest.field && typeof document !== 'undefined' && typeof requestAnimationFrame !== 'undefined') {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          const el = document.getElementById(`lender-test-${focusRequest.field}`);
+          if (el) {
+            el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+            el.focus?.();
+          }
+        });
+      });
+    }
+  }, [focusRequest?.seq, focusRequest?.field]);
 
   useEffect(() => {
     if (identity.name) setName((cur) => cur || identity.name);
@@ -941,9 +1009,14 @@ export default function LenderTerms({
             {(() => {
               const privateMax = Math.max(pkg.minParticipation || 20000, Math.round(pkg.privatePool.totalFunds || pkg.minParticipation || 20000));
               const activeShare = testParticipation !== null ? testParticipation : pkg.minParticipation;
+              const outcomeBase = {
+                ...(base || {}),
+                ...(onHoldMonthsChange ? {} : { holdMonths: activeHold, bridgeTermMonths: activeHold }),
+                ...(!onMgmtFeePctChange && internalMgmt !== null ? { opex: { ...(opexSrc || {}), mgmtFeePct: internalMgmt } } : {}),
+              };
               const outcome = computeTermsOutcome({
                 pkg,
-                base,
+                base: outcomeBase,
                 offer,
                 guide,
                 lens: program,
@@ -952,7 +1025,21 @@ export default function LenderTerms({
                 unitsRented: activeUnits,
                 participation: program === 'private' ? activeShare : null,
               });
-              const slidersTouched = Math.round(activeRent) !== Math.round(resolvedDefaultRent) || activeUnits !== pkg.units || (program === 'private' && testParticipation !== null && testParticipation !== pkg.minParticipation);
+              const mgmtChanged = Math.abs(activeMgmt - resolvedDefaultMgmt) > 1e-6;
+              const holdChanged = activeHold !== resolvedDefaultHold;
+              const slidersTouched = Math.round(activeRent) !== Math.round(resolvedDefaultRent)
+                || activeUnits !== pkg.units
+                || holdChanged
+                || mgmtChanged
+                || (program === 'private' && testParticipation !== null && testParticipation !== pkg.minParticipation);
+              const stepHold = (dir) => {
+                const next = Math.max(6, Math.min(18, Math.round(activeHold + dir)));
+                setActiveHold(next);
+              };
+              const stepMgmt = (dir) => {
+                const next = Math.max(0, Math.min(15, Math.round((activeMgmt + dir * 0.1) * 10) / 10));
+                setActiveMgmt(next);
+              };
               return (
                 <>
                   <div className="rounded-xl border border-line bg-paper p-3">
@@ -1045,11 +1132,111 @@ export default function LenderTerms({
                         <span>Test the numbers</span>
                       </span>
                       <span className="text-sm font-medium tabular-nums text-ink">
-                        {money(activeRent)}/mo · {activeUnits}/{pkg.units} units
+                        {money(activeRent)}/mo · {activeUnits}/{pkg.units} units · {activeHold} mo · Mgmt {activeMgmt}%
                       </span>
                     </button>
                     {extrasOpen.test && (
                       <div data-terms-test-sliders className="mt-3 space-y-4 border-t border-line pt-3">
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <label className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl bg-white px-3 py-2">
+                            <span className={`text-sm ${holdChanged ? 'font-medium text-ink' : 'text-ink-soft'}`}>Hold months</span>
+                            <span className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                aria-label="Decrease Hold months"
+                                onClick={() => stepHold(-1)}
+                                className="h-9 w-9 rounded-lg border border-line bg-white text-sm text-ink-soft hover:bg-warm-soft"
+                              >
+                                −
+                              </button>
+                              <input
+                                id="lender-test-holdMonths"
+                                data-lender-input="holdMonths"
+                                type="number"
+                                inputMode="numeric"
+                                aria-label="Hold months"
+                                min={6}
+                                max={18}
+                                step={1}
+                                value={draftHold}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  setDraftHold(raw);
+                                  if (raw === '') return;
+                                  const n = +raw;
+                                  if (!Number.isFinite(n)) return;
+                                  setActiveHold(Math.max(6, Math.min(18, Math.round(n))));
+                                }}
+                                onBlur={() => {
+                                  const n = +draftHold;
+                                  if (draftHold === '' || !Number.isFinite(n) || n < 6 || n > 18) {
+                                    setDraftHold(String(activeHold));
+                                  }
+                                }}
+                                className="h-9 w-16 rounded-lg border border-line bg-white px-2 text-right text-sm font-semibold tabular-nums text-ink outline-none focus:border-ink"
+                              />
+                              <span className="w-5 text-xs text-ink-soft">mo</span>
+                              <button
+                                type="button"
+                                aria-label="Increase Hold months"
+                                onClick={() => stepHold(1)}
+                                className="h-9 w-9 rounded-lg border border-line bg-white text-sm text-ink-soft hover:bg-warm-soft"
+                              >
+                                +
+                              </button>
+                            </span>
+                          </label>
+
+                          <label className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl bg-white px-3 py-2">
+                            <span className={`text-sm ${mgmtChanged ? 'font-medium text-ink' : 'text-ink-soft'}`}>Management %</span>
+                            <span className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                aria-label="Decrease Management %"
+                                onClick={() => stepMgmt(-1)}
+                                className="h-9 w-9 rounded-lg border border-line bg-white text-sm text-ink-soft hover:bg-warm-soft"
+                              >
+                                −
+                              </button>
+                              <input
+                                id="lender-test-mgmtFeePct"
+                                data-lender-input="mgmtFeePct"
+                                type="number"
+                                inputMode="decimal"
+                                aria-label="Management %"
+                                min={0}
+                                max={15}
+                                step={0.1}
+                                value={draftMgmt}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  setDraftMgmt(raw);
+                                  if (raw === '') return;
+                                  const n = +raw;
+                                  if (!Number.isFinite(n)) return;
+                                  setActiveMgmt(Math.max(0, Math.min(15, n)));
+                                }}
+                                onBlur={() => {
+                                  const n = +draftMgmt;
+                                  if (draftMgmt === '' || !Number.isFinite(n) || n < 0 || n > 15) {
+                                    setDraftMgmt(String(activeMgmt));
+                                  }
+                                }}
+                                className="h-9 w-16 rounded-lg border border-line bg-white px-2 text-right text-sm font-semibold tabular-nums text-ink outline-none focus:border-ink"
+                              />
+                              <span className="w-5 text-xs text-ink-soft">%</span>
+                              <button
+                                type="button"
+                                aria-label="Increase Management %"
+                                onClick={() => stepMgmt(1)}
+                                className="h-9 w-9 rounded-lg border border-line bg-white text-sm text-ink-soft hover:bg-warm-soft"
+                              >
+                                +
+                              </button>
+                            </span>
+                          </label>
+                        </div>
+
                         <div>
                           <label htmlFor="market-rent-what-if" className="flex items-center justify-between text-sm font-medium text-ink">
                             <span>What if rent is</span>
@@ -1146,6 +1333,10 @@ export default function LenderTerms({
                                 setActiveRent(resolvedDefaultRent);
                                 setActiveUnits(pkg.units);
                                 setTestParticipation(null);
+                                if (typeof onHoldMonthsChange === 'function') onHoldMonthsChange(null);
+                                else setInternalHold(resolvedDefaultHold);
+                                if (typeof onMgmtFeePctChange === 'function') onMgmtFeePctChange(null);
+                                else setInternalMgmt(null);
                               }}
                               className="text-xs font-medium text-ink underline underline-offset-4"
                             >

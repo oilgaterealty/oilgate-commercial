@@ -1,7 +1,7 @@
 import { buyerName } from '../lib/people.js';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
-import { evaluate, money, moneyCents, valueSummary } from '../lib/dealmath.js';
+import { computeOpex, evaluate, money, moneyCents, resolveCapRate, resolveHoldMonths, valueSummary } from '../lib/dealmath.js';
 import { GLOSSARY, abbrLines } from '../lib/glossary.js';
 
 const pickCanonicalObj = (...items) => items.find((x) => x && typeof x === 'object' && Object.keys(x).length > 0) || null;
@@ -294,6 +294,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
   const [sharedUnits, setSharedUnits] = useState(10);
   const [localHoldMonths, setLocalHoldMonths] = useState(null);
   const [localMgmtFeePct, setLocalMgmtFeePct] = useState(null);
+  const [termsFocus, setTermsFocus] = useState(null);
   const [protectionsOpen, setProtectionsOpen] = useState(false);
   const [planStepsOpen, setPlanStepsOpen] = useState({});
 
@@ -302,8 +303,12 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
   }, [base?.rent]);
 
   useEffect(() => {
+    setLocalHoldMonths(null);
+  }, [base?.holdMonths]);
+
+  useEffect(() => {
     setLocalMgmtFeePct(null);
-  }, [base?.opex?.mgmtFeePct]);
+  }, [base?.opex?.mgmtFeePct, base?.opex?.mgmtHelpAnnual]);
 
   useEffect(() => {
     if (LENDER_LENSES[urlLens]) setLenderLens(urlLens);
@@ -459,6 +464,23 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
         role: 'lender',
       })
     : null;
+  const savedHoldMonths = typeof resolveHoldMonths === 'function'
+    ? resolveHoldMonths({ base: effectiveBase, guide: rawGuide })
+    : (effectiveBase?.holdMonths ?? rawGuide?.refi?.month ?? 12);
+  const activeHoldMonths = localHoldMonths !== null ? localHoldMonths : savedHoldMonths;
+  const savedOpexCalc = opexSource && typeof computeOpex === 'function'
+    ? computeOpex({
+        opex: opexSource,
+        laundry: laundrySource,
+        units: 10,
+        rentedUnits: 10,
+        grossRentMonthly: 10 * baseDefaultRent,
+        applyVacancy: true,
+        capRate: typeof resolveCapRate === 'function' ? resolveCapRate(effectiveBase.valueCapRate ?? opexSource?.capRate) : 9,
+      })
+    : null;
+  const savedMgmtFeePct = savedOpexCalc?.displayMgmtFeePct ?? (opexSource?.mgmtFeePct ?? 0);
+  const activeMgmtFeePct = localMgmtFeePct !== null ? localMgmtFeePct : (lenderCompare?.snapshot?.mgmtFeePct ?? savedMgmtFeePct);
   const fallbackRent = !isRentValue(effectiveGuide?.rentValue) ? buildFallbackRentValue(activeBase, pkg) : null;
 
   const heroFigure = lenderLens === 'dscr'
@@ -904,6 +926,13 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
               unitsRented={sharedUnits}
               onUnitsRentedChange={setSharedUnits}
               defaultRent={baseDefaultRent}
+              holdMonths={activeHoldMonths}
+              defaultHoldMonths={savedHoldMonths}
+              onHoldMonthsChange={setLocalHoldMonths}
+              mgmtFeePct={activeMgmtFeePct}
+              defaultMgmtFeePct={savedMgmtFeePct}
+              onMgmtFeePctChange={setLocalMgmtFeePct}
+              focusRequest={termsFocus}
             />
           </section>
 
@@ -914,10 +943,10 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                 {lenderCompare?.snapshot && (
                   <DealSnapshotCard
                     snapshot={lenderCompare.snapshot}
-                    holdMonths={lenderCompare.horizonMonths}
-                    onHoldMonthsChange={setLocalHoldMonths}
-                    mgmtFeePct={lenderCompare.snapshot.mgmtFeePct}
-                    onMgmtFeePctChange={setLocalMgmtFeePct}
+                    onJumpToInput={(field) => {
+                      jumpTo('terms', root);
+                      setTermsFocus({ field, seq: Date.now() });
+                    }}
                   />
                 )}
                 {lenderLens === 'private' ? (

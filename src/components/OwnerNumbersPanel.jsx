@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { BASE_DEFAULTS, DEFAULT_LAUNDRY, STRUCTURES, evaluate, money, normalizeLaundry, syncOpexOverride, validateFieldValue, valueSummary } from '../lib/dealmath.js';
+import { useEffect, useRef, useState } from 'react';
+import { BASE_DEFAULTS, DEFAULT_LAUNDRY, STRUCTURES, evaluate, money, normalizeLaundry, resolveHoldMonths, syncOpexOverride, validateFieldValue, valueSummary } from '../lib/dealmath.js';
 import { useDealModel } from '../lib/useDealModel.js';
 import { Card, CardTitle, Empty, OverlayTrigger } from './Shell.jsx';
 
@@ -16,6 +16,13 @@ const numVal = (v, fallback = 0) => (v === '' || v === null || v === undefined |
 
 function ControlRow({ field, label, unit = '$', value, step = 100, min = 0, max, onChange }) {
   const [err, setErr] = useState('');
+  const shown = value === undefined || value === null ? '' : value;
+  const [draft, setDraft] = useState(() => (shown === '' ? '' : String(shown)));
+
+  useEffect(() => {
+    setDraft(shown === '' ? '' : String(shown));
+  }, [shown]);
+
   if (unit === 'bool') {
     const checked = Boolean(value);
     return (
@@ -30,11 +37,10 @@ function ControlRow({ field, label, unit = '$', value, step = 100, min = 0, max,
       </label>
     );
   }
-  const shown = value === undefined || value === null ? '' : value;
-  const applyVal = (next) => {
+  const applyVal = (next, rawStr = null) => {
+    if (rawStr !== null) setDraft(rawStr);
     if (next === '') {
       setErr('');
-      onChange('');
       return;
     }
     const check = typeof validateFieldValue === 'function' ? validateFieldValue(field, next) : { valid: Number.isFinite(+next), value: +next, reason: 'Enter a valid number.' };
@@ -51,11 +57,21 @@ function ControlRow({ field, label, unit = '$', value, step = 100, min = 0, max,
       return;
     }
     setErr('');
+    if (rawStr === null) setDraft(String(check.value));
     onChange(check.value);
   };
   const bump = (dir) => {
     const next = Math.round((numVal(shown, 0) + dir * step) * 100) / 100;
-    applyVal(min !== undefined ? Math.max(min, next) : next);
+    const clamped = min !== undefined ? Math.max(min, max !== undefined ? Math.min(max, next) : next) : (max !== undefined ? Math.min(max, next) : next);
+    applyVal(clamped);
+  };
+  const handleBlur = () => {
+    const n = +draft;
+    const invalid = draft === '' || !Number.isFinite(n) || (min !== undefined && n < min) || (max !== undefined && n > max);
+    if (invalid) {
+      setDraft(shown === '' ? '' : String(shown));
+      setErr('');
+    }
   };
   return (
     <div className="py-1.5">
@@ -68,12 +84,17 @@ function ControlRow({ field, label, unit = '$', value, step = 100, min = 0, max,
             <input
               type="number"
               aria-label={label}
+              data-owner-field={field || undefined}
               inputMode={unit === 'n' ? 'numeric' : 'decimal'}
               min={min}
               max={max}
               step={step}
-              value={shown}
-              onChange={(e) => applyVal(e.target.value === '' ? '' : +e.target.value)}
+              value={draft}
+              onChange={(e) => {
+                const raw = e.target.value;
+                applyVal(raw === '' ? '' : +raw, raw);
+              }}
+              onBlur={handleBlur}
               className={`h-9 w-24 rounded-lg border border-line bg-white text-right text-sm font-medium outline-none focus:border-ink sm:w-28 ${unit === '$' ? 'pl-5 pr-2' : 'px-2'}`}
             />
           </span>
@@ -92,13 +113,32 @@ export default function OwnerNumbersPanel({
   lockedOfferId = null,
   hideSummary = false,
   heading = 'All numbers (live across every view)',
+  focusRequest = null,
 }) {
   const model = useDealModel(deal, { owner: true });
+  const rootRef = useRef(null);
   const [openGroups, setOpenGroups] = useState({});
   const [selectedOfferId, setSelectedOfferId] = useState(lockedOfferId || null);
   const [rentErr, setRentErr] = useState('');
 
   const { offers, base, setBase, plan, setPlan, patchOffer, saved, error, failedWrites, retryFailed, providerConflict, refresh } = model;
+
+  useEffect(() => {
+    if (!focusRequest?.seq || !focusRequest?.group) return;
+    if (Array.isArray(allowedGroups) && allowedGroups.length > 0 && !allowedGroups.includes(focusRequest.group)) return;
+    setOpenGroups((prev) => ({ ...prev, [focusRequest.group]: true }));
+    if (typeof requestAnimationFrame !== 'undefined' && focusRequest.field) {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          const el = rootRef.current?.querySelector(`[data-owner-field="${focusRequest.field}"]`);
+          if (el) {
+            el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+            el.focus?.();
+          }
+        });
+      });
+    }
+  }, [focusRequest?.seq, focusRequest?.group, focusRequest?.field, allowedGroups]);
 
   useEffect(() => {
     if (lockedOfferId) {
@@ -198,7 +238,7 @@ export default function OwnerNumbersPanel({
     : GROUPS;
 
   return (
-    <div className="space-y-3">
+    <div ref={rootRef} className="space-y-3">
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
 
       {!hideSummary && (
@@ -355,8 +395,6 @@ export default function OwnerNumbersPanel({
                         onChange={(v) => setOpexField('snowLawnAnnual', v)} />
                       <ControlRow label="Cameras / yr ($)" unit="$" step={50} value={opexObj.camerasAnnual ?? 0}
                         onChange={(v) => setOpexField('camerasAnnual', v)} />
-                      <ControlRow label="Management / admin / yr ($)" unit="$" step={100} value={opexObj.mgmtHelpAnnual ?? 0}
-                        onChange={(v) => setOpexField('mgmtHelpAnnual', v)} />
                       <ControlRow field="mgmtFeePct" label="Management (%)" unit="%" step={0.1} min={0} max={15} value={o?.opexCalc?.displayMgmtFeePct ?? opexObj.mgmtFeePct ?? 0}
                         onChange={(v) => setOpexField('mgmtFeePct', v)} />
                       <ControlRow label="Empty unit utilities / mo ($)" unit="$" step={5} value={effectiveBase.emptyUnitUtilMo}
@@ -517,9 +555,9 @@ export default function OwnerNumbersPanel({
                         onChange={(v) => setBase({ ...effectiveBase, bridgeRate: v })} />
                       <ControlRow field="bridgeDeferredMonths" label="Bridge deferred months" unit="n" step={1} value={effectiveBase.bridgeDeferredMonths ?? plan?.bridgeDeferredMonths}
                         onChange={(v) => setBase({ ...effectiveBase, bridgeDeferredMonths: v })} />
-                      <ControlRow field="holdMonths" label="Hold months" unit="n" step={1} min={6} max={18} value={effectiveBase.holdMonths ?? plan?.refiMonth ?? 12}
+                      <ControlRow field="holdMonths" label="Hold months" unit="n" step={1} min={6} max={18} value={resolveHoldMonths({ base: effectiveBase, plan })}
                         onChange={(v) => {
-                          const hm = v === '' ? 12 : Math.max(6, Math.min(18, Math.round(+v)));
+                          const hm = v === '' ? resolveHoldMonths({ base: effectiveBase, plan }) : Math.max(6, Math.min(18, Math.round(+v)));
                           setBase({ ...effectiveBase, holdMonths: hm, bridgeTermMonths: hm });
                         }} />
                       <ControlRow field="bridgeTermMonths" label="Bridge term (months)" unit="n" step={1} min={1} value={effectiveBase.bridgeTermMonths ?? plan?.bridgeTermMonths}

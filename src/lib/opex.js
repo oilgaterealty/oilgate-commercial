@@ -9,6 +9,23 @@ export function parseOptionalMgmtFeePct(raw) {
   return Math.min(15, Math.max(0, n));
 }
 
+export function resolveHoldMonths({ base = null, plan = null, guide = null, holdMonths = null } = {}) {
+  const candidates = [
+    holdMonths,
+    base?.holdMonths,
+    plan?.refiMonth,
+    guide?.refi?.month,
+    guide?.holdSchedule?.defaultHoldMonths,
+    base?.bridgeTermMonths,
+  ];
+  for (const c of candidates) {
+    if (c !== undefined && c !== null && c !== '' && Number.isFinite(+c) && +c >= 1) {
+      return Math.max(1, Math.round(+c));
+    }
+  }
+  return 12;
+}
+
 export const DEFAULT_CAP_RATE = 9;
 
 // Shared cap-rate normalizer across operating(), valueSummary(), refi(), rentValue(), and buildLenderPackage().

@@ -1,6 +1,6 @@
 import { buyerName } from '../lib/people.js';
-import { useState } from 'react';
-import { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, evaluate, money, operating, pct, syncOpexOverride, validateFieldValue, valueSummary } from '../lib/dealmath.js';
+import { useEffect, useState } from 'react';
+import { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, evaluate, money, operating, pct, resolveHoldMonths, syncOpexOverride, validateFieldValue, valueSummary } from '../lib/dealmath.js';
 import { useDealModel } from '../lib/useDealModel.js';
 import { sendToOwner } from './Messages.jsx';
 import OperatingBreakdown from './OperatingBreakdown.jsx';
@@ -48,6 +48,12 @@ export function whatIfMessage(original, base, offers = [], role = 'owner') {
     if (['units', 'planOffer', 'askPrice', 'ourOffer'].includes(k) || !(k in BASE_DEFAULTS) || original.base[k] === base[k]) continue;
     lines.push(`- ${LABEL[k] || k}: ${original.base[k] ?? 'blank'} → ${base[k]}`);
   }
+  if (original.base?.holdMonths !== base?.holdMonths && base?.holdMonths !== undefined) {
+    lines.push(`- Hold months: ${original.base?.holdMonths ?? 12} → ${base.holdMonths}`);
+  }
+  if ((original.base?.opex?.mgmtFeePct ?? null) !== (base?.opex?.mgmtFeePct ?? null)) {
+    lines.push(`- Management (%): ${original.base?.opex?.mgmtFeePct ?? 'saved'} → ${base?.opex?.mgmtFeePct ?? 'saved'}%`);
+  }
   for (const o of list) {
     const before = (original.list || []).find((x) => x.id === o.id);
     if (!before) { lines.push(`- Added a new option: ${o.name}`); continue; }
@@ -81,25 +87,52 @@ export function whatIfMessage(original, base, offers = [], role = 'owner') {
   return lines.join('\n');
 }
 
-function WhatIfRow({ field, label, unit, value, onChange, changed, step: stepProp }) {
+function WhatIfRow({ field, label, unit, value, onChange, changed, step: stepProp, inputId, min, max }) {
   const step = stepProp ?? stepFor(unit, label);
   const v = value ?? '';
   const [err, setErr] = useState('');
-  const applyVal = (next) => {
+  const [draft, setDraft] = useState(() => (v === '' ? '' : String(v)));
+
+  useEffect(() => {
+    setDraft(v === '' ? '' : String(v));
+  }, [v]);
+
+  const applyVal = (next, rawStr = null) => {
+    if (rawStr !== null) setDraft(rawStr);
     if (next === '') {
       setErr('');
-      onChange('');
       return;
     }
-    const check = typeof validateFieldValue === 'function' ? validateFieldValue(field, next) : { valid: Number.isFinite(+next), reason: 'Enter a valid number.' };
+    const check = typeof validateFieldValue === 'function' ? validateFieldValue(field, next) : { valid: Number.isFinite(+next), value: +next, reason: 'Enter a valid number.' };
     if (!check.valid) {
       setErr(check.reason);
       return;
     }
+    if (min !== undefined && check.value < min) {
+      setErr(`${label} must be at least ${min}.`);
+      return;
+    }
+    if (max !== undefined && check.value > max) {
+      setErr(`${label} must be at most ${max}.`);
+      return;
+    }
     setErr('');
+    if (rawStr === null) setDraft(String(check.value));
     onChange(check.value);
   };
-  const bump = (d) => applyVal(Math.round((+v + d * step) * 100) / 100);
+  const bump = (d) => {
+    const next = Math.round((+v + d * step) * 100) / 100;
+    const clamped = min !== undefined ? Math.max(min, max !== undefined ? Math.min(max, next) : next) : (max !== undefined ? Math.min(max, next) : next);
+    applyVal(clamped);
+  };
+  const handleBlur = () => {
+    const n = +draft;
+    const invalid = draft === '' || !Number.isFinite(n) || (min !== undefined && n < min) || (max !== undefined && n > max);
+    if (invalid) {
+      setDraft(v === '' ? '' : String(v));
+      setErr('');
+    }
+  };
   return (
     <div className="py-1.5">
       <label className="flex min-h-[40px] items-center justify-between gap-2">
@@ -108,7 +141,12 @@ function WhatIfRow({ field, label, unit, value, onChange, changed, step: stepPro
           <button type="button" aria-label={`Lower ${label}`} onClick={() => bump(-1)} className="h-10 w-10 rounded-lg border border-line text-ink-soft hover:bg-warm-soft">−</button>
           <span className="relative">
             {unit === '$' && <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-ink-soft">$</span>}
-            <input type="number" inputMode={unit === 'n' ? 'numeric' : 'decimal'} value={v} step={step} onChange={(e) => applyVal(e.target.value === '' ? '' : +e.target.value)}
+            <input id={inputId} type="number" inputMode={unit === 'n' ? 'numeric' : 'decimal'} min={min} max={max} value={draft} step={step}
+              onChange={(e) => {
+                const raw = e.target.value;
+                applyVal(raw === '' ? '' : +raw, raw);
+              }}
+              onBlur={handleBlur}
               className={`h-10 w-24 rounded-lg border border-line bg-white text-right text-sm outline-none focus:border-ink sm:w-28 ${unit === '$' ? 'pl-5 pr-2' : 'px-2'}`} />
           </span>
           <span className="w-4 text-xs text-ink-soft">{unit === '%' ? '%' : unit === 'x' ? 'x' : ''}</span>
@@ -121,14 +159,55 @@ function WhatIfRow({ field, label, unit, value, onChange, changed, step: stepPro
 }
 
 // Local-only building numbers what-if card for non-owner roles (such as the realtor) with Send to buyer.
-export function WhatIfNumbers({ deal, me, role, preview, planRepairBudget = 0 }) {
-  const model = useDealModel(deal, { owner: false, onlyShared: preview ? role : undefined });
+export function WhatIfNumbers({
+  deal,
+  me,
+  role,
+  preview,
+  planRepairBudget = 0,
+  model: externalModel = null,
+  guide = null,
+  focusRequest = null,
+  hideSendBar = false,
+}) {
+  const internalModel = useDealModel(deal, { owner: false, onlyShared: preview ? role : undefined });
+  const model = externalModel || internalModel;
   const { base, setBase } = model;
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!focusRequest?.seq) return;
+    setOpen(true);
+    if (focusRequest.field && typeof document !== 'undefined' && typeof requestAnimationFrame !== 'undefined') {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          const el = document.getElementById(`whatif-${focusRequest.field}`);
+          if (el) {
+            el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+            el.focus?.();
+          }
+        });
+      });
+    }
+  }, [focusRequest?.seq, focusRequest?.field]);
+
   const rehabEdited = Boolean(model.original && base.rehab !== model.original.base?.rehab);
-  const effectiveBase = planRepairBudget > 0 && !rehabEdited ? { ...base, rehab: planRepairBudget } : base;
-  const effectiveOriginal = model.original && planRepairBudget > 0
-    ? { ...model.original, base: { ...model.original.base, rehab: planRepairBudget } }
+  const effectiveBase = {
+    ...base,
+    ...(planRepairBudget > 0 && !rehabEdited ? { rehab: planRepairBudget } : {}),
+    ...(guide?.opex && !base?.opex ? { opex: guide.opex } : {}),
+    ...(guide?.laundry && !base?.laundry ? { laundry: guide.laundry } : {}),
+  };
+  const effectiveOriginal = model.original
+    ? {
+        ...model.original,
+        base: {
+          ...model.original.base,
+          ...(planRepairBudget > 0 ? { rehab: planRepairBudget } : {}),
+          ...(guide?.opex && !model.original.base?.opex ? { opex: guide.opex } : {}),
+          ...(guide?.laundry && !model.original.base?.laundry ? { laundry: guide.laundry } : {}),
+        },
+      }
     : model.original;
   const o = operating({ ...effectiveBase, units: 10 });
   const val = valueSummary({ base: { ...o.b, ...effectiveBase }, noi: o.noi, units: 10 });
@@ -137,9 +216,18 @@ export function WhatIfNumbers({ deal, me, role, preview, planRepairBudget = 0 })
     ? (val.income ?? o.b.value)
     : (o.b.value > 0 && (!model.touched || valueChanged) ? o.b.value : (val.income ?? o.b.value));
   const fields = role === 'owner' ? BASE_FIELDS : BASE_FIELDS.filter(([k]) => !String(k).startsWith('refi'));
+  const savedHoldMonths = typeof resolveHoldMonths === 'function'
+    ? resolveHoldMonths({ base: effectiveOriginal?.base, guide })
+    : (effectiveOriginal?.base?.holdMonths ?? guide?.refi?.month ?? 12);
+  const activeHoldMonths = typeof resolveHoldMonths === 'function'
+    ? resolveHoldMonths({ base: effectiveBase, guide })
+    : (effectiveBase?.holdMonths ?? guide?.refi?.month ?? 12);
+  const savedMgmtFeePct = effectiveOriginal?.base?.opex?.mgmtFeePct ?? guide?.opex?.mgmtFeePct ?? null;
   return (
     <>
-      <SendWhatIf deal={deal} me={me} role={role} preview={preview} model={{ ...model, base: effectiveBase, original: effectiveOriginal }} />
+      {!hideSendBar && (
+        <SendWhatIf deal={deal} me={me} role={role} preview={preview} model={{ ...model, base: effectiveBase, original: effectiveOriginal }} />
+      )}
       <Card>
         <CardTitle>What-if numbers</CardTitle>
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -181,33 +269,44 @@ export function WhatIfNumbers({ deal, me, role, preview, planRepairBudget = 0 })
           </button>
           {open && (
             <div className="mt-3 grid gap-x-8 md:grid-cols-2">
-              {fields.map(([k, l, u]) => (
-                <WhatIfRow key={k} field={k} label={l} unit={u} value={effectiveBase[k] ?? BASE_DEFAULTS[k]} changed={effectiveBase[k] !== undefined && effectiveBase[k] !== BASE_DEFAULTS[k]}
-                  onChange={(v) => {
-                    const next = syncOpexOverride ? syncOpexOverride(base, k, v) : { ...base, [k]: v };
-                    setBase(k === 'value' ? { ...next, _valueOverride: true } : next);
-                  }} />
-              ))}
+              {fields.map(([k, l, u]) => {
+                const baseline = effectiveOriginal?.base?.[k] ?? BASE_DEFAULTS[k];
+                const curVal = effectiveBase[k] ?? BASE_DEFAULTS[k];
+                return (
+                  <WhatIfRow key={k} field={k} label={l} unit={u} value={curVal} changed={curVal !== baseline}
+                    onChange={(v) => {
+                      const next = syncOpexOverride ? syncOpexOverride(effectiveBase, k, v) : { ...effectiveBase, [k]: v };
+                      setBase(k === 'value' ? { ...next, _valueOverride: true } : next);
+                    }} />
+                );
+              })}
               <WhatIfRow
+                inputId="whatif-mgmtFeePct"
                 field="mgmtFeePct"
                 label="Management (%)"
                 unit="%"
                 step={0.1}
+                min={0}
+                max={15}
                 value={o.opexCalc?.displayMgmtFeePct ?? 0}
-                changed={(effectiveBase.opex?.mgmtFeePct ?? null) !== (effectiveOriginal?.base?.opex?.mgmtFeePct ?? null)}
+                changed={(effectiveBase.opex?.mgmtFeePct ?? null) !== savedMgmtFeePct}
                 onChange={(v) => {
                   const next = syncOpexOverride ? syncOpexOverride(effectiveBase, 'mgmtFeePct', v) : { ...effectiveBase, mgmtFeePct: v };
                   setBase(next);
                 }}
               />
               <WhatIfRow
+                inputId="whatif-holdMonths"
                 field="holdMonths"
                 label="Hold months"
                 unit="n"
-                value={effectiveBase.holdMonths ?? 12}
-                changed={effectiveBase.holdMonths !== undefined && +effectiveBase.holdMonths !== 12}
+                step={1}
+                min={6}
+                max={18}
+                value={activeHoldMonths}
+                changed={activeHoldMonths !== savedHoldMonths}
                 onChange={(v) => {
-                  const hm = v === '' ? 12 : Math.max(6, Math.min(18, Math.round(+v)));
+                  const hm = v === '' ? savedHoldMonths : Math.max(6, Math.min(18, Math.round(+v)));
                   setBase({ ...effectiveBase, holdMonths: hm, bridgeTermMonths: hm });
                 }}
               />

@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { Badge, Card, OverlayTrigger } from './Shell.jsx';
 import { GlossaryText } from './GlossaryTerm.jsx';
 
@@ -65,145 +64,47 @@ function SnapshotPlanColumn({ plan, badgeText, borderCls }) {
 }
 
 // One-glance Deal Snapshot (1A vs 1B) for Owner, Reviewer, Realtor, and Lender.
+// Results-only: inputs live in each role's numbers/terms panel; header chips jump there when wired.
 // Never imported by Seller views. No visible subtext; formulas & abbreviations open in overlays.
-export default function DealSnapshotCard({
-  snapshot,
-  holdMonths,
-  onHoldMonthsChange,
-  mgmtFeePct,
-  onMgmtFeePctChange,
-  contingencyTotal = 0,
-  contingencyUsed = false,
-  onContingencyToggle = null,
-}) {
+export default function DealSnapshotCard({ snapshot, onJumpToInput = null }) {
   if (!snapshot?.plan1A || !snapshot?.plan1B) return null;
 
-  const activeHold = holdMonths ?? snapshot.holdMonths ?? 12;
-  const activeMgmt = mgmtFeePct ?? snapshot.mgmtFeePct ?? 0;
-  const [draftMgmt, setDraftMgmt] = useState(() => String(activeMgmt));
-
-  useEffect(() => {
-    setDraftMgmt(String(activeMgmt));
-  }, [activeMgmt]);
-
-  const stepHold = (dir) => {
-    if (!onHoldMonthsChange) return;
-    const base = Number.isFinite(+activeHold) ? +activeHold : 12;
-    const next = Math.max(6, Math.min(18, Math.round(base + dir)));
-    onHoldMonthsChange(next);
-  };
-
-  const handleHoldInput = (raw) => {
-    if (!onHoldMonthsChange) return;
-    if (raw === '') return;
-    const n = +raw;
-    if (!Number.isFinite(n)) return;
-    onHoldMonthsChange(Math.max(6, Math.min(18, Math.round(n))));
-  };
-
-  const handleMgmtInput = (raw) => {
-    setDraftMgmt(raw);
-    if (!onMgmtFeePctChange) return;
-    if (raw === '') return;
-    const n = +raw;
-    if (!Number.isFinite(n)) return;
-    onMgmtFeePctChange(Math.max(0, Math.min(15, n)));
-  };
-
-  const handleMgmtBlur = () => {
-    if (draftMgmt === '') {
-      setDraftMgmt(String(activeMgmt));
-    }
-  };
+  const canJump = typeof onJumpToInput === 'function';
+  const jumpPillCls = 'inline-flex min-h-[28px] items-center rounded-full border border-line bg-warm-soft px-2.5 py-0.5 text-xs font-semibold text-ink underline decoration-dotted underline-offset-2 hover:border-ink transition';
+  const staticPillCls = 'inline-flex min-h-[28px] items-center rounded-full bg-warm-soft px-2.5 py-0.5 text-xs font-semibold text-ink';
 
   return (
     <section data-deal-snapshot className="space-y-3 rounded-3xl border border-line bg-white p-3.5 sm:p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-display text-lg font-semibold text-ink sm:text-xl">Deal snapshot</h3>
-          <span className="rounded-full bg-warm-soft px-2.5 py-0.5 text-xs font-semibold text-ink">
-            {snapshot.refiLtv}% <GlossaryText text="LTV" /> · {snapshot.holdMonths} mo
+          <span className={staticPillCls}>
+            {snapshot.refiLtv}% <GlossaryText text="LTV" />
           </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          {onHoldMonthsChange && (
-            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-ink">
-              <span className="text-ink-soft">Hold months</span>
-              <span className="inline-flex items-center gap-1">
-                <button
-                  type="button"
-                  aria-label="Decrease Hold months"
-                  onClick={() => stepHold(-1)}
-                  className="h-8 w-8 rounded-lg border border-line bg-white text-sm text-ink-soft hover:bg-warm-soft"
-                >
-                  −
-                </button>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  aria-label="Hold months"
-                  data-snapshot-input="holdMonths"
-                  min={6}
-                  max={18}
-                  step={1}
-                  value={activeHold}
-                  onChange={(e) => handleHoldInput(e.target.value)}
-                  className="h-8 w-14 rounded-lg border border-line bg-white px-2 text-right text-sm font-semibold tabular-nums text-ink outline-none focus:border-ink"
-                />
-                <button
-                  type="button"
-                  aria-label="Increase Hold months"
-                  onClick={() => stepHold(1)}
-                  className="h-8 w-8 rounded-lg border border-line bg-white text-sm text-ink-soft hover:bg-warm-soft"
-                >
-                  +
-                </button>
-              </span>
-            </label>
-          )}
-
-          {onMgmtFeePctChange && (
-            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-ink">
-              <span className="text-ink-soft">Management %</span>
-              <span className="inline-flex items-center gap-1">
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  aria-label="Management %"
-                  data-snapshot-input="mgmtFeePct"
-                  min={0}
-                  max={15}
-                  step={0.1}
-                  value={draftMgmt}
-                  onChange={(e) => handleMgmtInput(e.target.value)}
-                  onBlur={handleMgmtBlur}
-                  className="h-8 w-16 rounded-lg border border-line bg-white px-2 text-right text-sm font-semibold tabular-nums text-ink outline-none focus:border-ink"
-                />
-                <span className="text-xs text-ink-soft">%</span>
-              </span>
-            </label>
-          )}
-
-          {onContingencyToggle && contingencyTotal > 0 && (
-            <div className="inline-flex rounded-full border border-line bg-paper p-0.5 text-xs" role="group" aria-label="Snapshot contingency treatment">
+          {canJump ? (
+            <>
               <button
                 type="button"
-                onClick={() => onContingencyToggle(false)}
-                aria-pressed={!contingencyUsed}
-                className={`rounded-full px-2.5 py-1 font-medium transition ${!contingencyUsed ? 'bg-ink text-white' : 'text-ink-soft hover:text-ink'}`}
+                data-snapshot-jump="holdMonths"
+                onClick={() => onJumpToInput('holdMonths')}
+                className={jumpPillCls}
               >
-                Contingency unused
+                {snapshot.holdMonths} mo
               </button>
               <button
                 type="button"
-                onClick={() => onContingencyToggle(true)}
-                aria-pressed={contingencyUsed}
-                className={`rounded-full px-2.5 py-1 font-medium transition ${contingencyUsed ? 'bg-ink text-white' : 'text-ink-soft hover:text-ink'}`}
+                data-snapshot-jump="mgmtFeePct"
+                onClick={() => onJumpToInput('mgmtFeePct')}
+                className={jumpPillCls}
               >
-                Contingency used
+                Mgmt {snapshot.mgmtFeePct}%
               </button>
-            </div>
+            </>
+          ) : (
+            <>
+              <span data-snapshot-label="holdMonths" className={staticPillCls}>{snapshot.holdMonths} mo</span>
+              <span data-snapshot-label="mgmtFeePct" className={staticPillCls}>Mgmt {snapshot.mgmtFeePct}%</span>
+            </>
           )}
         </div>
       </div>

@@ -9,7 +9,7 @@ import CostSummary from '../components/CostSummary.jsx';
 import UnitsRentedGuide, { isUnitsGuide } from '../components/UnitsRentedGuide.jsx';
 import { ExecutionPlanCard } from '../components/LeadOfferCard.jsx';
 import OwnerNumbersPanel from '../components/OwnerNumbersPanel.jsx';
-import { BASE_DEFAULTS, BASE_FIELDS, DEFAULT_LAUNDRY, KNOWN_BASE, STRUCTURES, buildLeadStory, applyGuideRefi, sharedRefiStory, evaluate, grade, money, normalizeLaundry, pct, syncOpexOverride, validateFieldValue, valueSummary } from '../lib/dealmath.js';
+import { BASE_DEFAULTS, BASE_FIELDS, DEFAULT_LAUNDRY, KNOWN_BASE, STRUCTURES, buildLeadStory, applyGuideRefi, sharedRefiStory, evaluate, grade, money, normalizeLaundry, pct, resolveHoldMonths, syncOpexOverride, validateFieldValue, valueSummary } from '../lib/dealmath.js';
 import { Card, Button, Badge, Empty, InfoTip, OverlayTrigger, GlossaryText as _GlossaryText } from '../components/Shell.jsx';
 import SharedPlanCards from '../components/SharedPlanCards.jsx';
 import DealSnapshotCard from '../components/DealSnapshotCard.jsx';
@@ -36,8 +36,15 @@ const loadCompareLib =
 
 const stepFor = (unit, label) => (unit === '%' ? 0.25 : unit === 'x' ? 0.05 : unit === 'n' ? 1 : /\/ mo/.test(label) ? 25 : 1000);
 
-function NumberRow({ field, label, unit, value, onChange, changed, locked, step: stepProp }) {
+function NumberRow({ field, label, unit, value, onChange, changed, locked, step: stepProp, inputId, min, max }) {
   const [err, setErr] = useState('');
+  const v = value ?? '';
+  const [draft, setDraft] = useState(() => (v === '' ? '' : String(v)));
+
+  useEffect(() => {
+    setDraft(v === '' ? '' : String(v));
+  }, [v]);
+
   if (unit === 'bool') {
     const checked = Boolean(value);
     if (locked) {
@@ -56,7 +63,6 @@ function NumberRow({ field, label, unit, value, onChange, changed, locked, step:
     );
   }
   const step = stepProp ?? stepFor(unit, label);
-  const v = value ?? '';
   if (locked) {
     const shown = unit === '$' ? money(+v) : unit === '%' ? `${v}%` : unit === 'x' ? `${v}x` : v;
     return (
@@ -66,21 +72,42 @@ function NumberRow({ field, label, unit, value, onChange, changed, locked, step:
       </div>
     );
   }
-  const applyVal = (next) => {
+  const applyVal = (next, rawStr = null) => {
+    if (rawStr !== null) setDraft(rawStr);
     if (next === '') {
       setErr('');
-      onChange('');
       return;
     }
-    const check = typeof validateFieldValue === 'function' ? validateFieldValue(field, next) : { valid: Number.isFinite(+next), reason: 'Enter a valid number.' };
+    const check = typeof validateFieldValue === 'function' ? validateFieldValue(field, next) : { valid: Number.isFinite(+next), value: +next, reason: 'Enter a valid number.' };
     if (!check.valid) {
       setErr(check.reason);
       return;
     }
+    if (min !== undefined && check.value < min) {
+      setErr(`${label} must be at least ${min}.`);
+      return;
+    }
+    if (max !== undefined && check.value > max) {
+      setErr(`${label} must be at most ${max}.`);
+      return;
+    }
     setErr('');
+    if (rawStr === null) setDraft(String(check.value));
     onChange(check.value);
   };
-  const bump = (d) => applyVal(Math.round((+v + d * step) * 100) / 100);
+  const bump = (d) => {
+    const next = Math.round((+v + d * step) * 100) / 100;
+    const clamped = min !== undefined ? Math.max(min, max !== undefined ? Math.min(max, next) : next) : (max !== undefined ? Math.min(max, next) : next);
+    applyVal(clamped);
+  };
+  const handleBlur = () => {
+    const n = +draft;
+    const invalid = draft === '' || !Number.isFinite(n) || (min !== undefined && n < min) || (max !== undefined && n > max);
+    if (invalid) {
+      setDraft(v === '' ? '' : String(v));
+      setErr('');
+    }
+  };
   return (
     <div className="py-1.5">
       <label className="flex min-h-[40px] items-center justify-between gap-2">
@@ -89,7 +116,12 @@ function NumberRow({ field, label, unit, value, onChange, changed, locked, step:
           <button type="button" onClick={() => bump(-1)} className="h-10 w-10 rounded-lg border border-line text-ink-soft hover:bg-warm-soft">−</button>
           <span className="relative">
             {unit === '$' && <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-ink-soft">$</span>}
-            <input type="number" inputMode={unit === 'n' ? 'numeric' : 'decimal'} value={v} step={step} onChange={(e) => applyVal(e.target.value === '' ? '' : +e.target.value)}
+            <input id={inputId} type="number" inputMode={unit === 'n' ? 'numeric' : 'decimal'} min={min} max={max} value={draft} step={step}
+              onChange={(e) => {
+                const raw = e.target.value;
+                applyVal(raw === '' ? '' : +raw, raw);
+              }}
+              onBlur={handleBlur}
               className={`h-10 w-24 rounded-lg border border-line bg-white text-right text-sm outline-none focus:border-ink sm:w-28 ${unit === '$' ? 'pl-5 pr-2' : 'px-2'}`} />
           </span>
           <span className="w-4 text-xs text-ink-soft">{unit === '%' ? '%' : unit === 'x' ? 'x' : ''}</span>
@@ -518,11 +550,26 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
   const [lenderLib, setLenderLib] = useState(null);
   const [compareLib, setCompareLib] = useState(null);
   const [compareContUsed, setCompareContUsed] = useState(false);
+  const [ownerFocus, setOwnerFocus] = useState(null);
+  const [sharedFocus, setSharedFocus] = useState(null);
   const [fetchedComps, setFetchedComps] = useState([]);
   const [fetchedLeadGuide, setFetchedLeadGuide] = useState(null);
   const canPlan = Boolean(owner && !onlyShared && canAccessDealPlan(SITE_KIND, role, preview) && loadPlanLib);
   const canComps = Boolean(owner || role === 'realtor' || role === 'reviewer');
   const comps = owner && storeComps?.length ? storeComps : fetchedComps;
+
+  useEffect(() => {
+    if (view !== 'edit' || !sharedFocus?.field || typeof document === 'undefined' || typeof requestAnimationFrame === 'undefined') return;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const el = document.getElementById(`whatif-${sharedFocus.field}`);
+        if (el) {
+          el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+          el.focus?.();
+        }
+      });
+    });
+  }, [sharedFocus?.seq, sharedFocus?.field, view]);
 
   useEffect(() => {
     let alive = true;
@@ -717,8 +764,12 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
     const bridgeCashLeft = bridgePkg?.refiCheck
       ? (bridgePkg.refiCheck.coversPayoff ? (bridgePkg.refiCheck.surplus || 0) : -(bridgePkg.refiCheck.shortfall || 0))
       : 0;
-    const setOwnerHoldMonths = (m) => setBase({ ...effectiveBase, holdMonths: m, bridgeTermMonths: m });
-    const setOwnerMgmtFeePct = (p) => setBase(syncOpexOverride ? syncOpexOverride(effectiveBase, 'mgmtFeePct', p) : { ...effectiveBase, mgmtFeePct: p });
+    const handleOwnerSnapshotJump = (field) => setOwnerFocus({
+      target: field === 'holdMonths' ? '1b' : '1a',
+      group: field === 'holdMonths' ? 'lender-refi' : 'operating-costs',
+      field,
+      seq: Date.now(),
+    });
 
     return (
       <div className="space-y-4">
@@ -738,13 +789,7 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
         {cmp?.snapshot && (
           <DealSnapshotCard
             snapshot={cmp.snapshot}
-            holdMonths={cmp.horizonMonths}
-            onHoldMonthsChange={setOwnerHoldMonths}
-            mgmtFeePct={cmp.snapshot.mgmtFeePct}
-            onMgmtFeePctChange={setOwnerMgmtFeePct}
-            contingencyTotal={cmp.contingencyTotal}
-            contingencyUsed={compareContUsed}
-            onContingencyToggle={setCompareContUsed}
+            onJumpToInput={handleOwnerSnapshotJump}
           />
         )}
 
@@ -869,6 +914,7 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
                     hideSummary
                     lockedOfferId={sellerOffer.id}
                     allowedGroups={['seller-note', 'rent-units', 'operating-costs', 'laundry-extras', 'repair-plan']}
+                    focusRequest={ownerFocus?.target === '1a' ? ownerFocus : null}
                   />
                   <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-sm">
                     {'share_realtor' in sellerOffer && (
@@ -991,6 +1037,7 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
                 deal={deal}
                 hideSummary
                 allowedGroups={['lender-refi', 'rent-units', 'operating-costs', 'laundry-extras', 'repair-plan']}
+                focusRequest={ownerFocus?.target === '1b' ? ownerFocus : null}
               />
             </div>
           </section>
@@ -1047,10 +1094,10 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
           {sharedCompare?.snapshot && (
             <DealSnapshotCard
               snapshot={sharedCompare.snapshot}
-              holdMonths={sharedCompare.horizonMonths}
-              onHoldMonthsChange={(m) => setBase({ ...effectiveBase, holdMonths: m, bridgeTermMonths: m })}
-              mgmtFeePct={sharedCompare.snapshot.mgmtFeePct}
-              onMgmtFeePctChange={(p) => setBase(syncOpexOverride ? syncOpexOverride(effectiveBase, 'mgmtFeePct', p) : { ...effectiveBase, mgmtFeePct: p })}
+              onJumpToInput={(field) => {
+                setView('edit');
+                setSharedFocus({ field, seq: Date.now() });
+              }}
             />
           )}
           {sharedCompare && (
@@ -1127,38 +1174,45 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
                     </div>
                   </>
                 )}
-                {!owner && cur && (
-                  <div className="mt-4 space-y-1 border-t border-line pt-3">
-                    <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-ink-soft">What-if rent &amp; refi</div>
-                    <NumberRow field="rent" label="Rent per unit ($)" unit="$" value={effectiveBase.rent ?? BASE_DEFAULTS.rent}
-                      changed={base.rent !== undefined && base.rent !== BASE_DEFAULTS.rent}
-                      onChange={(nv) => setBase(syncOpexOverride ? syncOpexOverride(base, 'rent', nv) : { ...base, rent: nv })} />
-                    <NumberRow field="units" label="Units rented" unit="n" value={effectiveBase.units ?? BASE_DEFAULTS.units}
-                      changed={base.units !== undefined && base.units !== BASE_DEFAULTS.units}
-                      onChange={(nv) => setBase({ ...base, units: Math.max(0, Math.min(10, Math.round(+nv || 0))) })} />
-                    <NumberRow field="waterBillBackPct" label="Water bill-back (%)" unit="%" value={+(effectiveBase.opex?.waterBillBackPct ?? 75)}
-                      changed={(effectiveBase.opex?.waterBillBackPct ?? 75) !== 75}
-                      onChange={(nv) => setBase({ ...base, opex: { ...(base.opex || {}), waterBillBackPct: nv } })} />
-                    <NumberRow field="mgmtFeePct" label="Management (%)" unit="%" step={0.1} value={sharedCompare?.snapshot?.mgmtFeePct ?? 0}
-                      changed={(effectiveBase.opex?.mgmtFeePct ?? null) !== (model.original?.base?.opex?.mgmtFeePct ?? effectiveLeadGuide?.opex?.mgmtFeePct ?? null)}
-                      onChange={(nv) => setBase(syncOpexOverride ? syncOpexOverride(effectiveBase, 'mgmtFeePct', nv) : { ...effectiveBase, mgmtFeePct: nv })} />
-                    <NumberRow field="holdMonths" label="Hold months" unit="n" value={+(effectiveBase.holdMonths ?? effectiveLeadGuide?.refi?.month ?? 12)}
-                      changed={base.holdMonths !== undefined && base.holdMonths !== (effectiveLeadGuide?.refi?.month ?? 12)}
-                      onChange={(nv) => {
-                        const hm = nv === '' ? 12 : Math.max(6, Math.min(18, Math.round(+nv)));
-                        setBase({ ...effectiveBase, holdMonths: hm, bridgeTermMonths: hm });
-                      }} />
-                    <NumberRow field="refiRate" label="Refinance rate (%)" unit="%" value={effectiveBase.refiRate ?? BASE_DEFAULTS.refiRate}
-                      changed={base.refiRate !== undefined && base.refiRate !== BASE_DEFAULTS.refiRate}
-                      onChange={(nv) => setBase({ ...base, refiRate: nv })} />
-                    <NumberRow field="refiLtv" label="Refinance LTV (%)" unit="%" value={effectiveBase.refiLtv ?? BASE_DEFAULTS.refiLtv}
-                      changed={base.refiLtv !== undefined && base.refiLtv !== BASE_DEFAULTS.refiLtv}
-                      onChange={(nv) => setBase({ ...base, refiLtv: nv })} />
-                    <NumberRow field="refiDscr" label="Refinance DSCR" unit="x" value={effectiveBase.refiDscr ?? BASE_DEFAULTS.refiDscr}
-                      changed={base.refiDscr !== undefined && base.refiDscr !== BASE_DEFAULTS.refiDscr}
-                      onChange={(nv) => setBase({ ...base, refiDscr: nv })} />
-                  </div>
-                )}
+                {!owner && cur && (() => {
+                  const origBase = model.original?.base || {};
+                  const savedHoldMonths = resolveHoldMonths({ base: origBase, guide: effectiveLeadGuide });
+                  const activeHoldMonths = resolveHoldMonths({ base: effectiveBase, guide: effectiveLeadGuide });
+                  const savedMgmtFeePct = origBase.opex?.mgmtFeePct ?? effectiveLeadGuide?.opex?.mgmtFeePct ?? null;
+                  const savedWaterBB = +(origBase.opex?.waterBillBackPct ?? effectiveLeadGuide?.opex?.waterBillBackPct ?? 75);
+                  return (
+                    <div className="mt-4 space-y-1 border-t border-line pt-3">
+                      <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-ink-soft">What-if rent &amp; refi</div>
+                      <NumberRow field="rent" label="Rent per unit ($)" unit="$" value={effectiveBase.rent ?? BASE_DEFAULTS.rent}
+                        changed={(effectiveBase.rent ?? BASE_DEFAULTS.rent) !== (origBase.rent ?? BASE_DEFAULTS.rent)}
+                        onChange={(nv) => setBase(syncOpexOverride ? syncOpexOverride(effectiveBase, 'rent', nv) : { ...effectiveBase, rent: nv })} />
+                      <NumberRow field="units" label="Units rented" unit="n" value={effectiveBase.units ?? BASE_DEFAULTS.units}
+                        changed={(effectiveBase.units ?? BASE_DEFAULTS.units) !== (origBase.units ?? BASE_DEFAULTS.units)}
+                        onChange={(nv) => setBase({ ...effectiveBase, units: Math.max(0, Math.min(10, Math.round(+nv || 0))) })} />
+                      <NumberRow field="waterBillBackPct" label="Water bill-back (%)" unit="%" value={+(effectiveBase.opex?.waterBillBackPct ?? 75)}
+                        changed={+(effectiveBase.opex?.waterBillBackPct ?? 75) !== savedWaterBB}
+                        onChange={(nv) => setBase({ ...effectiveBase, opex: { ...(effectiveBase.opex || {}), waterBillBackPct: nv } })} />
+                      <NumberRow inputId="whatif-mgmtFeePct" field="mgmtFeePct" label="Management (%)" unit="%" step={0.1} min={0} max={15} value={sharedCompare?.snapshot?.mgmtFeePct ?? o.opexCalc?.displayMgmtFeePct ?? 0}
+                        changed={(effectiveBase.opex?.mgmtFeePct ?? null) !== savedMgmtFeePct}
+                        onChange={(nv) => setBase(syncOpexOverride ? syncOpexOverride(effectiveBase, 'mgmtFeePct', nv) : { ...effectiveBase, mgmtFeePct: nv })} />
+                      <NumberRow inputId="whatif-holdMonths" field="holdMonths" label="Hold months" unit="n" step={1} min={6} max={18} value={activeHoldMonths}
+                        changed={activeHoldMonths !== savedHoldMonths}
+                        onChange={(nv) => {
+                          const hm = nv === '' ? savedHoldMonths : Math.max(6, Math.min(18, Math.round(+nv)));
+                          setBase({ ...effectiveBase, holdMonths: hm, bridgeTermMonths: hm });
+                        }} />
+                      <NumberRow field="refiRate" label="Refinance rate (%)" unit="%" value={effectiveBase.refiRate ?? BASE_DEFAULTS.refiRate}
+                        changed={(effectiveBase.refiRate ?? BASE_DEFAULTS.refiRate) !== (origBase.refiRate ?? BASE_DEFAULTS.refiRate)}
+                        onChange={(nv) => setBase({ ...effectiveBase, refiRate: nv })} />
+                      <NumberRow field="refiLtv" label="Refinance LTV (%)" unit="%" value={effectiveBase.refiLtv ?? BASE_DEFAULTS.refiLtv}
+                        changed={(effectiveBase.refiLtv ?? BASE_DEFAULTS.refiLtv) !== (origBase.refiLtv ?? BASE_DEFAULTS.refiLtv)}
+                        onChange={(nv) => setBase({ ...effectiveBase, refiLtv: nv })} />
+                      <NumberRow field="refiDscr" label="Refinance DSCR" unit="x" value={effectiveBase.refiDscr ?? BASE_DEFAULTS.refiDscr}
+                        changed={(effectiveBase.refiDscr ?? BASE_DEFAULTS.refiDscr) !== (origBase.refiDscr ?? BASE_DEFAULTS.refiDscr)}
+                        onChange={(nv) => setBase({ ...effectiveBase, refiDscr: nv })} />
+                    </div>
+                  );
+                })()}
               </Card>
               <div className="space-y-5">
                 <Results r={r} role={role} />
