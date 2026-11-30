@@ -214,7 +214,7 @@ function RealtorOverview({ deal, me, preview, root, onJump, onOpenPanel, offerSt
 
 // Consolidated 4-tab realtor workspace: Overview, The offer, Walkthrough, Deal room.
 // "readable" lifts small text to phone-friendly sizes (see index.css).
-export default function Realtor({ deal, me, member, preview, tab }) {
+export default function Realtor({ deal, me, member, preview = false, tab }) {
   const paySelection = useRealtorPaySelection(deal.id, me);
   const root = preview ? `#/d/${deal.slug}/view/realtor` : `#/d/${deal.slug}`;
   const [panel, setPanel] = useState(() => PANEL_ALIASES[tab] || null);

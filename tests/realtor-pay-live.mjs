@@ -78,6 +78,7 @@ try {
   const owner = await pageFor('owner');
   const card = owner.locator('[data-owner-realtor-pay]');
   await expect(card).toContainText('Option 1: $600/unit ($6,000)');
+  await expect(card).toContainText('Alexis QA');
   await expect(card.locator('time')).toHaveCount(1);
   await expect(card.locator('time')).toContainText(/\w{3} \d+, \d+:\d+ [AP]M/);
   await card.locator('[data-owner-realtor-pay-lock]').click();

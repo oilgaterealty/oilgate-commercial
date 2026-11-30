@@ -17,7 +17,7 @@ test('selection requires a writable loaded unlocked deal', () => {
 test('save stamps selector identity and lock updates preserve selection columns', async () => {
   let payload;
   const client = { from(table) { assert.equal(table, REALTOR_PAY_TABLE); return { upsert(row, opts) { payload = row; assert.equal(opts.onConflict, 'deal_id'); return { select: () => ({ single: async () => ({ data: row }) }) }; } }; } };
-  await saveRealtorPay(client, 'deal', 'option_1_bonus', { email: 'realtor@fixture.invalid', user_metadata: { full_name: 'Alexis' } });
+  await saveRealtorPay(client, 'deal', 'option_1_bonus', { email: 'realtor@fixture.invalid', name: 'Alexis' });
   assert.equal(payload.selected_by_name, 'Alexis');
   assert.equal(payload.lease_up_option, 'option_1_bonus');
   assert.ok(Date.parse(payload.selected_at));

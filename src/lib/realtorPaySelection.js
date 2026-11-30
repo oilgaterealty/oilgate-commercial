@@ -13,7 +13,7 @@ export async function loadRealtorPay(client, dealId) {
 export async function saveRealtorPay(client, dealId, option, me, selection = null) {
   if (selection?.locked || !REALTOR_PAY_OPTIONS.some((o) => o.id === option)) throw new Error('Selection is locked or invalid.');
   const at = new Date().toISOString();
-  const { data, error } = await client.from(REALTOR_PAY_TABLE).upsert({ deal_id: dealId, lease_up_option: option, selected_by_email: me?.email || null, selected_by_name: me?.display_name || me?.user_metadata?.full_name || me?.user_metadata?.name || null, selected_at: at, updated_at: at }, { onConflict: 'deal_id' }).select('*').single();
+  const { data, error } = await client.from(REALTOR_PAY_TABLE).upsert({ deal_id: dealId, lease_up_option: option, selected_by_email: me?.email || null, selected_by_name: me?.name || me?.display_name || me?.user_metadata?.full_name || me?.user_metadata?.name || null, selected_at: at, updated_at: at }, { onConflict: 'deal_id' }).select('*').single();
   if (error) throw error;
   return data;
 }

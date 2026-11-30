@@ -336,7 +336,10 @@ test('realtor renders WorkBoard, SellerPulse, Latest, SellerOffer, and WhatIfNum
     '../lib/dealmath.js': { money },
   });
 
-  const html = renderToStaticMarkup(React.createElement(realtorMod.default, { deal: DEAL, me: ME, preview: false }));
+  const html = renderToStaticMarkup(React.createElement(realtorMod.default, { deal: DEAL, me: ME }));
+  const payButtons = html.match(/<button[^>]*data-realtor-pay-option[^>]*>/g) || [];
+  assert.equal(payButtons.length, 2, 'real Realtor route exposes both choices without a preview prop');
+  for (const button of payButtons) assert.doesNotMatch(button, /\sdisabled(?:=|\s|>)/, 'omitted preview must not disable a real Realtor');
   const payCard = renderToStaticMarkup(React.createElement(realtorMod.RealtorPayCard, { base: { purchasePrice: 275000 } }));
   assert.match(payCard, /Your pay/);
   assert.match(payCard, /\$10,000/);
