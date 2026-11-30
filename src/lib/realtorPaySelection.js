@@ -1,0 +1,26 @@
+// Buyer-side only. Never import this module from a Seller entrypoint.
+export const REALTOR_PAY_TABLE = 'commercial_realtor_pay_selections';
+export const REALTOR_PAY_OPTIONS = [
+  { id: 'option_1_bonus', label: 'Option 1: $600/unit ($6,000) — up to $16,000 total', perUnit: 600, total: 6000, combined: 16000, terms: 'If all 10 units are leased within 3 months.' },
+  { id: 'option_2_split', label: 'Option 2: $500/unit ($5,000, 50/50 split) — up to $15,000 total', perUnit: 500, total: 5000, combined: 15000, terms: '$250 at move-in + $250 after the tenant’s 3rd month’s rent clears. 90-day free re-lease on early default.' },
+];
+export const canSelectRealtorPay = ({ preview = false, loading = false, busy = false, selection = null, dealId = null } = {}) => Boolean(dealId && !preview && !loading && !busy && !selection?.locked);
+export async function loadRealtorPay(client, dealId) {
+  const { data, error } = await client.from(REALTOR_PAY_TABLE).select('*').eq('deal_id', dealId).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+export async function saveRealtorPay(client, dealId, option, me, selection = null) {
+  if (selection?.locked || !REALTOR_PAY_OPTIONS.some((o) => o.id === option)) throw new Error('Selection is locked or invalid.');
+  const at = new Date().toISOString();
+  const { data, error } = await client.from(REALTOR_PAY_TABLE).upsert({ deal_id: dealId, lease_up_option: option, selected_by_email: me?.email || null, selected_by_name: me?.display_name || me?.user_metadata?.full_name || me?.user_metadata?.name || null, selected_at: at, updated_at: at }, { onConflict: 'deal_id' }).select('*').single();
+  if (error) throw error;
+  return data;
+}
+export async function setRealtorPayLock(client, dealId, locked, me) {
+  const at = new Date().toISOString();
+  // Only patch lock columns: never overwrite a concurrently saved selection.
+  const { data, error } = await client.from(REALTOR_PAY_TABLE).upsert({ deal_id: dealId, locked, locked_by_email: locked ? me?.email : null, locked_at: locked ? at : null, updated_at: at }, { onConflict: 'deal_id' }).select('*').single();
+  if (error) throw error;
+  return data;
+}

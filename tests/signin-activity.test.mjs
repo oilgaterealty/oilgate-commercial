@@ -8,6 +8,7 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
 import { createClient } from '@supabase/supabase-js';
+import * as realtorPayLib from '../src/lib/realtorPaySelection.js';
 import {
   annotateSignins,
   formatPhoenixDate,
@@ -34,6 +35,8 @@ function loadJsx(file, mocks, reactImpl = React) {
   const localRequire = (spec) => {
     if (spec === 'react') return reactImpl;
     if (spec === 'react/jsx-runtime') return jsxRuntime;
+    if (spec === '../lib/realtorPaySelection.js') return realtorPayLib;
+    if (spec === '../lib/useRealtorPaySelection.js') return { useRealtorPaySelection: () => ({}) };
     if (spec === '../components/ProformaSheetView.jsx') return { __esModule: true, default: () => null };
     if (spec in mocks) return mocks[spec];
     return require(spec);

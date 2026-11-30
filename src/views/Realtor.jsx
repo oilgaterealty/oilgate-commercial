@@ -24,12 +24,15 @@ import { supabase } from '../lib/supabase.js';
 import { money } from '../lib/dealmath.js';
 import { SITE_KIND, canAccessCityRecords } from '../lib/site.js';
 import { resolveRealtorFee, resolveRealtorLeaseUp } from '../lib/realtorFee.js';
+import { REALTOR_PAY_OPTIONS, canSelectRealtorPay } from '../lib/realtorPaySelection.js';
+import { useRealtorPaySelection } from '../lib/useRealtorPaySelection.js';
+import { formatPhoenixDateTime } from '../lib/signinActivity.js';
 
 export { SellerPulse, AlertsCard };
 
 const CityRecords = lazy(() => import('./CityRecords.jsx'));
 
-export function RealtorPayCard({ base = {}, purchasePrice = 0 }) {
+export function RealtorPayCard({ base = {}, purchasePrice = 0, selection = null, loading = false, busy = false, error = '', preview = true, dealId = null, onSelect = () => {} }) {
   const fee = resolveRealtorFee(base, purchasePrice);
   const refiAmount = resolveRealtorFee({ ...base, realtorFeeTiming: 'refi' }, purchasePrice).amount;
   const leaseUp = resolveRealtorLeaseUp(base);
@@ -37,7 +40,7 @@ export function RealtorPayCard({ base = {}, purchasePrice = 0 }) {
     <section aria-label="Your pay" data-realtor-pay className="rounded-2xl border border-line bg-paper p-4 text-ink sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="font-display text-2xl font-bold tracking-tight">Your pay</h2>
-        <p className="font-display text-2xl font-bold tracking-tight text-good sm:text-3xl">Up to {money(leaseUp.combinedMax)} total</p>
+        <p className="font-display text-2xl font-bold tracking-tight text-good sm:text-3xl">Up to {money(dealId ? 16000 : leaseUp.combinedMax)} total</p>
       </div>
       <h3 className="mt-3 text-base font-bold">Acquisition pay <span className="font-normal">(choose one)</span></h3>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -55,19 +58,28 @@ export function RealtorPayCard({ base = {}, purchasePrice = 0 }) {
       <div className="mt-5 border-t border-line pt-4">
         <h3 className="text-base font-bold">Lease-up pay</h3>
         <p className="text-sm">Choose one · stacks on top · up to {leaseUp.units} units</p>
+        <div role="status" className="mt-2 text-sm" data-realtor-pay-status>
+          {loading ? 'Loading selection…' : selection?.locked ? `Locked · ${formatPhoenixDateTime(selection.locked_at)}` : preview ? 'Preview · selection is read only' : 'You can switch anytime until Owner locks it.'}
+          {selection?.selected_at && <p>Selected {formatPhoenixDateTime(selection.selected_at)}</p>}
+          {busy && <p>Saving…</p>}
+        </div>
+        {error && <p role="alert">{error}</p>}
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-good/40 bg-white p-4">
-            <h4 className="text-sm font-semibold">Option A · 3-Month Bonus — featured</h4>
-            <p className="mt-1 font-display text-4xl font-bold tracking-tight text-green-800">{money(leaseUp.bonusPerUnit)}<span className="text-lg">/unit</span></p>
-            <p className="text-sm font-bold">Up to {money(leaseUp.bonusMax)}</p>
-            <p className="mt-1 text-sm leading-snug">Paid in full after tenant's 3rd month's rent clears · +$100/unit bonus for waiting</p>
-          </div>
-          <div className="rounded-xl border border-line bg-white p-4">
-            <h4 className="text-sm font-semibold">Option B · Standard 50% Split</h4>
-            <p className="mt-1 font-display text-4xl font-bold tracking-tight text-green-800">{money(leaseUp.standardPerUnit)}<span className="text-lg">/unit</span></p>
-            <p className="text-sm font-bold">Up to {money(leaseUp.standardMax)}</p>
-            <p className="mt-1 text-sm leading-snug">{money(leaseUp.moveIn)} at move-in + {money(leaseUp.thirdMonth)} after tenant's 3rd month's rent clears · 90-day free re-lease on early default</p>
-          </div>
+          {!dealId ? <>
+            <div className="rounded-xl border border-good/40 bg-white p-4"><h4>Option 1 · 3-Month Bonus</h4><p>{money(leaseUp.bonusPerUnit)}<span>/unit</span></p><p>Up to {money(leaseUp.bonusMax)}</p></div>
+            <div className="rounded-xl border border-line bg-white p-4"><h4>Option 2 · Standard 50% Split</h4><p>{money(leaseUp.standardPerUnit)}<span>/unit</span></p><p>Up to {money(leaseUp.standardMax)}</p><p>{money(leaseUp.moveIn)} at move-in + {money(leaseUp.thirdMonth)} after tenant's 3rd month's rent clears · 90-day free re-lease</p></div>
+          </> : REALTOR_PAY_OPTIONS.map((option) => (
+            <button type="button" key={option.id} data-realtor-pay-option={option.id}
+              aria-pressed={selection?.lease_up_option === option.id}
+              disabled={!canSelectRealtorPay({ preview, loading: loading || Boolean(error), busy, selection, dealId })}
+              onClick={() => onSelect(option.id)}
+              className={`min-h-[44px] rounded-xl border bg-white p-4 text-left disabled:cursor-not-allowed ${selection?.lease_up_option === option.id ? 'border-green-800 ring-2 ring-green-800' : 'border-good/40'}`}>
+              <span className="text-sm font-semibold">{option.label}</span>
+              <span className="mt-1 block font-display text-4xl font-bold tracking-tight text-green-800">{money(option.perUnit)}<span className="text-lg">/unit</span></span>
+              <span className="mt-1 block text-sm leading-snug">{option.terms} Includes $10,000 realtor fee in the combined total.</span>
+              {selection?.lease_up_option === option.id && <span className="mt-2 block font-bold text-green-800">Selected</span>}
+            </button>
+          ))}
         </div>
       </div>
     </section>
@@ -203,6 +215,7 @@ function RealtorOverview({ deal, me, preview, root, onJump, onOpenPanel, offerSt
 // Consolidated 4-tab realtor workspace: Overview, The offer, Walkthrough, Deal room.
 // "readable" lifts small text to phone-friendly sizes (see index.css).
 export default function Realtor({ deal, me, member, preview, tab }) {
+  const paySelection = useRealtorPaySelection(deal.id, me);
   const root = preview ? `#/d/${deal.slug}/view/realtor` : `#/d/${deal.slug}`;
   const [panel, setPanel] = useState(() => PANEL_ALIASES[tab] || null);
   const [dealRoomTab, setDealRoomTab] = useState(() => DEAL_ROOM_ALIASES[tab] || 'documents');
@@ -314,7 +327,7 @@ export default function Realtor({ deal, me, member, preview, tab }) {
   return (
     <div className="readable">
       <div className="space-y-2.5 pb-6">
-        <RealtorPayCard base={effectiveBase} purchasePrice={leadWrapOffer?.inputs?.note} />
+        <RealtorPayCard base={effectiveBase} purchasePrice={leadWrapOffer?.inputs?.note} {...paySelection} dealId={deal.id} preview={preview} />
         <JumpNav sections={realtorSections} active={navActive} onJump={jumpTo} base={root} preview={preview} />
 
         <InPagePanel open={Boolean(panel)} kind={panel || 'panel'} title={PANEL_TITLES[panel] || ''} onClose={closePanel}>

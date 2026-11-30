@@ -49,7 +49,7 @@ test('role link rules in the database', () => {
 });
 
 test('no other oilgateai.com address appears anywhere in the code', () => {
-  const skip = new Set(['node_modules', 'dist', '.git']);
+  const skip = new Set(['node_modules', 'dist', 'dist-seller', 'dist-public', 'dist-owner', '.git']);
   const hits = [];
   const walk = (d) => {
     for (const n of readdirSync(d)) {

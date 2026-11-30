@@ -20,6 +20,8 @@ import { plain } from '../src/lib/plain.js';
 import { breakEvenCount } from '../src/lib/occupancy.js';
 import * as glossaryLib from '../src/lib/glossary.js';
 import * as realtorFeeLib from '../src/lib/realtorFee.js';
+import * as realtorPayLib from '../src/lib/realtorPaySelection.js';
+import * as signinLib from '../src/lib/signinActivity.js';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
@@ -35,6 +37,9 @@ function loadJsx(file, mocks) {
     if (spec === 'react/jsx-runtime') return jsxRuntime;
     if (spec === '../components/ProformaSheetView.jsx') return { __esModule: true, default: () => null };
     if (spec === '../lib/realtorFee.js') return realtorFeeLib;
+    if (spec === '../lib/realtorPaySelection.js') return realtorPayLib;
+    if (spec === '../lib/signinActivity.js') return signinLib;
+    if (spec === '../lib/useRealtorPaySelection.js') return { useRealtorPaySelection: () => ({}) };
     if (spec in mocks) return mocks[spec];
     return require(spec);
   };

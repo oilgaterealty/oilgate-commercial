@@ -33,6 +33,25 @@ import OwnerRentValue from '../components/OwnerRentValue.jsx';
 import AccessRequests from '../components/AccessRequests.jsx';
 import Activity from '../components/Activity.jsx';
 import ProformaSheetView from '../components/ProformaSheetView.jsx';
+import { REALTOR_PAY_OPTIONS } from '../lib/realtorPaySelection.js';
+import { useRealtorPaySelection } from '../lib/useRealtorPaySelection.js';
+
+export function OwnerRealtorPayCard({ selection = null, loading = false, busy = false, error = '', onLock = () => {} }) {
+  const option = REALTOR_PAY_OPTIONS.find((item) => item.id === selection?.lease_up_option);
+  return <div data-owner-realtor-pay className="mt-4"><Card>
+    <CardTitle>Realtor pay selection</CardTitle>
+    <p>{loading ? 'Loading selection…' : option?.label || 'No option selected yet'}</p>
+    {selection?.selected_at && <p className="mt-2 text-sm">{selection.selected_by_name || selection.selected_by_email || 'Alexis'} · <time dateTime={selection.selected_at}>{formatPhoenixDateTime(selection.selected_at)}</time></p>}
+    <p role="status" className="mt-2 font-semibold">{selection?.locked ? `Locked · ${formatPhoenixDateTime(selection.locked_at)}` : 'Unlocked — realtor can change'}</p>
+    {error && <p role="alert">{error}</p>}
+    <Button data-owner-realtor-pay-lock disabled={loading || busy || Boolean(error)} onClick={onLock}>{busy ? 'Saving…' : selection?.locked ? 'Unlock' : 'Lock'}</Button>
+  </Card></div>;
+}
+
+function OwnerRealtorPay({ deal, me }) {
+  const state = useRealtorPaySelection(deal.id, me);
+  return <OwnerRealtorPayCard {...state} />;
+}
 
 const ProtectionsEditor = lazy(() => import('../components/ProtectionsEditor.jsx'));
 
@@ -572,6 +591,7 @@ export default function Owner({ deal: initial, me, tab }) {
       {show('overview') && (
         <section id="sec-overview" data-section="overview" className="scroll-mt-20">
           <Dashboard deal={deal} me={me} role="owner" onJump={jumpTo} onOpenPanel={openPanel} />
+          <OwnerRealtorPay deal={deal} me={me} />
         </section>
       )}
 

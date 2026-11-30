@@ -1,5 +1,8 @@
 node_modules
 dist
+dist-seller/
+dist-public/
+dist-owner/
 supabase/.temp/
 test-results/
 playwright-report/
