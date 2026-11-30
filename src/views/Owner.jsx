@@ -32,6 +32,7 @@ import LoanPosition from '../components/LoanPosition.jsx';
 import OwnerRentValue from '../components/OwnerRentValue.jsx';
 import AccessRequests from '../components/AccessRequests.jsx';
 import Activity from '../components/Activity.jsx';
+import ProformaSheetView from '../components/ProformaSheetView.jsx';
 
 const ProtectionsEditor = lazy(() => import('../components/ProtectionsEditor.jsx'));
 
@@ -42,6 +43,7 @@ const BASE_SECTIONS = [
   ['offers', 'Offers'],
   ['walkthrough', 'Walkthrough'],
   ['tenants', 'Tenants'],
+  ['sheet', 'Sheet'],
   ['deal-room', 'Deal room'],
 ];
 const SECTIONS = BASE_SECTIONS;
@@ -625,6 +627,12 @@ export default function Owner({ deal: initial, me, tab }) {
       {show('tenants') && (
         <section id="sec-tenants" data-section="tenants" className="scroll-mt-20">
           <Tenants deal={deal} me={me} role="owner" />
+        </section>
+      )}
+
+      {show('sheet') && (
+        <section id="sec-sheet" data-section="sheet" className="min-w-0 scroll-mt-20">
+          <ProformaSheetView />
         </section>
       )}
 

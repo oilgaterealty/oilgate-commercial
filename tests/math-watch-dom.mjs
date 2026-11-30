@@ -230,6 +230,15 @@ function parseMoney(text) {
 }
 
 async function installMockRoutes(page, fixture, role) {
+  // Media fixtures intentionally include data an owner session can see but a seller must never render.
+  await page.route('https://docs.google.com/spreadsheets/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>View-only proforma fixture</body></html>' }));
+  await page.route('https://mock.supabase.co/storage/v1/**', async (route) => {
+    if (route.request().method() === 'POST') {
+      const paths = route.request().postDataJSON()?.paths || [];
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(paths.map((path) => ({ path, signedURL: `/object/mock/${path}` }))) });
+    }
+    return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64') });
+  });
   const userId = `00000000-0000-4000-8000-0000000000${role === 'owner' ? '01' : role === 'lender' ? '02' : role === 'reviewer' ? '03' : role === 'realtor' ? '04' : '05'}`;
   const email = `${role}@fixture.invalid`;
   const sessionObj = {
@@ -253,6 +262,7 @@ async function installMockRoutes(page, fixture, role) {
     const path = url.pathname;
     const accept = req.headers().accept || '';
     const isSingle = accept.includes('application/vnd.pgrst.object+json');
+    if (path.startsWith('/storage/v1/')) return route.fallback();
     const reply = (data, status = 200) =>
       route.fulfill({
         status,
@@ -289,6 +299,13 @@ async function installMockRoutes(page, fixture, role) {
 
     if (path.startsWith('/rest/v1/')) {
       const table = path.replace('/rest/v1/', '');
+      if (table === 'commercial_uploads') return reply([
+        { id: 'seller-photo', kind: 'photo', visibility: 'seller', storage_path: 'seller-photo.png', file_name: 'Seller selected photo', featured: true, audience: ['reviewer', 'lender', 'realtor'] },
+        { id: 'team-photo', kind: 'photo', visibility: 'team', storage_path: 'team-photo.png', file_name: 'Private team photo', featured: false, audience: ['reviewer', 'lender', 'realtor'] },
+        { id: 'seller-document', kind: 'document', visibility: 'seller', storage_path: 'seller-document.pdf', file_name: 'Seller document', audience: [] },
+      ]);
+      if (table === 'commercial_walkthrough_photos') return reply([{ id: 'walk-photo', unit_number: '1', room: 'general', storage_path: 'walk-photo.png', share_seller: true }]);
+      if (table === 'commercial_walkthrough_videos') return reply([{ id: 'walk-video', unit_number: '1', storage_path: 'walk-video.mp4', share_seller: true }]);
       if (table === 'commercial_owners') {
         return reply(role === 'owner' ? [{ email }] : []);
       }
@@ -651,6 +668,10 @@ async function main() {
     const targets = [
       { role: 'owner', hash: '#/d/charlotte', label: 'owner-overview' },
       { role: 'owner', hash: '#/d/charlotte/offers', label: 'owner-offers' },
+      { role: 'owner', hash: '#/d/charlotte/sheet', label: 'owner-sheet' },
+      { role: 'owner', hash: '#/d/charlotte/walkthrough', label: 'owner-walkthrough' },
+      { role: 'reviewer', hash: '#/d/charlotte/sheet', label: 'reviewer-sheet' },
+      { role: 'lender', hash: '#/d/charlotte/sheet', label: 'lender-sheet' },
       { role: 'lender', hash: '#/d/charlotte?lens=bridge', label: 'lender-bridge' },
       { role: 'lender', hash: '#/d/charlotte?lens=private', label: 'lender-private' },
       { role: 'lender', hash: '#/d/charlotte?lens=dscr', label: 'lender-dscr' },
@@ -665,6 +686,7 @@ async function main() {
 
     for (const t of targets) {
       if (process.env.MATH_WATCH_VIEWS && !process.env.MATH_WATCH_VIEWS.split(',').includes(t.label)) continue;
+      console.log(`Checking ${t.label}`);
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const page = await ctx.newPage();
       // Keep realtime offline too: HTTP mocks alone leave browser console DNS errors.
@@ -677,6 +699,10 @@ async function main() {
         });
       });
       const pageErrors = [];
+      const walkthroughRequests = [];
+      page.on('request', (request) => {
+        if (/\/rest\/v1\/commercial_walkthrough_(photos|videos)/.test(request.url())) walkthroughRequests.push(request.url());
+      });
       page.on('pageerror', (err) => pageErrors.push(err.message));
       page.on('console', (msg) => { if (msg.type() === 'error') pageErrors.push(msg.text()); });
       await installMockRoutes(page, fixture, t.authRole || t.role);
@@ -687,6 +713,23 @@ async function main() {
         await page.evaluate(() => window.scrollTo(0, 0));
         await page.waitForTimeout(150);
         const card = page.locator('[data-realtor-pay]');
+        const sheetTab = page.getByRole('link', { name: 'Sheet', exact: true });
+        const hasSheet = ['owner', 'reviewer', 'lender'].includes(t.role);
+        if ((await sheetTab.count()) !== (hasSheet ? 1 : 0)) failures.push({ view: t.label, check: 'sheet-role-navigation', detail: String(viewport.width) });
+        if (t.label.endsWith('-sheet')) {
+          const frame = page.locator('iframe[title="23-27 Charlotte St Proforma Google Sheet"]');
+          if (!(await frame.isVisible()) || !(await frame.getAttribute('src')).endsWith('/preview')) failures.push({ view: t.label, check: 'sheet-embed', detail: String(viewport.width) });
+          const link = page.getByRole('link', { name: 'Open in Google Sheets', exact: true });
+          if (!(await link.isVisible()) || await link.getAttribute('target') !== '_blank' || await link.getAttribute('rel') !== 'noopener noreferrer') failures.push({ view: t.label, check: 'sheet-copy-link', detail: String(viewport.width) });
+          await page.screenshot({ path: `../${t.label}-${viewport.width}.png`, fullPage: true });
+        }
+        if (t.role === 'seller') {
+          const badge = page.locator('[data-photo-count-badge]');
+          if (await badge.innerText() !== '1 photo' || walkthroughRequests.length || await page.locator('img[src*="team-photo"],img[src*="walk-photo"],video').count()) failures.push({ view: t.label, check: 'seller-selected-photos-only', detail: JSON.stringify({ viewport, walkthroughRequests }) });
+          if (await page.locator('iframe[src*="1AGDbIhEwjoQREIPnnLJddh2MT0WwFikf-ZWwDi7DRiM"]').count()) failures.push({ view: t.label, check: 'seller-sheet-isolation', detail: 'Sheet iframe exists' });
+        } else if ((['reviewer', 'lender', 'realtor'].includes(t.role) || t.label === 'owner-walkthrough') && !walkthroughRequests.some((url) => url.includes('commercial_walkthrough_photos'))) {
+          failures.push({ view: t.label, check: 'team-walkthrough-preserved', detail: 'No walkthrough photo query' });
+        }
         const count = await card.count();
         if (t.role === 'realtor') {
           const text = count ? await card.innerText() : '';

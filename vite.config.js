@@ -11,6 +11,14 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       {
+        name: 'oilgate-proforma-frame-policy',
+        transformIndexHtml(html) {
+          // Only team-capable builds embed the owner-requested view-only sheet.
+          if (VITE_SITE_KIND === 'seller') return html;
+          return html.replace("frame-src 'self'", "frame-src https://docs.google.com 'self'");
+        },
+      },
+      {
         name: 'oilgate-deals-owner-install',
         transformIndexHtml() {
           if (VITE_SITE_KIND !== 'owner') return;

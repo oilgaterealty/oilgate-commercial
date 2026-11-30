@@ -1,4 +1,5 @@
 import Comps from './Comps.jsx';
+import ProformaSheetView from '../components/ProformaSheetView.jsx';
 import Offers from './Offers.jsx';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
@@ -270,6 +271,7 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
         ['overview', 'Overview'],
         ['offers', 'The offer'],
         ['comps', 'Comps'],
+        ['sheet', 'Sheet'],
         ['deal-room', 'Deal room'],
       ];
   const basePath = preview ? `#/d/${deal.slug}/view/${role}` : `#/d/${deal.slug}`;
@@ -512,6 +514,12 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
           {!viewer && (
             <section id="sec-comps" data-section="comps" className="scroll-mt-20">
               <Comps deal={deal} me={me} role={role} preview={preview} />
+            </section>
+          )}
+
+          {!viewer && (
+            <section id="sec-sheet" data-section="sheet" className="min-w-0 scroll-mt-20">
+              <ProformaSheetView />
             </section>
           )}
 

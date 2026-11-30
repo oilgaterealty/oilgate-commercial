@@ -60,6 +60,7 @@ function loadJsx(rel, mocks = {}) {
   fn((id) => {
     if (id === 'react') return React;
     if (id === 'react/jsx-runtime') return JsxRuntime;
+    if (id === '../components/ProformaSheetView.jsx') return { __esModule: true, default: () => null };
     if (Object.prototype.hasOwnProperty.call(mocks, id)) return mocks[id];
     throw new Error(`Unexpected import ${id} in ${rel}`);
   }, mod, mod.exports);

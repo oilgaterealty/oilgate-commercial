@@ -47,7 +47,7 @@ const SHELL_MOCK = {
 
 test('Section 1: consolidated tab lists match brief for every role and keep JumpNav highlighting Overview when InPagePanel opens', () => {
   const owner = read('src/views/Owner.jsx');
-  assert.match(owner, /\['overview', 'Overview'\],\s*\['offers', 'Offers'\],\s*\['walkthrough', 'Walkthrough'\],\s*\['tenants', 'Tenants'\],\s*\['deal-room', 'Deal room'\]/);
+  assert.match(owner, /\['overview', 'Overview'\],\s*\['offers', 'Offers'\],\s*\['walkthrough', 'Walkthrough'\],\s*\['tenants', 'Tenants'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Deal room'\]/);
   assert.doesNotMatch(owner, /\['plans', 'Plans'\]/);
   assert.match(owner, /const active = panel \? 'overview' :/);
 
@@ -56,12 +56,12 @@ test('Section 1: consolidated tab lists match brief for every role and keep Jump
   assert.match(realtor, /const navActive = panel \? 'overview' : activeSection;/);
 
   const lender = read('src/views/Lender.jsx');
-  assert.match(lender, /const SECTIONS = \[\s*\['overview', 'Overview'\],\s*\['terms', 'Your terms'\],\s*\['plan', 'The plan'\],\s*\['deal-room', 'Deal room'\],\s*\];/);
+  assert.match(lender, /const SECTIONS = \[\s*\['overview', 'Overview'\],\s*\['terms', 'Your terms'\],\s*\['plan', 'The plan'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Deal room'\],\s*\];/);
   assert.doesNotMatch(lender, /\['what-if'|id="sec-what-if"|LenderWhatIf/);
   assert.match(lender, /const navActive = panel \? 'overview' : activeSection;/);
 
   const reviewer = read('src/views/Reviewer.jsx');
-  assert.match(reviewer, /\['overview', 'Overview'\],\s*\['offers', 'The offer'\],\s*\['comps', 'Comps'\],\s*\['deal-room', 'Deal room'\]/);
+  assert.match(reviewer, /\['overview', 'Overview'\],\s*\['offers', 'The offer'\],\s*\['comps', 'Comps'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Deal room'\]/);
   assert.match(reviewer, /\['overview', 'Overview'\]/);
   assert.match(reviewer, /const navActive = panel \? 'overview' : activeSection;/);
 

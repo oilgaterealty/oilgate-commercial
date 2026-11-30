@@ -27,6 +27,7 @@ const GlossaryText = _GlossaryText || (({ text }) => text ?? null);
 import Messages from '../components/Messages.jsx';
 import { seenBy } from '../lib/visibility.js';
 import LenderTerms from './LenderTerms.jsx';
+import ProformaSheetView from '../components/ProformaSheetView.jsx';
 
 const fmtCents = moneyCents || money;
 const CityRecords = lazy(() => import('./CityRecords.jsx'));
@@ -248,6 +249,7 @@ const SECTIONS = [
   ['overview', 'Overview'],
   ['terms', 'Your terms'],
   ['plan', 'The plan'],
+  ['sheet', 'Sheet'],
   ['deal-room', 'Deal room'],
 ];
 
@@ -1143,6 +1145,9 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                 />
               </>
             )}
+          </section>
+          <section id="sec-sheet" data-section="sheet" className="min-w-0 scroll-mt-20">
+            <ProformaSheetView />
           </section>
           <section id="sec-deal-room" data-section="deal-room" className="scroll-mt-20">
             <DealRoomPanel tabs={dealRoomTabs} active={dealRoomTab} onSelect={selectDealRoom}>

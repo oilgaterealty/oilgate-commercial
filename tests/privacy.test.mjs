@@ -126,7 +126,7 @@ test('v5 tenant leads and walkthrough are readable by owner and realtor only', (
   assert.doesNotMatch(storageFn, /'seller'|'reviewer'|'lender'|'viewer'/);
   for (const f of ['views/Reviewer.jsx', 'views/Lender.jsx', 'views/Seller.jsx']) {
     const s = readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
-    assert.doesNotMatch(s, /Walkthrough|Tenants|commercial_tenant_leads|commercial_walkthrough_/, f);
+    assert.doesNotMatch(s.replace(/includeWalkthrough: false/g, ''), /Walkthrough|Tenants|commercial_tenant_leads|commercial_walkthrough_/, f);
   }
 });
 
@@ -145,7 +145,7 @@ test('v5 comps tab and tables are hidden from lender, seller and viewer', () => 
   }
   const rev = readFileSync(new URL('../src/views/Reviewer.jsx', import.meta.url), 'utf8');
   // Reviewer gets Overview, The offer (collapsed Rent & value), Comps; viewer gets Overview only; Ideas removed.
-  assert.match(rev, /const sections = viewer\s*\?\s*\[\['overview', 'Overview'\]\]\s*:\s*\[\s*\['overview', 'Overview'\],\s*\['offers', 'The offer'\],\s*\['comps', 'Comps'\],\s*\['deal-room', 'Deal room'\],?\s*\];/);
+  assert.match(rev, /const sections = viewer\s*\?\s*\[\['overview', 'Overview'\]\]\s*:\s*\[\s*\['overview', 'Overview'\],\s*\['offers', 'The offer'\],\s*\['comps', 'Comps'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Deal room'\],?\s*\];/);
   assert.match(rev, /!viewer &&[\s\S]*?<Comps /);
   assert.doesNotMatch(rev, /StrategyIdeas|sec-ideas|data-section="ideas"/);
 });

@@ -40,6 +40,7 @@ function loadJsx(file, mocks, reactImpl = React) {
   const localRequire = (spec) => {
     if (spec === 'react') return reactImpl;
     if (spec === 'react/jsx-runtime') return jsxRuntime;
+    if (spec === '../components/ProformaSheetView.jsx') return { __esModule: true, default: () => null };
     if (spec in mocks) return mocks[spec];
     return require(spec);
   };

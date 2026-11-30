@@ -21,18 +21,18 @@ test('Overview round: one-line header across PropertyHead, Shell, and OpenViewer
 
 test('Overview round: final tab lists and Deal room tab replace OverviewActionButtons on every role', () => {
   const owner = read('src/views/Owner.jsx');
-  assert.match(owner, /\['overview', 'Overview'\],\s*\['offers', 'Offers'\],\s*\['walkthrough', 'Walkthrough'\],\s*\['tenants', 'Tenants'\],\s*\['deal-room', 'Deal room'\]/);
+  assert.match(owner, /\['overview', 'Overview'\],\s*\['offers', 'Offers'\],\s*\['walkthrough', 'Walkthrough'\],\s*\['tenants', 'Tenants'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Deal room'\]/);
 
   const seller = read('src/views/Seller.jsx');
   assert.match(seller, /\['offer', 'The offer'\],\s*\['loan', 'Your loan'\],\s*\['deal-room', 'Deal room'\]/);
   assert.doesNotMatch(seller, /c\.headline|CityRecords|city-records|Comps/);
 
   const lender = read('src/views/Lender.jsx');
-  assert.match(lender, /\['overview', 'Overview'\],\s*\['terms', 'Your terms'\],\s*\['plan', 'The plan'\],\s*\['deal-room', 'Deal room'\]/);
+  assert.match(lender, /\['overview', 'Overview'\],\s*\['terms', 'Your terms'\],\s*\['plan', 'The plan'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Deal room'\]/);
   assert.doesNotMatch(lender, /units · \{pkg\.lens\.title\}|pkg\.units/);
 
   const reviewer = read('src/views/Reviewer.jsx');
-  assert.match(reviewer, /\[\s*\['overview', 'Overview'\],\s*\['offers', 'The offer'\],\s*\['comps', 'Comps'\],\s*\['deal-room', 'Deal room'\],?\s*\]/);
+  assert.match(reviewer, /\[\s*\['overview', 'Overview'\],\s*\['offers', 'The offer'\],\s*\['comps', 'Comps'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Deal room'\],?\s*\]/);
   assert.match(reviewer, /viewer\s*\?\s*\[\['overview', 'Overview'\]\]/);
 
   const realtor = read('src/views/Realtor.jsx');

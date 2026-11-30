@@ -7,10 +7,14 @@ const walk = (dir) => readdirSync(dir).flatMap((name) => {
 for (const kind of ['seller', 'public', 'owner']) {
   const files = walk(`dist-${kind}`).filter((p) => /\.(js|html)$/.test(p));
   assert.ok(files.length > 1, `${kind} build missing`);
+  const html = readFileSync(`dist-${kind}/index.html`, 'utf8');
+  if (kind === 'seller') assert.doesNotMatch(html, /frame-src[^;]*docs\.google\.com/, 'Seller frame policy expanded');
+  else assert.match(html, /frame-src[^;]*https:\/\/docs\.google\.com/, `${kind} sheet frame blocked`);
   if (kind === 'seller') {
+    for (const path of files) assert.doesNotMatch(readFileSync(path, 'utf8'), /1AGDbIhEwjoQREIPnnLJddh2MT0WwFikf-ZWwDi7DRiM|ProformaSheetView|Proforma sheet|docs\.google\.com\/spreadsheets/i, `Seller proforma sheet leak: ${path}`);
     for (const path of files) assert.doesNotMatch(readFileSync(path, 'utf8'), /\byour pay\b|realtorFee|realtorLeaseUp|buyer agent fee|realtor-pay|refi bonus|lease.?up pay|\$600\/unit|\$500\/unit|3rd month|\$16,000|bonusPerUnit|combinedMax/i, `Seller payout leak: ${path}`);
   } else {
     assert.ok(files.some((p) => readFileSync(p, 'utf8').includes('data-realtor-pay')), `${kind} Realtor component missing`);
   }
-  console.log(`PASS ${kind}: ${files.length} JS/HTML files${kind === 'seller' ? ', zero buyer payout leaks' : ''}`);
+  console.log(`PASS ${kind}: ${files.length} JS/HTML files${kind === 'seller' ? ', zero buyer payout or proforma sheet leaks' : ''}`);
 }
