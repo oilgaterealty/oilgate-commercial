@@ -79,16 +79,18 @@ export function rangeSummary(mr, rent) {
   }
   const grossMo = units * r;
   const rentMo = grossMo * (1 - mr.vacancyPct / 100);
-  const netYr = (rentMo - mr.costsMo) * 12;
-  const value = capRate > 0 ? Math.max(0, netYr / (capRate / 100)) : 0;
+  // Missing costs are unknown, not an assumption of zero operating expenses.
+  const costsMo = mr.costsMo ?? null;
+  const netYr = costsMo === null ? null : (rentMo - costsMo) * 12;
+  const value = netYr === null ? null : (capRate > 0 ? Math.max(0, netYr / (capRate / 100)) : 0);
   return {
     grossMo,
     rentMo,
-    costsMo: mr.costsMo,
+    costsMo,
     netYr,
     value,
     vacancyPct: mr.vacancyPct,
-    costsOverlay: [`Operating costs: ${money(mr.costsMo)}/mo`],
+    costsOverlay: [costsMo === null ? 'Operating costs not provided; NOI and value unavailable' : `Operating costs: ${money(costsMo)}/mo`],
     rentOverlay: [`${units} × ${money(r)}/mo = ${money(grossMo)}/mo`, `Less ${mr.vacancyPct}% vacancy: ${money(rentMo)}/mo`],
     opexCalc: null,
   };

@@ -23,6 +23,29 @@ import { operatingBreakdownFor, rangeSummary, rangeValue, whatIfGrid, whatIfView
 import { resolveRealtorFee, resolveRealtorLeaseUp } from '../src/lib/realtorFee.js';
 import { buildDealSnapshot } from '../src/lib/dealSnapshot.js';
 
+test('range summary keeps missing costs unknown and calculates only explicit costs', () => {
+  const mr = { units: 10, vacancyPct: 5, capRate: 10 };
+  for (const input of [mr, { ...mr, costsMo: undefined }, { ...mr, costsMo: null }]) {
+    const before = structuredClone(input);
+    const summary = rangeSummary(input, 1000);
+    assert.equal(summary.grossMo, 10000);
+    assert.equal(summary.rentMo, 9500);
+    assert.equal(summary.costsMo, null);
+    assert.equal(summary.netYr, null);
+    assert.equal(summary.value, null);
+    assert.match(summary.costsOverlay[0], /costs not provided; NOI and value unavailable/);
+    assert.equal(money(summary.value), '—');
+    assert.deepEqual(input, before);
+  }
+  for (const costsMo of [0, 2500]) {
+    const summary = rangeSummary({ ...mr, costsMo }, 1000);
+    assert.equal(summary.costsMo, costsMo);
+    assert.equal(summary.netYr, (9500 - costsMo) * 12);
+    assert.equal(summary.value, costsMo === 0 ? 1140000 : 840000);
+    assert.equal(summary.costsOverlay[0], `Operating costs: ${money(costsMo)}/mo`);
+  }
+});
+
 test('stored opex cap rate survives normalization and matches valuation views and display', () => {
   const stored = { ...CHARLOTTE_OPEX, capRate: '7.5' };
   const before = structuredClone(stored);
