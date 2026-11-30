@@ -31,4 +31,7 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ifaepctdhlmmcpqvnfxp
-        run: node scripts/apply-migrations.mjs
+        run: |
+          node scripts/verify-seller-photo-opt-in.mjs before
+          node scripts/apply-migrations.mjs
+          node scripts/verify-seller-photo-opt-in.mjs after
