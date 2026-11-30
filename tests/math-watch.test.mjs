@@ -105,7 +105,7 @@ function loadJsx(file, mocks = {}) {
     ...mocks,
   };
   const localRequire = (spec) => {
-    if (spec === 'react') return React;
+    if (spec === 'react') return mocks.react || React;
     if (spec === 'react/jsx-runtime') return jsxRuntime;
     if (spec in builtInMocks) return builtInMocks[spec];
     return require(spec);
@@ -113,6 +113,44 @@ function loadJsx(file, mocks = {}) {
   new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
   return mod.exports;
 }
+
+test('CostSummary fractional display dollars reconcile from expanded children to heading', () => {
+  const Trigger = ({ children }) => React.createElement('span', null, children);
+  for (const expanded of [false, true]) {
+    const { default: CostSummary } = loadJsx('src/components/CostSummary.jsx', {
+      './Shell.jsx': { OverlayTrigger: Trigger },
+      react: { ...React, useState: () => [expanded ? { units: true, building: true, setup: true, laundry: true } : {}, () => {}] },
+    });
+    const fixtures = [buildCostSummary(CHARLOTTE_BASE, CHARLOTTE_PLAN)];
+    for (const fraction of [0.01, 0.49, 0.5, 0.55, 0.99]) {
+      const lines = ['units', 'building', 'setup'].map((key) => ({
+        key, title: key,
+        items: Array.from({ length: 10 }, (_, i) => ({ key: `${key}-${i}`, label: `${key} ${i}`, amount: 100 + fraction })),
+      }));
+      lines.push(...Array.from({ length: 5 }, (_, i) => ({ key: `laundry-${i}`, title: `Laundry ${i}`, amount: 10 + fraction })));
+      lines.push({ key: 'contingency', title: 'Contingency', amount: 20 + fraction });
+      const total = lines.reduce((sum, line) => sum + (line.items ? line.items.reduce((s, item) => s + item.amount, 0) : line.amount), 0);
+      fixtures.push({ heading: `Repair budget ${money(total)}`, total, lines });
+    }
+    for (const summary of fixtures) {
+      const before = structuredClone(summary);
+      const html = renderToStaticMarkup(React.createElement(CostSummary, { summary, Trigger }));
+      const amounts = (markup) => [...markup.matchAll(/<span class="[^"]*font-semibold tabular-nums[^"]*">\$([\d,]+)<\/span>/g)]
+        .map((match) => Number(match[1].replaceAll(',', '')));
+      const sum = (values) => values.reduce((s, value) => s + value, 0);
+      const topLevel = html.replace(/<ul class="mt-1 [\s\S]*?<\/ul>/g, '');
+      assert.equal(sum(amounts(topLevel)), Math.round(summary.total), summary.heading);
+      if (expanded) {
+        const groups = [...html.matchAll(/<button[^>]*data-cost-group="[^"]+"[\s\S]*?<\/button><ul[^>]*>([\s\S]*?)<\/ul>/g)];
+        assert.ok(groups.length > 0);
+        for (const group of groups) {
+          assert.equal(amounts(group[0])[0], sum(amounts(group[1])), 'expanded items equal their group');
+        }
+      }
+      assert.deepEqual(summary, before, 'display rounding must not mutate source amounts');
+    }
+  }
+});
 
 test('saved seller terms separate amounts, schedule, monthly context and both percent signs', () => {
   const { offerTermDisplay } = loadJsx('src/components/LeadOfferCard.jsx', { './Shell.jsx': {} });
@@ -542,15 +580,16 @@ test('7. P1/P2 regressions: dealmath waterfall/step5, opex Wi-Fi/laundry, CostSu
     voiceForRole: () => ({ youNet: 'Buyer nets', youNetContUsed: 'Buyer nets, contingency used', leftForBuyer: 'Left for buyer' }),
   };
 
-  // CostSummary rounds $10.50 + $10.55 to $22
+  // CostSummary rounds the raw $21.05 total once, allocating display dollars.
   const { default: CostSummary } = loadJsx('src/components/CostSummary.jsx', { './Shell.jsx': shellMock });
   const csHtml = renderToStaticMarkup(React.createElement(CostSummary, {
     summary: {
-      heading: 'Repair budget $22',
+      heading: 'Repair budget $21',
       lines: [{ key: 'building', title: 'Building', amount: 21.05, items: [{ key: 'a', label: 'A', amount: 10.5 }, { key: 'b', label: 'B', amount: 10.55 }] }],
     },
   }));
-  assert.match(csHtml, /\$22/);
+  assert.match(csHtml, /\$21/);
+  assert.doesNotMatch(csHtml, /\$22/);
 
   // OperatingBreakdown invalid capRate renders '—' instead of '÷ 9% = $0'
   const { default: OperatingBreakdown } = loadJsx('src/components/OperatingBreakdown.jsx', { './Shell.jsx': shellMock });

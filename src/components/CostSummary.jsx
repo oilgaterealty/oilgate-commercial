@@ -4,13 +4,48 @@ import { OverlayTrigger } from './Shell.jsx';
 const fmtAmt = (v) => (Number.isFinite(+v) ? `$${Math.round(+v).toLocaleString('en-US')}` : '');
 const isLaundryLine = (line) => String(line?.key || '').startsWith('laundry-');
 
+// Allocate whole display dollars without changing the underlying costs. Largest
+// remainders keep each line within $1 of its raw amount and every level additive.
+const displayAmounts = (amounts, total = Math.round(amounts.reduce((s, v) => s + v, 0))) => {
+  const rounded = amounts.map(Math.floor);
+  const order = amounts.map((v, i) => i).sort((a, b) =>
+    (amounts[b] - rounded[b]) - (amounts[a] - rounded[a]) || a - b);
+  const remainder = total - rounded.reduce((s, v) => s + v, 0);
+  for (let i = 0; i < remainder; i++) rounded[order[i]] += 1;
+  return rounded;
+};
+
 export default function CostSummary({ summary, Trigger = OverlayTrigger, className = '' }) {
   const [open, setOpen] = useState({});
   if (!summary) return null;
 
-  const allLines = summary.lines || [];
+  const sourceLines = summary.lines || [];
+  const sourceLaundry = sourceLines.filter(isLaundryLine);
+  let includedLaundry = false;
+  const groups = sourceLines.flatMap((line) => {
+    if (isLaundryLine(line)) {
+      if (includedLaundry) return [];
+      includedLaundry = true;
+      return [{ ...line, items: sourceLaundry }];
+    }
+    return [line];
+  });
+  const rawAmounts = groups.map((line) => Array.isArray(line.items) && line.items.length
+    && line.items.every((sub) => Number.isFinite(+sub.amount))
+    ? line.items.reduce((s, sub) => s + +sub.amount, 0)
+    : Number.isFinite(+line.amount) ? +line.amount : 0);
+  const rounded = displayAmounts(rawAmounts);
+  const allLines = groups.flatMap((line, i) => {
+    const items = line.items;
+    if (!Array.isArray(items) || !items.length || !items.every((sub) => Number.isFinite(+sub.amount))) {
+      return [{ ...line, amount: Number.isFinite(+line.amount) ? rounded[i] : line.amount }];
+    }
+    const amounts = displayAmounts(items.map((sub) => +sub.amount), rounded[i]);
+    const displayedItems = items.map((sub, j) => ({ ...sub, amount: amounts[j] }));
+    return isLaundryLine(line) ? displayedItems : [{ ...line, amount: rounded[i], items: displayedItems }];
+  });
   const laundryLines = allLines.filter(isLaundryLine);
-  const laundryTotal = laundryLines.reduce((s, l) => s + (Number.isFinite(+l.amount) ? Math.round(+l.amount) : 0), 0);
+  const laundryTotal = laundryLines.reduce((s, l) => s + (Number.isFinite(+l.amount) ? +l.amount : 0), 0);
   const toggleGroup = (key) => setOpen((prev) => ({ ...prev, [key]: !prev[key] }));
   let renderedLaundry = false;
 
@@ -61,7 +96,7 @@ export default function CostSummary({ summary, Trigger = OverlayTrigger, classNa
           if (Array.isArray(line.items) && line.items.length > 0) {
             const gOpen = Boolean(open[line.key]);
             const groupAmount = line.items.every((sub) => Number.isFinite(+sub.amount))
-              ? line.items.reduce((s, sub) => s + Math.round(+sub.amount), 0)
+              ? line.items.reduce((s, sub) => s + +sub.amount, 0)
               : line.amount;
             return (
               <li key={line.key || line.label} className="text-sm leading-snug">
