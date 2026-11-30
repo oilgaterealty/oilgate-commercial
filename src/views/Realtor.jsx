@@ -32,10 +32,14 @@ export { SellerPulse, AlertsCard };
 
 const CityRecords = lazy(() => import('./CityRecords.jsx'));
 
-export function RealtorPayCard({ base = {}, purchasePrice = 0, selection = null, loading = false, busy = false, error = '', preview = true, dealId = null, onSelect = () => {} }) {
+export function RealtorPayCard({ base = {}, purchasePrice = 0, selection = null, loading = false, busy = false, error = '', preview = false, dealId = null, onSelect = () => {} }) {
+  const [previewChoice, setPreviewChoice] = useState(null);
   const fee = resolveRealtorFee(base, purchasePrice);
   const refiAmount = resolveRealtorFee({ ...base, realtorFeeTiming: 'refi' }, purchasePrice).amount;
   const leaseUp = resolveRealtorLeaseUp(base);
+  const activeOption = preview && !selection?.locked && previewChoice ? previewChoice : selection?.lease_up_option;
+  const canTap = preview ? Boolean(dealId && !selection?.locked) : canSelectRealtorPay({ preview, loading: loading || Boolean(error), busy, selection, dealId });
+  const previewOpt = preview && previewChoice ? REALTOR_PAY_OPTIONS.find((o) => o.id === previewChoice) : null;
   return (
     <section aria-label="Your pay" data-realtor-pay className="rounded-2xl border border-line bg-paper p-4 text-ink sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -59,7 +63,7 @@ export function RealtorPayCard({ base = {}, purchasePrice = 0, selection = null,
         <h3 className="text-base font-bold">Lease-up pay</h3>
         <p className="text-sm">Choose one · stacks on top · up to {leaseUp.units} units</p>
         <div role="status" className="mt-2 text-sm" data-realtor-pay-status>
-          {loading ? 'Loading selection…' : selection?.locked ? `Locked · ${formatPhoenixDateTime(selection.locked_at)}` : preview ? 'Preview · selection is read only' : 'You can switch anytime until Owner locks it.'}
+          {loading ? 'Loading selection…' : selection?.locked ? `Locked · ${formatPhoenixDateTime(selection.locked_at)}` : preview ? (previewOpt ? `Preview test · tapped ${previewOpt.label.split(':')[0]} (not saved — live record unchanged)` : 'Preview · tap an option to test (not saved)') : 'You can switch anytime until Owner locks it.'}
           {selection?.selected_at && <p>Selected {formatPhoenixDateTime(selection.selected_at)}</p>}
           {busy && <p>Saving…</p>}
         </div>
@@ -68,18 +72,21 @@ export function RealtorPayCard({ base = {}, purchasePrice = 0, selection = null,
           {!dealId ? <>
             <div className="rounded-xl border border-good/40 bg-white p-4"><h4>Option 1 · 3-Month Bonus</h4><p>{money(leaseUp.bonusPerUnit)}<span>/unit</span></p><p>Up to {money(leaseUp.bonusMax)}</p></div>
             <div className="rounded-xl border border-line bg-white p-4"><h4>Option 2 · Standard 50% Split</h4><p>{money(leaseUp.standardPerUnit)}<span>/unit</span></p><p>Up to {money(leaseUp.standardMax)}</p><p>{money(leaseUp.moveIn)} at move-in + {money(leaseUp.thirdMonth)} after tenant's 3rd month's rent clears · 90-day free re-lease</p></div>
-          </> : REALTOR_PAY_OPTIONS.map((option) => (
-            <button type="button" key={option.id} data-realtor-pay-option={option.id}
-              aria-pressed={selection?.lease_up_option === option.id}
-              disabled={!canSelectRealtorPay({ preview, loading: loading || Boolean(error), busy, selection, dealId })}
-              onClick={() => onSelect(option.id)}
-              className={`min-h-[44px] rounded-xl border bg-white p-4 text-left disabled:cursor-not-allowed ${selection?.lease_up_option === option.id ? 'border-green-800 ring-2 ring-green-800' : 'border-good/40'}`}>
-              <span className="text-sm font-semibold">{option.label}</span>
-              <span className="mt-1 block font-display text-4xl font-bold tracking-tight text-green-800">{money(option.perUnit)}<span className="text-lg">/unit</span></span>
-              <span className="mt-1 block text-sm leading-snug">{option.terms} Includes $10,000 realtor fee in the combined total.</span>
-              {selection?.lease_up_option === option.id && <span className="mt-2 block font-bold text-green-800">Selected</span>}
-            </button>
-          ))}
+          </> : REALTOR_PAY_OPTIONS.map((option) => {
+            const picked = activeOption === option.id;
+            return (
+              <button type="button" key={option.id} data-realtor-pay-option={option.id}
+                aria-pressed={picked}
+                disabled={!canTap}
+                onClick={() => (preview ? setPreviewChoice(option.id) : onSelect(option.id))}
+                className={`min-h-[44px] cursor-pointer rounded-xl border p-4 text-left transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-75 ${picked ? 'border-green-800 bg-green-50/70 ring-2 ring-green-800' : 'border-good/40 bg-white hover:border-green-700 hover:bg-green-50/30'}`}>
+                <span className="text-sm font-semibold">{option.label}</span>
+                <span className="mt-1 block font-display text-4xl font-bold tracking-tight text-green-800">{money(option.perUnit)}<span className="text-lg">/unit</span></span>
+                <span className="mt-1 block text-sm leading-snug">{option.terms} Includes $10,000 realtor fee in the combined total.</span>
+                {picked && <span className="mt-2 inline-block rounded-full bg-green-800 px-2.5 py-0.5 text-xs font-bold text-white">{preview && previewChoice === option.id ? 'Preview selected (not saved)' : 'Selected'}</span>}
+              </button>
+            );
+          })}
         </div>
       </div>
     </section>

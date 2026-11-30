@@ -796,7 +796,7 @@ async function main() {
           if (count !== 1 || expected.some((s) => !text.includes(s)) || !box || box.y < 0 || box.y > viewport.height / 2) failures.push({ view: t.label, check: 'payout-content-and-top-position', detail: JSON.stringify({ viewport, text, box }) });
           // Four readable options may extend below the phone fold; the headline must be immediately visible.
           if (count && !(await card.evaluate((el) => el === el.parentElement.firstElementChild))) failures.push({ view: t.label, check: 'payout-first', detail: 'Card is not first in Realtor workspace' });
-          if (count && (await card.locator('input,select').count() || await card.locator('button').count() !== 2 || (t.label === 'preview-realtor' && await card.locator('[data-realtor-pay-option]:disabled').count() !== 2))) failures.push({ view: t.label, check: 'payout-controls', detail: 'Two selection buttons required; previews must be disabled' });
+          if (count && (await card.locator('input,select').count() || await card.locator('[data-realtor-pay-option]').count() !== 2)) failures.push({ view: t.label, check: 'payout-controls', detail: 'Two selection buttons required' });
           await page.screenshot({ path: `../realtor-${t.label}-${viewport.width}.png`, fullPage: true });
         } else if (count) failures.push({ view: t.label, check: 'payout-role-isolation', detail: 'Your pay card outside Realtor' });
         if (t.role === 'seller') {
