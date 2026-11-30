@@ -336,9 +336,16 @@ test('realtor renders WorkBoard, SellerPulse, Latest, SellerOffer, and WhatIfNum
   assert.match(payCard, /\$10,000/);
   assert.match(payCard, /\$8,250/);
   assert.match(payCard, /\+\$1,750/);
+  for (const expected of ['Acquisition pay', 'Lease-up pay', 'Up to $16,000 total', 'Up to $6,000', 'Up to $5,000', '90-day free re-lease']) assert.ok(payCard.includes(expected));
+  assert.match(payCard, /\$600<span[^>]*>\/unit/);
+  assert.match(payCard, /\$500<span[^>]*>\/unit/);
   assert.doesNotMatch(payCard, /<(input|select|button)\b/);
   const changedPrice = renderToStaticMarkup(React.createElement(realtorMod.RealtorPayCard, { base: { purchasePrice: 300000 } }));
   assert.match(changedPrice, /\$9,000/);
+  const changedRent = renderToStaticMarkup(React.createElement(realtorMod.RealtorPayCard, { base: { purchasePrice: 275000, rent: 1200, realtorFeeAmount: 11000 } }));
+  assert.match(changedRent, /Up to \$18,000 total/);
+  assert.match(changedRent, /Up to \$7,000/);
+  assert.match(changedRent, /\$300 at move-in/);
   assert.match(html, /data-mock="WorkBoard"/);
   assert.match(html, /data-mock="Activity"/);
   assert.match(html, /data-mock="DealRoomPanel"/);

@@ -20,8 +20,25 @@ import { buildFallbackRentValue, buildLenderPackage, computePrivateReturn } from
 import { compareSellerVsBridge } from '../src/lib/offerCompare.js';
 import { buildSharedPlanCompare } from '../src/lib/sharedOfferCompare.js';
 import { whatIfGrid, whatIfViews } from '../src/lib/rangeValue.js';
-import { resolveRealtorFee } from '../src/lib/realtorFee.js';
+import { resolveRealtorFee, resolveRealtorLeaseUp } from '../src/lib/realtorFee.js';
 import { buildDealSnapshot } from '../src/lib/dealSnapshot.js';
+
+test('lease-up pay: exact Charlotte options, capped units, pure helper and no seller serialization', () => {
+  const base = { ...CHARLOTTE_BASE, realtorFeeTiming: 'closing' };
+  const before = structuredClone(base);
+  const underwriting = buildDealSnapshot({ base, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER });
+  assert.deepEqual(resolveRealtorLeaseUp(base), {
+    units: 10, standardPerUnit: 500, moveIn: 250, thirdMonth: 250,
+    bonusPerUnit: 600, standardMax: 5000, bonusMax: 6000, combinedMax: 16000,
+  });
+  assert.equal(resolveRealtorLeaseUp(base, 20).units, 10);
+  assert.equal(resolveRealtorLeaseUp(base, -1).units, 0);
+  assert.equal(resolveRealtorLeaseUp({ rent: 1250, realtorFeeAmount: 12000 }, 4).combinedMax, 14900);
+  assert.deepEqual(base, before);
+  assert.deepEqual(buildDealSnapshot({ base, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER }), underwriting);
+  const seller = offerSellerSummary(CHARLOTTE_OFFER, base, CHARLOTTE_PLAN, [], true);
+  assert.doesNotMatch(JSON.stringify(seller), /realtorFee|lease.?up pay|\$600\/unit|\$500\/unit|3rd month|\$16,000|bonusPerUnit|combinedMax/i);
+});
 
 test('Realtor payout timing: one-time cost, exact cash delta, preserved NOI/DSCR, and stale-guide parity', () => {
   const clean = { ...CHARLOTTE_BASE, realtorFeeAmount: 0 };

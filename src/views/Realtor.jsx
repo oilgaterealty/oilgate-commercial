@@ -23,7 +23,7 @@ import { useDealModel } from '../lib/useDealModel.js';
 import { supabase } from '../lib/supabase.js';
 import { money } from '../lib/dealmath.js';
 import { SITE_KIND, canAccessCityRecords } from '../lib/site.js';
-import { resolveRealtorFee } from '../lib/realtorFee.js';
+import { resolveRealtorFee, resolveRealtorLeaseUp } from '../lib/realtorFee.js';
 
 export { SellerPulse, AlertsCard };
 
@@ -32,19 +32,42 @@ const CityRecords = lazy(() => import('./CityRecords.jsx'));
 export function RealtorPayCard({ base = {}, purchasePrice = 0 }) {
   const fee = resolveRealtorFee(base, purchasePrice);
   const refiAmount = resolveRealtorFee({ ...base, realtorFeeTiming: 'refi' }, purchasePrice).amount;
+  const leaseUp = resolveRealtorLeaseUp(base);
   return (
     <section aria-label="Your pay" data-realtor-pay className="border-2 border-green-700 bg-green-50 p-4 text-green-950 sm:p-5">
-      <h2 className="font-display text-2xl font-bold tracking-tight">Your pay</h2>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="font-display text-2xl font-bold tracking-tight">Your pay</h2>
+        <p className="font-display text-3xl font-bold tracking-tight text-green-800">Up to {money(leaseUp.combinedMax)} total</p>
+      </div>
+      <h3 className="mt-3 text-base font-bold">Acquisition pay <span className="font-normal">(choose one)</span></h3>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div className="border-l-4 border-green-700 pl-3">
-          <h3 className="text-sm font-semibold">Option 1 · Refi bonus — featured</h3>
+          <h4 className="text-sm font-semibold">Option 1 · Refi bonus — featured</h4>
           <p className="mt-1 font-display text-4xl font-bold tracking-tight text-green-800">{money(refiAmount)}</p>
           <p className="mt-1 text-sm leading-snug">Paid at refinance · {refiAmount >= fee.standard ? '+' : '−'}{money(Math.abs(refiAmount - fee.standard))} bonus (keeps closing $0 down)</p>
         </div>
         <div className="border-l-4 border-green-300 pl-3">
-          <h3 className="text-sm font-semibold">Option 2 · Standard 3%</h3>
+          <h4 className="text-sm font-semibold">Option 2 · Standard 3%</h4>
           <p className="mt-1 font-display text-4xl font-bold tracking-tight text-green-800">{money(fee.standard)}</p>
           <p className="mt-1 text-sm leading-snug">3% of {money(fee.purchasePrice)} purchase price · Paid at initial closing</p>
+        </div>
+      </div>
+      <div className="mt-4 border-t border-green-300 pt-3">
+        <h3 className="text-base font-bold">Lease-up pay</h3>
+        <p className="text-sm">Choose one · stacks on top · up to {leaseUp.units} units</p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div className="border-l-4 border-green-700 pl-3">
+            <h4 className="text-sm font-semibold">Option A · 3-Month Bonus — featured</h4>
+            <p className="mt-1 font-display text-4xl font-bold tracking-tight text-green-800">{money(leaseUp.bonusPerUnit)}<span className="text-lg">/unit</span></p>
+            <p className="text-sm font-bold">Up to {money(leaseUp.bonusMax)}</p>
+            <p className="mt-1 text-sm leading-snug">Paid in full after tenant's 3rd month's rent clears · +$100/unit bonus for waiting</p>
+          </div>
+          <div className="border-l-4 border-green-300 pl-3">
+            <h4 className="text-sm font-semibold">Option B · Standard 50% Split</h4>
+            <p className="mt-1 font-display text-4xl font-bold tracking-tight text-green-800">{money(leaseUp.standardPerUnit)}<span className="text-lg">/unit</span></p>
+            <p className="text-sm font-bold">Up to {money(leaseUp.standardMax)}</p>
+            <p className="mt-1 text-sm leading-snug">{money(leaseUp.moveIn)} at move-in + {money(leaseUp.thirdMonth)} after tenant's 3rd month's rent clears · 90-day free re-lease on early default</p>
+          </div>
         </div>
       </div>
     </section>

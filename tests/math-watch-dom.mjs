@@ -602,7 +602,7 @@ async function expandAndAuditPage(page, label, failures, metrics) {
 
   // Seller DOM isolation check
   if (label.startsWith('seller')) {
-    const forbidden = /\b(bridge loan|private pool|DSCR|ARV|shortfall|refinance takeout|your pay|buyer agent fee|realtor fee|refi bonus)\b/i;
+    const forbidden = /\b(bridge loan|private pool|DSCR|ARV|shortfall|refinance takeout|your pay|buyer agent fee|realtor fee|refi bonus|lease.up pay|3rd month)\b|\$600\/unit|\$500\/unit|\$16,000/i;
     const m = audit.bodyText.match(forbidden);
     if (m) {
       failures.push({ view: label, check: 'seller-isolation', detail: `Seller DOM leaked buyer/lender term: "${m[0]}"` });
@@ -664,8 +664,18 @@ async function main() {
     for (const t of targets) {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const page = await ctx.newPage();
+      // Keep realtime offline too: HTTP mocks alone leave browser console DNS errors.
+      await page.routeWebSocket('wss://mock.supabase.co/**', (socket) => {
+        socket.onMessage((message) => {
+          const [joinRef, ref, topic, event] = JSON.parse(String(message));
+          if (event === 'phx_join' || event === 'heartbeat' || event === 'phx_leave') {
+            socket.send(JSON.stringify([joinRef, ref, topic, 'phx_reply', { status: 'ok', response: {} }]));
+          }
+        });
+      });
       const pageErrors = [];
       page.on('pageerror', (err) => pageErrors.push(err.message));
+      page.on('console', (msg) => { if (msg.type() === 'error') pageErrors.push(msg.text()); });
       await installMockRoutes(page, fixture, t.role);
       await page.goto(`${baseUrl}${t.hash}`, { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(2000);
@@ -678,7 +688,10 @@ async function main() {
         if (t.role === 'realtor') {
           const text = count ? await card.innerText() : '';
           const box = count ? await card.boundingBox() : null;
-          if (count !== 1 || !text.includes('$10,000') || !text.includes('$8,250') || !text.includes('+$1,750') || !box || box.y < 0 || box.y + box.height > viewport.height) failures.push({ view: t.label, check: 'payout-above-fold', detail: JSON.stringify({ viewport, text, box }) });
+          const expected = ['Acquisition pay', 'Lease-up pay', '$10,000', '$8,250', '+$1,750', '$600/unit', 'Up to $6,000', '$500/unit', 'Up to $5,000', 'Up to $16,000 total', '$250 at move-in + $250', "3rd month's rent clears", '+$100/unit bonus for waiting', '90-day free re-lease on early default'];
+          if (count !== 1 || expected.some((s) => !text.includes(s)) || !box || box.y < 0 || box.y > viewport.height / 2) failures.push({ view: t.label, check: 'payout-content-and-top-position', detail: JSON.stringify({ viewport, text, box }) });
+          // Four readable options may extend below the phone fold; the headline must be immediately visible.
+          if (count && !(await card.evaluate((el) => el === el.parentElement.firstElementChild))) failures.push({ view: t.label, check: 'payout-first', detail: 'Card is not first in Realtor workspace' });
           if (count && await card.locator('input,select,button').count()) failures.push({ view: t.label, check: 'payout-inputs', detail: 'Card contains controls' });
           await page.screenshot({ path: `../realtor-${t.label}-${viewport.width}.png` });
         } else if (count) failures.push({ view: t.label, check: 'payout-role-isolation', detail: 'Your pay card outside Realtor' });

@@ -8,8 +8,24 @@ import { computeTakeout, operating } from '../src/lib/dealmath.js';
 import { computeLaundry, computeOpex } from '../src/lib/opex.js';
 import { monthlyPlan } from '../src/lib/dealplan.js';
 import { whatIfGrid, whatIfViews } from '../src/lib/rangeValue.js';
-import { resolveRealtorFee } from '../src/lib/realtorFee.js';
+import { resolveRealtorFee, resolveRealtorLeaseUp } from '../src/lib/realtorFee.js';
 import { buildDealSnapshot } from '../src/lib/dealSnapshot.js';
+
+test('lease-up split conserves pay and maxima track rent, units and refi amount', () => {
+  fc.assert(fc.property(fc.integer({ min: 0, max: 10000 }), fc.integer({ min: -5, max: 30 }), fc.integer({ min: 0, max: 50000 }), (rent, units, refiAmount) => {
+    const base = { rent, realtorFeeAmount: refiAmount, realtorFeeTiming: 'closing' };
+    const pay = resolveRealtorLeaseUp(base, units);
+    assert.equal(pay.units, Math.min(10, Math.max(0, units)));
+    assert.equal(pay.standardPerUnit, Math.round(rent / 2));
+    assert.equal(pay.moveIn + pay.thirdMonth, pay.standardPerUnit);
+    assert.ok(Math.abs(pay.moveIn - pay.thirdMonth) <= 1);
+    assert.equal(pay.bonusPerUnit - pay.standardPerUnit, 100);
+    assert.equal(pay.standardMax, pay.standardPerUnit * pay.units);
+    assert.equal(pay.bonusMax, pay.bonusPerUnit * pay.units);
+    assert.equal(pay.combinedMax, refiAmount + pay.bonusMax);
+    assert.ok(resolveRealtorLeaseUp({ ...base, rent: rent + 100 }, units).combinedMax >= pay.combinedMax);
+  }), { numRuns: 200 });
+});
 
 test('payout cost and cash conservation for both timings across purchase, refi fee and rent ranges', () => {
   fc.assert(fc.property(fc.integer({ min: 10000, max: 2000000 }), fc.integer({ min: 0, max: 50000 }), fc.integer({ min: 500, max: 2500 }), fc.boolean(), (price, amount, rent, closing) => {
