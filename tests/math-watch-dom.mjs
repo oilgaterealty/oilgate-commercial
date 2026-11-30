@@ -792,11 +792,11 @@ async function main() {
         if (t.role === 'realtor') {
           const text = count ? await card.innerText() : '';
           const box = count ? await card.boundingBox() : null;
-          const expected = ['Acquisition pay', 'Lease-up pay', '$10,000', '$8,250', '+$1,750', '$600/unit', 'Up to $6,000', '$500/unit', 'Up to $5,000', 'Up to $16,000 total', '$250 at move-in + $250', "3rd month's rent clears", '+$100/unit bonus for waiting', '90-day free re-lease on early default'];
+          const expected = ['Acquisition pay', 'Lease-up pay', '$10,000', '$8,250', '+$1,750', 'Option 1: $600/unit ($6,000)', 'Option 2: $500/unit ($5,000, 50/50 split)', 'Up to $16,000 total', 'up to $15,000 total', '$250 at move-in + $250', 'all 10 units are leased within 3 months', '90-day free re-lease on early default'];
           if (count !== 1 || expected.some((s) => !text.includes(s)) || !box || box.y < 0 || box.y > viewport.height / 2) failures.push({ view: t.label, check: 'payout-content-and-top-position', detail: JSON.stringify({ viewport, text, box }) });
           // Four readable options may extend below the phone fold; the headline must be immediately visible.
           if (count && !(await card.evaluate((el) => el === el.parentElement.firstElementChild))) failures.push({ view: t.label, check: 'payout-first', detail: 'Card is not first in Realtor workspace' });
-          if (count && await card.locator('input,select,button').count()) failures.push({ view: t.label, check: 'payout-inputs', detail: 'Card contains controls' });
+          if (count && (await card.locator('input,select').count() || await card.locator('button').count() !== 2 || await card.locator('[data-realtor-pay-option]:disabled').count() !== 2)) failures.push({ view: t.label, check: 'payout-preview-controls', detail: 'Preview must show exactly two disabled selection buttons' });
           await page.screenshot({ path: `../realtor-${t.label}-${viewport.width}.png`, fullPage: true });
         } else if (count) failures.push({ view: t.label, check: 'payout-role-isolation', detail: 'Your pay card outside Realtor' });
         if (t.role === 'seller') {

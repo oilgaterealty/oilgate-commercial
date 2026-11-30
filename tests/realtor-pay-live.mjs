@@ -9,13 +9,21 @@ const env = Object.fromEntries(readFileSync(new URL('../.env.production', import
 const project = new URL(env.VITE_SUPABASE_URL).hostname.split('.')[0];
 if (!/^[a-z]{20}$/.test(project)) throw new Error('Invalid project');
 let keys;
-try { keys = JSON.parse(execFileSync('cmd.exe', ['/d', '/s', '/c', `npx.cmd --yes supabase projects api-keys --remote=${project} --reveal --output json`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })); }
+try {
+  if (process.env.SUPABASE_ACCESS_TOKEN) {
+    const response = await fetch(`https://api.supabase.com/v1/projects/${project}/api-keys?reveal=true`, { headers: { Authorization: `Bearer ${process.env.SUPABASE_ACCESS_TOKEN}` } });
+    if (!response.ok) throw new Error('Management API denied access');
+    keys = await response.json();
+  } else {
+    keys = JSON.parse(execFileSync('cmd.exe', ['/d', '/s', '/c', `npx.cmd --yes supabase projects api-keys --remote=${project} --reveal --output json`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }));
+  }
+}
 catch { throw new Error('Supabase CLI administrative test access unavailable'); }
 const key = keys.find((k) => k.name === 'service_role')?.api_key;
 if (!key) throw new Error('Administrative test access unavailable');
 const authOpts = { auth: { persistSession: false, autoRefreshToken: false } };
 const admin = createClient(env.VITE_SUPABASE_URL, key, authOpts);
-const urls = process.argv.slice(2);
+const urls = process.argv.length > 2 ? process.argv.slice(2) : [process.env.QA_SELLER_URL, process.env.QA_REALTOR_URL, process.env.QA_OWNER_URL].filter(Boolean);
 if (urls.length !== 3) throw new Error('Pass Seller, Realtor and Owner site URLs as three arguments.');
 const sites = { seller: urls[0], realtor: urls[1], owner: urls[2] };
 const prefix = `qa-pay-${Date.now()}`;
@@ -106,10 +114,13 @@ try {
   pass('Seller live browser: zero pay DOM/bundle leaks, zero console errors');
   writeFileSync(new URL('summary.json', folder), JSON.stringify({ checks, sellerErrors: errors.seller, otherErrors: { realtor: errors.realtor, owner: errors.owner } }, null, 2));
 } finally {
-  for (const ctx of contexts) await ctx.close();
-  if (browser) await browser.close();
-  if (deal) check(await admin.from('commercial_deals').delete().eq('id', deal.id), 'Remove QA deal');
-  if (users.owner) check(await admin.from('commercial_owners').delete().eq('email', users.owner.email), 'Remove QA owner');
-  for (const user of Object.values(users)) check(await admin.auth.admin.deleteUser(user.id), 'Remove QA user');
+  await Promise.allSettled(contexts.map((ctx) => ctx.close()));
+  if (browser) await browser.close().catch(() => {});
+  const cleanup = [];
+  if (deal) cleanup.push(admin.from('commercial_deals').delete().eq('id', deal.id).then((r) => check(r, 'Remove QA deal')));
+  if (users.owner) cleanup.push(admin.from('commercial_owners').delete().eq('email', users.owner.email).then((r) => check(r, 'Remove QA owner')));
+  for (const user of Object.values(users)) cleanup.push(admin.auth.admin.deleteUser(user.id).then((r) => check(r, 'Remove QA user')));
+  const cleanupResults = await Promise.allSettled(cleanup);
+  if (cleanupResults.some((r) => r.status === 'rejected')) throw new Error('QA fixture cleanup incomplete; inspect QA fixture IDs before retrying.');
   console.log('Temporary QA fixtures removed; no Charlotte business rows changed.');
 }
