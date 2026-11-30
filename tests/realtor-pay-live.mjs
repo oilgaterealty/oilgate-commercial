@@ -107,7 +107,7 @@ try {
   const seller = await pageFor('seller');
   await expect(seller.locator('body')).toContainText('Temporary Realtor Pay QA', { timeout: 30000 });
   await expect(seller.locator('[data-section="offer"]')).toBeVisible({ timeout: 30000 });
-  await expect(seller.getByRole('heading', { name: 'How do you feel about it?' })).toBeVisible();
+  await expect(seller.locator('[data-section="offer"]').getByRole('heading', { name: /^The offer/ })).toBeVisible();
   await expect(seller.locator('[data-realtor-pay], [data-owner-realtor-pay]')).toHaveCount(0);
   expect(await seller.locator('body').innerText()).not.toMatch(/Your pay|Realtor pay selection|option_1_bonus|option_2_split|\$16,000|\$15,000/);
   const js = await seller.evaluate(async () => {
