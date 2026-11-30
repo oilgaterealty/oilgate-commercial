@@ -706,8 +706,16 @@ async function main() {
       page.on('pageerror', (err) => pageErrors.push(err.message));
       page.on('console', (msg) => { if (msg.type() === 'error') pageErrors.push(msg.text()); });
       await installMockRoutes(page, fixture, t.authRole || t.role);
+      // Regression: the first owner's lazy module can take longer than two seconds
+      // on a cold Vite start. Check the rendered view, never the Suspense fallback.
+      if (t.label === 'owner-overview') {
+        await page.route('**/src/views/Owner.jsx*', async (route) => {
+          await new Promise((resolve) => setTimeout(resolve, 2500));
+          await route.continue();
+        });
+      }
       await page.goto(`${baseUrl}${t.hash}`, { waitUntil: 'domcontentloaded' });
-      await page.waitForTimeout(2000);
+      await page.locator(t.role === 'seller' ? '[data-photo-count-badge]' : '[data-jump-nav]').waitFor({ state: 'visible' });
       for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
         await page.setViewportSize(viewport);
         await page.evaluate(() => window.scrollTo(0, 0));
