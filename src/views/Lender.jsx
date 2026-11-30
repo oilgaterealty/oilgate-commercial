@@ -1147,7 +1147,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
             )}
           </section>
           <section id="sec-sheet" data-section="sheet" className="min-w-0 scroll-mt-20">
-            <ProformaSheetView />
+            <ProformaSheetView deal={deal} role="lender" preview={preview} base={activeBase} guide={guide} />
           </section>
           <section id="sec-deal-room" data-section="deal-room" className="scroll-mt-20">
             <DealRoomPanel tabs={dealRoomTabs} active={dealRoomTab} onSelect={selectDealRoom}>

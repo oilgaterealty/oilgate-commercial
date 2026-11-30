@@ -519,7 +519,7 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
 
           {!viewer && (
             <section id="sec-sheet" data-section="sheet" className="min-w-0 scroll-mt-20">
-              <ProformaSheetView />
+              <ProformaSheetView deal={deal} role={role} preview={preview} base={base} guide={activeGuide} />
             </section>
           )}
 

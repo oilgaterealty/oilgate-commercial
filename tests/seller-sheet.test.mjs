@@ -6,22 +6,59 @@ import { transformSync } from 'esbuild';
 import { createRequire } from 'node:module';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { buildProformaSheetData } from '../src/lib/proformaSheet.js';
+import { buildDealSnapshot } from '../src/lib/dealSnapshot.js';
+import { buildLeadGuide } from '../src/lib/dealplan.js';
+import { money } from '../src/lib/dealmath.js';
+
+const base = { units: 10, rent: 1000, valueCapRate: 9, refiRate: 7.5, refiYears: 30, refiLtv: 75, refiDscr: 1.25, refiFeesFlat: 15000, realtorFeeAmount: 10000, opex: { taxesAnnual: 13544, insuranceAnnual: 6500, waterSewerTrashAnnual: 12000, commonAreaUtilitiesAnnual: 1800, wifiAnnual: 1140, camerasAnnual: 200, mgmtHelpAnnual: 1200, repairsMaintPct: 8, reservesPerUnitAnnual: 450, snowLawnAnnual: 3000, rentalRegPerUnitAnnual: 15, pestControlAnnual: 0, turnoverAnnual: 0, legalAccountingAnnual: 0, vacancyPct: 5, wifiRentAddPerUnit: 30, waterBillBackPct: 75, capRate: 9 } };
+const plan = { units: Array.from({ length: 10 }, (_, i) => ({ id: String(i + 1), rehab: i === 8 ? 0 : 8000, ready: 0, occupied: i === 8 })), costs: [{ label: 'Speed Queen laundry', group: 'laundry', cost: 16390 }, { label: 'Building setup', group: 'systems', cost: 32050 }], contingency: 20000, refiMonth: 12 };
+const offer = { structure: 'wrap', inputs: { note: 275000, rate: 6.5, amortYears: 25, renoFromSeller: true, renoRate: 8, closing: 5500, billsFromRent: true } };
+const input = { base, plan, offer, guide: buildLeadGuide(base, plan, offer), role: 'owner' };
 
 const read = (path) => readFileSync(path, 'utf8');
-test('Sheet renders the exact view-only embed and safe external copy link', () => {
+test('Sheet renders native financial tables and both safe external links without an iframe', () => {
   const require = createRequire(import.meta.url);
   const code = transformSync(read('src/components/ProformaSheetView.jsx'), { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
   const mod = { exports: {} };
   new Function('module', 'exports', 'require', code)(mod, mod.exports, (id) => {
     if (id === './Shell.jsx') return { Card: ({ children }) => React.createElement('div', null, children), CardTitle: ({ children }) => React.createElement('h2', null, children) };
+    if (id === '../lib/proformaSheet.js') return { buildProformaSheetData, rentCompBenchmarks: [] };
+    if (id === '../lib/dealmath.js') return { money };
+    if (id === '../lib/useDealModel.js' || id === '../lib/supabase.js') return {};
     return require(id);
   });
-  const html = renderToStaticMarkup(React.createElement(mod.exports.default));
+  const html = renderToStaticMarkup(React.createElement(mod.exports.NativeProformaSheet, input));
   const base = 'https://docs.google.com/spreadsheets/d/1AGDbIhEwjoQREIPnnLJddh2MT0WwFikf-ZWwDi7DRiM';
-  assert.ok(html.includes(`src="${base}/preview"`));
+  assert.doesNotMatch(html, /<iframe/);
   assert.ok(html.includes(`href="${base}/edit?usp=sharing"`));
+  assert.ok(html.includes(`href="${base}/copy"`));
   assert.match(html, /target="_blank" rel="noopener noreferrer"/);
-  assert.match(html, /loading="lazy" title="23-27 Charlotte St Proforma Google Sheet"/);
+  for (const label of ['Plan 1A', 'Plan 1B', 'Rent Comps', 'Key returns', 'Operating expenses', 'Stage 1', 'Stage 2', 'Itemized repairs']) assert.ok(html.includes(label), label);
+  assert.match(html, /\$10,000/);
+});
+
+test('Native sheet reconciles all 14 OpEx rows, repairs, realtor fee and both contingency cases to canonical snapshots', () => {
+  for (const rent of [850, 1000, 1250]) for (const timing of ['closing', 'refi']) {
+    const current = { ...input, base: { ...base, rent, realtorFeeTiming: timing } };
+    const data = buildProformaSheetData(current);
+    assert.equal(data.expenses.length, 14);
+    assert.ok(Math.abs(data.expenses.reduce((s, l) => s + l.annual, 0) - data.calc.totalExpensesAnnual) < 0.01);
+    assert.ok(Math.abs(data.egi - data.calc.totalExpensesAnnual - data.snapshot.noiAnnual) < 0.01);
+    assert.equal(data.repairs.reduce((s, l) => s + (l.amount || 0), 0), data.snapshot.ledger1A.plannedRepairs);
+    assert.deepEqual(data.snapshot, buildDealSnapshot({ ...current, contingencyUsed: 0 }));
+    assert.deepEqual(data.withContingency, buildDealSnapshot({ ...current, contingencyUsed: 20000 }));
+    for (const key of ['plan1A', 'plan1B']) assert.ok(data.withContingency[key].metrics.refiCash < data.snapshot[key].metrics.refiCash);
+  }
+});
+
+test('Shared guide preserves the same financial figures without importing the private owner plan', () => {
+  const shared = buildProformaSheetData({ ...input, plan: null, role: 'reviewer' });
+  const owner = buildProformaSheetData(input);
+  for (const k of ['noiAnnual', 'arv', 'refiLoan']) assert.equal(shared.snapshot[k], owner.snapshot[k]);
+  assert.equal(shared.repairs.filter((r) => /^Unit /.test(r.label)).length, 10);
+  assert.equal(shared.repairs.reduce((s, r) => s + (r.amount || 0), 0), owner.snapshot.ledger1A.plannedRepairs);
+  assert.doesNotMatch(read('src/lib/proformaSheet.js'), /from ['"].*dealplan/);
 });
 test('Seller real and preview galleries disable all walkthrough media at the call site', () => {
   assert.match(read('src/views/Seller.jsx'), /useDealGallery\(deal, 'seller', preview, \{ includeWalkthrough: false, includeVideos: false, externalRows: rows \}\)/);

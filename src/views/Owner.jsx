@@ -632,7 +632,7 @@ export default function Owner({ deal: initial, me, tab }) {
 
       {show('sheet') && (
         <section id="sec-sheet" data-section="sheet" className="min-w-0 scroll-mt-20">
-          <ProformaSheetView />
+          <ProformaSheetView deal={deal} role="owner" />
         </section>
       )}
 

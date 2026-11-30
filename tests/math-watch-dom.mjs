@@ -10,6 +10,7 @@ import { chromium } from '@playwright/test';
 
 import { buildLeadGuide, offerSellerSummary } from '../src/lib/dealplan.js';
 import { computeOpex } from '../src/lib/opex.js';
+import { buildProformaSheetData } from '../src/lib/proformaSheet.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
@@ -231,7 +232,7 @@ function parseMoney(text) {
 
 async function installMockRoutes(page, fixture, role) {
   // Media fixtures intentionally include data an owner session can see but a seller must never render.
-  await page.route('https://docs.google.com/spreadsheets/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>View-only proforma fixture</body></html>' }));
+  await page.route('https://docs.google.com/spreadsheets/**', (route) => route.abort());
   await page.route('https://mock.supabase.co/storage/v1/**', async (route) => {
     if (route.request().method() === 'POST') {
       const paths = route.request().postDataJSON()?.paths || [];
@@ -725,11 +726,41 @@ async function main() {
         const hasSheet = ['owner', 'reviewer', 'lender'].includes(t.role);
         if ((await sheetTab.count()) !== (hasSheet ? 1 : 0)) failures.push({ view: t.label, check: 'sheet-role-navigation', detail: String(viewport.width) });
         if (t.label.endsWith('-sheet')) {
-          const frame = page.locator('iframe[title="23-27 Charlotte St Proforma Google Sheet"]');
-          if (!(await frame.isVisible()) || !(await frame.getAttribute('src')).endsWith('/preview')) failures.push({ view: t.label, check: 'sheet-embed', detail: String(viewport.width) });
-          const link = page.getByRole('link', { name: 'Open in Google Sheets', exact: true });
-          if (!(await link.isVisible()) || await link.getAttribute('target') !== '_blank' || await link.getAttribute('rel') !== 'noopener noreferrer') failures.push({ view: t.label, check: 'sheet-copy-link', detail: String(viewport.width) });
-          await page.screenshot({ path: `../${t.label}-${viewport.width}.png`, fullPage: true });
+          const sheet = page.locator('[data-native-proforma]');
+          await sheet.waitFor({ state: 'visible' });
+          if (await sheet.locator('iframe').count()) failures.push({ view: t.label, check: 'native-sheet-no-frame', detail: String(viewport.width) });
+          for (const [label, suffix] of [['Open in Google Sheets', '/edit?usp=sharing'], ['Make a copy', '/copy']]) {
+            const link = sheet.getByRole('link', { name: label, exact: true });
+            if (!(await link.isVisible()) || !(await link.getAttribute('href')).endsWith(suffix) || await link.getAttribute('target') !== '_blank' || await link.getAttribute('rel') !== 'noopener noreferrer') failures.push({ view: t.label, check: 'sheet-external-link', detail: label });
+          }
+          for (const label of ['Plan 1A', 'Plan 1B', 'Rent Comps']) {
+            await sheet.getByRole('tab', { name: label, exact: true }).click();
+            if (await sheet.getByRole('tab', { name: label, exact: true }).getAttribute('aria-selected') !== 'true') failures.push({ view: t.label, check: 'sheet-subtab', detail: label });
+            const text = await sheet.innerText();
+            if (label !== 'Rent Comps' && (!text.includes('Operating expenses · 14 lines') || !text.includes('Unit 10') || !text.includes('Buyer realtor fee') || !text.includes('$10,000'))) failures.push({ view: t.label, check: 'sheet-content', detail: label });
+            if (label !== 'Rent Comps') {
+              const expected = buildProformaSheetData({ base: fixture.base, plan: t.role === 'owner' ? CHARLOTTE_PLAN : null, offer: fixture.offers[0], bridgeOffer: fixture.offers[1], guide: fixture.guide, role: t.role });
+              const key = label === 'Plan 1A' ? 'plan1A' : 'plan1B';
+              const summary = sheet.getByRole('table', { name: 'Key returns & refi summary', exact: true });
+              for (const [name, value] of [
+                ['NOI / year', expected.snapshot.noiAnnual],
+                ['Net cash-out at refi · ex-contingency', expected.snapshot[key].metrics.refiCash],
+                ['Net cash-out at refi · incl. contingency', expected.withContingency[key].metrics.refiCash],
+                ['Monthly cash flow · after refi', expected.snapshot[key].metrics.cashFlowMo],
+              ]) {
+                const cell = summary.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) }).getByRole('cell');
+                const actual = parseMoney(await cell.innerText());
+                if (actual === null || Math.abs(actual - value) > 1) failures.push({ view: t.label, check: 'sheet-canonical-parity', detail: `${label}: ${name}: ${actual} vs ${value}` });
+              }
+            }
+            if (label === 'Rent Comps' && (!text.includes('810 SF') || !text.includes('unmeasured'))) failures.push({ view: t.label, check: 'sheet-sf-caveat', detail: text });
+            const overflow = await sheet.evaluate((el) => el.scrollWidth > el.clientWidth || document.documentElement.scrollWidth > innerWidth);
+            if (overflow) failures.push({ view: t.label, check: 'sheet-overflow', detail: `${label} ${viewport.width}` });
+            await sheet.screenshot({ path: `../${t.label}-${label.replaceAll(' ', '-')}-${viewport.width}.png` });
+            await sheet.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 80));
+            await page.screenshot({ path: `../${t.label}-${label.replaceAll(' ', '-')}-${viewport.width}-viewport.png` });
+          }
+          await sheet.getByRole('tab', { name: 'Plan 1A', exact: true }).click();
         }
         if (t.role === 'seller') {
           const badge = page.locator('[data-photo-count-badge]');
