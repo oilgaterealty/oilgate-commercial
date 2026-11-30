@@ -225,6 +225,25 @@ function fmtLine(label, annual, sources, key, extraNote = '') {
   return `${label}: ${moneyRound(mo)}/mo (${moneyRound(annual)}/yr)${src ? ` — ${src}` : ''}`;
 }
 
+// Allocate whole display dollars by largest remainder so children add to the
+// rounded subtotal. Keep raw annual amounts and calculation overlays intact.
+function expenseItems(lines) {
+  const amounts = lines.map((line) => line.annual || 0);
+  const displayed = amounts.map(Math.floor);
+  const remainder = Math.round(amounts.reduce((s, amount) => s + amount, 0))
+    - displayed.reduce((s, amount) => s + amount, 0);
+  const order = amounts.map((amount, index) => ({ index, fraction: amount - displayed[index] }))
+    .sort((a, b) => b.fraction - a.fraction || a.index - b.index);
+  for (let i = 0; i < remainder; i += 1) displayed[order[i].index] += 1;
+  return lines.map((item, index) => ({
+    key: item.key,
+    label: item.label,
+    valueText: `−${moneyRound(displayed[index])}/yr`,
+    overlay: [item.text].filter(Boolean),
+    tone: 'default',
+  }));
+}
+
 export function groupOpexCalc(calc) {
   if (!calc || typeof calc !== 'object') return [];
   const lineMap = new Map((calc.lines || []).map((l) => [l.key, l]));
@@ -362,13 +381,7 @@ export function groupOpexCalc(calc) {
       subtotalAnnual: -sub,
       subtotalText: `−${moneyRound(sub)}/yr`,
       tone: 'default',
-      items: fixedLines.map((item) => ({
-        key: item.key,
-        label: item.label,
-        valueText: `−${moneyRound(item.annual)}/yr`,
-        overlay: [item.text].filter(Boolean),
-        tone: 'default',
-      })),
+      items: expenseItems(fixedLines),
     });
   }
 
@@ -381,13 +394,7 @@ export function groupOpexCalc(calc) {
       subtotalAnnual: -sub,
       subtotalText: `−${moneyRound(sub)}/yr`,
       tone: 'default',
-      items: upkeepLines.map((item) => ({
-        key: item.key,
-        label: item.label,
-        valueText: `−${moneyRound(item.annual)}/yr`,
-        overlay: [item.text].filter(Boolean),
-        tone: 'default',
-      })),
+      items: expenseItems(upkeepLines),
     });
   }
 
@@ -400,13 +407,7 @@ export function groupOpexCalc(calc) {
       subtotalAnnual: -sub,
       subtotalText: `−${moneyRound(sub)}/yr`,
       tone: 'default',
-      items: opsLines.map((item) => ({
-        key: item.key,
-        label: item.label,
-        valueText: `−${moneyRound(item.annual)}/yr`,
-        overlay: [item.text].filter(Boolean),
-        tone: 'default',
-      })),
+      items: expenseItems(opsLines),
     });
   }
 
