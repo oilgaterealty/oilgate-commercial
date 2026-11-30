@@ -166,10 +166,10 @@ function buildFixtureData() {
   };
 
   const guide = buildLeadGuide(baseWithVal, CHARLOTTE_PLAN, offer1A, []);
-  const sellerSummary1A = offerSellerSummary(offer1A.structure, offer1A.inputs, baseWithVal, CHARLOTTE_PLAN, []);
+  const sellerSummary1A = offerSellerSummary(offer1A, baseWithVal, CHARLOTTE_PLAN, [], true);
   offer1A.seller_summary = { ...sellerSummary1A, guide };
   offer1B.seller_summary = {
-    ...offerSellerSummary(offer1B.structure, offer1B.inputs, baseWithVal, CHARLOTTE_PLAN, []),
+    ...offerSellerSummary(offer1B, baseWithVal, CHARLOTTE_PLAN, [], true),
     guide,
   };
 
@@ -659,9 +659,12 @@ async function main() {
       { role: 'realtor', hash: '#/d/charlotte/offers', label: 'realtor-offers' },
       { role: 'seller', hash: '#/d/charlotte', label: 'seller' },
       { role: 'viewer', hash: '#/d/charlotte', label: 'viewer' },
+      { role: 'seller', authRole: 'owner', hash: '#/d/charlotte/view/seller', label: 'preview-seller' },
+      { role: 'realtor', authRole: 'owner', hash: '#/d/charlotte/view/realtor', label: 'preview-realtor' },
     ];
 
     for (const t of targets) {
+      if (process.env.MATH_WATCH_VIEWS && !process.env.MATH_WATCH_VIEWS.split(',').includes(t.label)) continue;
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const page = await ctx.newPage();
       // Keep realtime offline too: HTTP mocks alone leave browser console DNS errors.
@@ -676,7 +679,7 @@ async function main() {
       const pageErrors = [];
       page.on('pageerror', (err) => pageErrors.push(err.message));
       page.on('console', (msg) => { if (msg.type() === 'error') pageErrors.push(msg.text()); });
-      await installMockRoutes(page, fixture, t.role);
+      await installMockRoutes(page, fixture, t.authRole || t.role);
       await page.goto(`${baseUrl}${t.hash}`, { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(2000);
       for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
@@ -693,8 +696,19 @@ async function main() {
           // Four readable options may extend below the phone fold; the headline must be immediately visible.
           if (count && !(await card.evaluate((el) => el === el.parentElement.firstElementChild))) failures.push({ view: t.label, check: 'payout-first', detail: 'Card is not first in Realtor workspace' });
           if (count && await card.locator('input,select,button').count()) failures.push({ view: t.label, check: 'payout-inputs', detail: 'Card contains controls' });
-          await page.screenshot({ path: `../realtor-${t.label}-${viewport.width}.png` });
+          await page.screenshot({ path: `../realtor-${t.label}-${viewport.width}.png`, fullPage: true });
         } else if (count) failures.push({ view: t.label, check: 'payout-role-isolation', detail: 'Your pay card outside Realtor' });
+        if (t.role === 'seller') {
+          const tiles = page.locator('[data-offer-terms] > div');
+          const tileState = await tiles.evaluateAll((els) => els.map((el) => ({
+            aligned: [el, ...el.querySelectorAll('dt, dd, button')].every((node) => getComputedStyle(node).textAlign === 'left'),
+            fits: el.scrollWidth <= el.clientWidth,
+          })));
+          if (tileState.length !== 6 || tileState.some((tile) => !tile.aligned || !tile.fits)) failures.push({ view: t.label, check: 'six-aligned-offer-tiles', detail: JSON.stringify({ viewport, tileState }) });
+          await page.screenshot({ path: `../${t.label}-${viewport.width}.png`, fullPage: true });
+          const offer = page.locator('section').filter({ has: page.getByRole('heading', { name: /The offer:/ }) }).last();
+          if (await offer.count()) await offer.screenshot({ path: `../${t.label}-offer-${viewport.width}.png` });
+        }
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
         if (overflow) failures.push({ view: t.label, check: 'horizontal-overflow', detail: String(viewport.width) });
       }

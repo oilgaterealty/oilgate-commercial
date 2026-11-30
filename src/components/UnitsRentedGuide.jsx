@@ -41,7 +41,10 @@ export default function UnitsRentedGuide({ guide, Trigger = OverlayTrigger, show
         `Regular repair lender: ${rc.regularRate}% interest only plus ${rc.regularPointsPct} points (${money(rc.regularPoints)}). ${money(rc.regularMo)}/mo.`,
       ]
     : [];
-  const paidBack = r.sellerTotalPayoff ?? r.sellerPayoff;
+  // Sum the same components shown below, including legacy guides without a total.
+  const paidBack = r.sellerNotePrincipal != null
+    ? +r.sellerNotePrincipal + (reno ? +(r.renoNotePrincipal || 0) : 0) + +(r.sellerCarriedBills || 0)
+    : (r.sellerTotalPayoff ?? r.sellerPayoff);
   const paidBackLines = [
     `Purchase note: ${money(r.sellerNotePrincipal ?? 0)}`,
     reno ? `Renovation note: ${money(r.renoNotePrincipal ?? 0)}` : null,

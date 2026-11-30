@@ -85,7 +85,7 @@ export default function OperatingBreakdown({ calc, Trigger = OverlayTrigger, car
       <CardTitle
         aside={
           <Trigger
-            lines={[`NOI ${money(calc.noiAnnual)}/yr ÷ ${capRate}% cap rate = ${money(calc.value)}`]}
+            lines={hasCapRate ? [`NOI ${money(calc.noiAnnual)}/yr ÷ ${capRate}% cap rate = ${money(calc.value)}`] : ['Enter a valid cap rate (0.1%–30%)']}
             className="text-sm font-medium text-ink-soft"
           >
             NOI {money(calc.noiAnnual)}/yr

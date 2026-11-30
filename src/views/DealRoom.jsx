@@ -55,9 +55,11 @@ function PreviewFrame({ slug, sub, children }) {
         data-preview-banner="true"
         className="sticky top-0 z-40 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-ink px-3 py-1.5 text-center text-[11px] leading-snug text-white sm:px-4 sm:text-xs"
       >
-        <span>Seeing it as the {roleLabel[sub].toLowerCase()}. Nothing can be sent from here.</span>
-        {PREVIEWABLE.filter((r) => r !== sub).map((r) => <a key={r} href={`#/d/${slug}/view/${r}`} className="shrink-0 underline-offset-2 opacity-70 hover:underline hover:opacity-100">{roleLabel[r]}</a>)}
-        <a href={`#/d/${slug}`} className="shrink-0 rounded-full bg-white px-3 py-0.5 font-medium text-ink">Exit</a>
+        <span className="w-full sm:w-auto">Seeing it as the {roleLabel[sub].toLowerCase()}. Nothing can be sent from here.</span>
+        <nav aria-label="Preview roles" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+          {PREVIEWABLE.filter((r) => r !== sub).map((r) => <a key={r} href={`#/d/${slug}/view/${r}`} className="shrink-0 underline-offset-2 text-white/90 hover:underline">{roleLabel[r]}</a>)}
+          <a href={`#/d/${slug}`} className="shrink-0 rounded-full bg-white px-3 py-0.5 font-medium text-ink">Exit</a>
+        </nav>
       </div>
       {children}
     </div>

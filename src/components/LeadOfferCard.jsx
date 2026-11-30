@@ -336,6 +336,17 @@ export function SellerProtectionsCard({ content, defaultOpen = false, role = 'se
 export const coveredWord = (c) => (c === 'yes' ? 'Yes' : c === 'partly' ? 'Partly' : c === 'no' ? 'No' : c);
 
 // Single plain-English offer card shown to the seller. Never renders multiple options.
+// Saved seller summaries retain their original value strings. Format those here
+// so existing offers gain the hierarchy without rewriting shared deal records.
+export function offerTermDisplay(value) {
+  const text = String(value || '').trim();
+  const rate = text.match(/^Purchase (\d+(?:\.\d+)?)%? · Renovation (\d+(?:\.\d+)?)%$/);
+  if (rate) return { primary: `${rate[1]}% / ${rate[2]}%`, detail: `Purchase ${rate[1]}% · Renovation ${rate[2]}%` };
+  const amount = text.match(/^(\$[\d,.]+(?:\/mo)?)(?: · | (when ))(.+)$/i);
+  if (amount) return { primary: amount[1], detail: `${amount[2] ? 'When ' : ''}${amount[3]}`.replace(/(\d+)-year/g, '$1‑year') };
+  return { primary: text, detail: '' };
+}
+
 export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOnly = false, coveredLabel, role }) {
   const activeRole = role || (sellerOnly ? 'seller' : 'realtor');
   const v = voiceForRole(activeRole);
@@ -356,6 +367,7 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
     ? summary.terms.map((t) => ({
         label: translateSellerCopy(String(t?.label || '').trim(), activeRole),
         value: translateSellerCopy(String(t?.value || '').trim(), activeRole),
+        ...offerTermDisplay(translateSellerCopy(String(t?.value || '').trim(), activeRole)),
         overlay: t?.overlay
           ? (Array.isArray(t.overlay) ? t.overlay : String(t.overlay).split('\n').filter(Boolean)).map((line) => translateSellerCopy(line, activeRole))
           : [],
@@ -398,14 +410,17 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
       {hasSellerTable ? (
         <div className="space-y-3">
           {hasSummary && rows.length > 0 && (
-            <dl className={`grid grid-cols-2 gap-1.5 sm:gap-2 ${gridCols}`}>
+            <dl data-offer-terms className={`grid grid-cols-2 gap-2 sm:gap-3 ${gridCols}`}>
               {rows.map((row) => (
-                <div key={row.label} className="rounded-xl bg-paper p-2 text-center">
-                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><GlossaryText text={row.label} /></dt>
-                  <dd className="mt-0.5 text-xs font-semibold leading-snug text-ink sm:text-sm">
+                <div key={row.label} className="rounded-xl border border-line bg-paper/80 p-3.5 text-left sm:p-4">
+                  <dt className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft"><GlossaryText text={row.label} /></dt>
+                  <dd className="mt-1.5 text-ink">
                     {row.overlay.length > 0 && OverlayTrigger
-                      ? <OverlayTrigger lines={row.overlay}>{row.value}</OverlayTrigger>
-                      : <GlossaryText text={row.value} />}
+                      ? <OverlayTrigger className="block w-full text-left" lines={row.overlay}>
+                          <span className="block font-display text-lg font-bold leading-tight tabular-nums sm:text-xl">{row.primary}</span>
+                          {row.detail && <span className="mt-0.5 block text-xs leading-snug text-ink-soft [text-wrap:pretty]">{row.detail.replace(/(\d+)-year/g, '$1‑year')}</span>}
+                        </OverlayTrigger>
+                      : <><span className="block font-display text-lg font-bold leading-tight tabular-nums sm:text-xl"><GlossaryText text={row.primary} /></span>{row.detail && <span className="mt-0.5 block text-xs leading-snug text-ink-soft">{row.detail}</span>}</>}
                   </dd>
                 </div>
               ))}
@@ -415,7 +430,7 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
             <table className="w-full border-collapse text-center text-xs tabular-nums sm:text-sm">
               <thead className="bg-ink text-[11px] text-white sm:text-xs">
                 <tr>
-                  <th scope="col" className="px-1.5 py-2 text-center sm:px-3 sm:py-2.5" aria-label="Units rented">Units</th>
+                  <th scope="col" className="pl-3.5 pr-2 py-2 text-left sm:py-2.5" aria-label="Units rented">Units</th>
                   <th scope="col" className="px-1.5 py-2 text-center sm:px-3 sm:py-2.5">Rent in</th>
                   {hasCosts && <th scope="col" className="px-1.5 py-2 text-center sm:px-3 sm:py-2.5">{v.paidToSeller}</th>}
                   {hasCosts && (
@@ -427,15 +442,15 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
                         : 'Buyer pays bills'}
                     </th>
                   )}
-                  <th scope="col" className="px-1.5 py-2 text-center sm:px-3 sm:py-2.5">{effectiveCoveredLabel}</th>
+                  <th scope="col" className="pl-2 pr-3.5 py-2 text-center sm:py-2.5">{effectiveCoveredLabel}</th>
                 </tr>
               </thead>
               <tbody>
                 {summary.sellerTable.map((row) => {
                   const isFirstYes = firstCoveredUnits !== null && row.units === firstCoveredUnits;
                   return (
-                    <tr key={row.units} className={`border-t border-line ${isFirstYes ? 'bg-emerald-50 font-semibold' : 'bg-white'}`}>
-                      <th scope="row" className="px-1.5 py-2 text-center sm:px-3">{row.units}</th>
+                    <tr key={row.units} className={`border-t border-line ${isFirstYes ? 'bg-emerald-50 font-semibold' : 'odd:bg-paper/80 even:bg-white'}`}>
+                      <th scope="row" className="pl-3.5 pr-2 py-2 text-left">{row.units}</th>
                       <td className="px-1.5 py-2 text-center sm:px-3">{fmtDollars(row.rentIn)}</td>
                       {hasCosts && <td className="px-1.5 py-2 text-center sm:px-3">{row.noteWaits > 0 && OverlayTrigger ? <OverlayTrigger lines={[`Paid from rent: ${fmtDollars(row.note)}/mo`, `${fmtDollars(row.noteWaits)}/mo ${v.addedToSellerPayoff}`]}>{fmtDollars(row.note)}</OverlayTrigger> : fmtDollars(row.note)}</td>}
                       {hasCosts && (
@@ -445,7 +460,7 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
                             : fmtDollars(row.bills)}
                         </td>
                       )}
-                      <td className={`px-1.5 py-2 text-center sm:px-3 ${row.covered === 'yes' ? 'text-good font-semibold' : row.covered === 'partly' ? 'text-amber-800' : 'text-ink-soft'}`}>
+                      <td className={`pl-2 pr-3.5 py-2 text-center ${row.covered === 'yes' ? 'text-good font-semibold' : row.covered === 'partly' ? 'text-amber-800' : 'text-ink-soft'}`}>
                         {coveredWord(row.covered)}
                       </td>
                     </tr>

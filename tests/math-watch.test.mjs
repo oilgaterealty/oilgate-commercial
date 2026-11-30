@@ -13,7 +13,7 @@ import { transformSync } from 'esbuild';
 import * as dealmathNs from '../src/lib/dealmath.js';
 import * as opexNs from '../src/lib/opex.js';
 import * as lenderModelNs from '../src/lib/lenderModel.js';
-import { buildLeadStory, computeTakeout, evaluate, operating, pmt, validateFieldValue, valueSummary } from '../src/lib/dealmath.js';
+import { buildLeadStory, computeTakeout, evaluate, money, operating, pmt, validateFieldValue, valueSummary } from '../src/lib/dealmath.js';
 import { computeLaundry, computeOpex, DEFAULT_CAP_RATE, groupOpexCalc, resolveCapRate } from '../src/lib/opex.js';
 import { buildCostSummary, buildLeadGuide, offerSellerSummary, refi, rentValue, simulateSellerNoteLedger, unitsRentedTable } from '../src/lib/dealplan.js';
 import { buildFallbackRentValue, buildLenderPackage, computePrivateReturn } from '../src/lib/lenderModel.js';
@@ -72,6 +72,24 @@ test('Realtor payout timing: one-time cost, exact cash delta, preserved NOI/DSCR
 });
 
 const require = createRequire(import.meta.url);
+test('missing refinance fees have no hidden $15,000 deduction across snapshots and shared comparisons', () => {
+  for (const omitted of [undefined, null, '']) {
+    const base = { ...CHARLOTTE_BASE, refiFeesFlat: omitted, refiFeesPct: 0, refiReserve: 0 };
+    const explicitZero = { ...base, refiFeesFlat: 0 };
+    const guide = buildLeadGuide(base, CHARLOTTE_PLAN, CHARLOTTE_OFFER);
+    const snapshot = buildDealSnapshot({ base, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER });
+    const zeroSnapshot = buildDealSnapshot({ base: explicitZero, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER });
+    near(snapshot.refiFeesAndReserve, 0, 0.001);
+    for (const key of ['plan1A', 'plan1B']) near(snapshot[key].metrics.refiCash, zeroSnapshot[key].metrics.refiCash, 0.001);
+    for (const role of ['realtor', 'reviewer', 'lender']) {
+      const shared = buildSharedPlanCompare({ base, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER, guide, role });
+      const zero = buildSharedPlanCompare({ base: explicitZero, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER, guide, role });
+      near(shared.plan1A.cashOutAtRefi, zero.plan1A.cashOutAtRefi, 0.001);
+      near(shared.plan1B.cashOutAtRefi, zero.plan1B.cashOutAtRefi, 0.001);
+      assert.doesNotMatch(JSON.stringify(shared), /\$15,000/);
+    }
+  }
+});
 const jsxRuntime = require('react/jsx-runtime');
 function loadJsx(file, mocks = {}) {
   const src = readFileSync(join(fileURLToPath(new URL('../', import.meta.url)), file), 'utf8')
@@ -95,6 +113,16 @@ function loadJsx(file, mocks = {}) {
   new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
   return mod.exports;
 }
+
+test('saved seller terms separate amounts, schedule, monthly context and both percent signs', () => {
+  const { offerTermDisplay } = loadJsx('src/components/LeadOfferCard.jsx', { './Shell.jsx': {} });
+  assert.deepEqual(offerTermDisplay('$275,000 · 6.5% · 25-year schedule'), { primary: '$275,000', detail: '6.5% · 25‑year schedule' });
+  for (const rate of ['Purchase 6.5% · Renovation 8%', 'Purchase 6.5 · Renovation 8%']) {
+    assert.deepEqual(offerTermDisplay(rate), { primary: '6.5% / 8%', detail: 'Purchase 6.5% · Renovation 8%' });
+  }
+  assert.deepEqual(offerTermDisplay('$2,733/mo when all 10 are rented'), { primary: '$2,733/mo', detail: 'When all 10 are rented' });
+  assert.deepEqual(offerTermDisplay('$418,317'), { primary: '$418,317', detail: '' });
+});
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -505,7 +533,7 @@ test('7. P1/P2 regressions: dealmath waterfall/step5, opex Wi-Fi/laundry, CostSu
   const shellMock = {
     Button: ({ children, ...rest }) => React.createElement('button', { type: 'button', ...rest }, children),
     Card: ({ children, className }) => React.createElement('div', { className }, children),
-    CardTitle: ({ children }) => React.createElement('h3', null, children),
+    CardTitle: ({ children, aside }) => React.createElement('h3', null, children, aside),
     OverlayTrigger: ({ children, className }) => React.createElement('button', { type: 'button', className }, children),
     Abbr: ({ children }) => React.createElement('span', null, children),
     Pill: ({ children }) => React.createElement('span', null, children),
@@ -529,12 +557,30 @@ test('7. P1/P2 regressions: dealmath waterfall/step5, opex Wi-Fi/laundry, CostSu
   const obHtml = renderToStaticMarkup(React.createElement(OperatingBreakdown, { calc: { noiAnnual: 50000, capRate: 0, value: 0, groups: [] } }));
   assert.match(obHtml, />—</);
   assert.doesNotMatch(obHtml, /÷ 9%/);
+  for (const capRate of [null, undefined, '', 0, -1, 31, NaN]) {
+    const lines = [];
+    const Trigger = ({ children, lines: detail = [] }) => { lines.push(...detail); return React.createElement('span', null, children); };
+    const html = renderToStaticMarkup(React.createElement(OperatingBreakdown, { card: true, Trigger, calc: { noiAnnual: 50000, vacancyPct: 5, capRate, value: 0, groups: [] } }));
+    assert.doesNotMatch(html + lines.join(' '), /null%|undefined%|NaN%|÷/);
+    assert.ok(lines.includes('Enter a valid cap rate (0.1%–30%)'));
+  }
 
   // UnitsRentedGuide header 'Gross rent in'
   const { default: UnitsRentedGuide } = loadJsx('src/components/UnitsRentedGuide.jsx', { './Shell.jsx': shellMock, './CostSummary.jsx': { __esModule: true, default: CostSummary } });
   const guide = buildLeadGuide(CHARLOTTE_BASE, CHARLOTTE_PLAN, CHARLOTTE_OFFER);
   const urgHtml = renderToStaticMarkup(React.createElement(UnitsRentedGuide, { guide }));
   assert.match(urgHtml, />Gross rent in</);
+  // The shared payoff equals its displayed components, including deferred bills.
+  const sharedHtml = renderToStaticMarkup(React.createElement(UnitsRentedGuide, { guide, shared: true }));
+  const paidBack = guide.refi.sellerNotePrincipal + (guide.refi.renoFromSeller ? guide.refi.renoNotePrincipal : 0) + guide.refi.sellerCarriedBills;
+  assert.ok(guide.refi.sellerCarriedBills > 0);
+  assert.ok(sharedHtml.includes(money(paidBack)));
+  for (const renoFromSeller of [true, false]) {
+    const legacyGuide = { ...guide, refi: { ...guide.refi, sellerTotalPayoff: undefined, renoFromSeller } };
+    const html = renderToStaticMarkup(React.createElement(UnitsRentedGuide, { guide: legacyGuide, shared: true }));
+    const expected = guide.refi.sellerNotePrincipal + (renoFromSeller ? guide.refi.renoNotePrincipal : 0) + guide.refi.sellerCarriedBills;
+    assert.ok(html.includes(money(expected)), 'Legacy payoff includes each visible component once');
+  }
 
   // LenderWhatIf: draws + coversPayoff=false shortfall + clamped NumberStepRow source check
   const { default: LenderWhatIf } = loadJsx('src/components/LenderWhatIf.jsx', { './Shell.jsx': shellMock });

@@ -447,6 +447,7 @@ export function buildDealSnapshot({
   const commonBase = {
     ...BASE_DEFAULTS,
     ...base,
+    refiFeesFlat: Math.max(0, num(base.refiFeesFlat, 0)),
     ...(opex ? { opex } : {}),
     ...(laundry ? { laundry } : {}),
   };
