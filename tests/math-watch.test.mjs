@@ -19,9 +19,62 @@ import { buildCostSummary, buildLeadGuide, offerSellerSummary, refi, rentValue, 
 import { buildFallbackRentValue, buildLenderPackage, computePrivateReturn } from '../src/lib/lenderModel.js';
 import { compareSellerVsBridge } from '../src/lib/offerCompare.js';
 import { buildSharedPlanCompare } from '../src/lib/sharedOfferCompare.js';
-import { whatIfGrid, whatIfViews } from '../src/lib/rangeValue.js';
+import { operatingBreakdownFor, rangeSummary, rangeValue, whatIfGrid, whatIfViews } from '../src/lib/rangeValue.js';
 import { resolveRealtorFee, resolveRealtorLeaseUp } from '../src/lib/realtorFee.js';
 import { buildDealSnapshot } from '../src/lib/dealSnapshot.js';
+
+test('stored opex cap rate survives normalization and matches valuation views and display', () => {
+  const stored = { ...CHARLOTTE_OPEX, capRate: '7.5' };
+  const before = structuredClone(stored);
+  const normalized = opexNs.normalizeOpex(stored);
+  assert.equal(normalized.capRate, 7.5);
+  assert.deepEqual(opexNs.normalizeOpex(normalized), normalized);
+  const args = { opex: normalized, units: 10, grossRentMonthly: 12500 };
+  for (const capRate of [undefined, null]) {
+    const calc = computeOpex({ ...args, capRate });
+    assert.equal(calc.capRate, 7.5);
+    near(calc.value, calc.noiAnnual / 0.075, 0.000001);
+  }
+  const explicit = computeOpex({ ...args, capRate: 8 });
+  assert.equal(explicit.capRate, 8);
+  near(explicit.value, explicit.noiAnnual / 0.08, 0.000001);
+  const marketRange = { units: 10, opex: stored };
+  const range = rangeSummary(marketRange, 1250);
+  const breakdown = operatingBreakdownFor({ marketRange, ourRent: 1250 });
+  assert.equal(breakdown.capRate, 7.5);
+  near(range.value, breakdown.noiAnnual / 0.075, 0.000001);
+  near(rangeValue(marketRange, 1250), range.value, 0.000001);
+  const views = whatIfViews({ marketRange, views: [{ key: 'after', total: 10 }] }, 1250);
+  near(views[0].value, range.value, 0.000001);
+  assert.match(views[0].valueOverlay[0], /7\.5% cap rate/);
+  for (const capRate of [undefined, null, '', 0, -1, 31, NaN]) {
+    assert.equal(computeOpex({ ...args, opex: { ...stored, capRate } }).capRate, DEFAULT_CAP_RATE);
+  }
+
+  const plan = { ...CHARLOTTE_PLAN, opex: stored };
+  for (const valueCapRate of [undefined, null, 8]) {
+    const expectedRate = valueCapRate ?? 7.5;
+    const base = { ...CHARLOTTE_BASE, opex: stored, valueCapRate };
+    const op = operating(base).opexCalc;
+    const expectedValue = op.noiAnnual / (expectedRate / 100);
+    assert.equal(op.capRate, expectedRate);
+    near(op.value, expectedValue, 0.000001);
+    const summary = valueSummary({ base, noi: op.noiAnnual, units: 10 });
+    assert.equal(summary.capRate, expectedRate);
+    near(summary.income, expectedValue, 0.000001);
+    near(refi(base, plan, CHARLOTTE_OFFER).estimatedValue, expectedValue, 0.01);
+    near(buildLenderPackage({ base, plan, offer: CHARLOTTE_OFFER, lens: 'bridge' }).value, expectedValue, 0.01);
+    assert.equal(rentValue(base, plan, CHARLOTTE_OFFER).capRate, expectedRate);
+    assert.equal(buildFallbackRentValue(base).capRate, expectedRate);
+    const { default: OperatingBreakdown } = loadJsx('src/components/OperatingBreakdown.jsx', {
+      './Shell.jsx': { OverlayTrigger: ({ children }) => children },
+    });
+    const html = renderToStaticMarkup(React.createElement(OperatingBreakdown, { calc: op }));
+    assert.match(html, new RegExp(`Value at ${expectedRate}%`));
+    assert.ok(html.includes(money(expectedValue)));
+  }
+  assert.deepEqual(stored, before);
+});
 
 test('lease-up pay: exact Charlotte options, capped units, pure helper and no seller serialization', () => {
   const base = { ...CHARLOTTE_BASE, realtorFeeTiming: 'closing' };

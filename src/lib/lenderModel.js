@@ -303,7 +303,7 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
   const opexSrc = resolveCanonicalOpex(base, null, guide);
   const laundrySrc = resolveCanonicalLaundry(base, null, guide);
   const rentPerUnit = firstSet(base?.rent) ?? pos(guide?.rentValue?.ourRent, guide?.rent);
-  const capRate = resolveCapRate(base?.valueCapRate);
+  const capRate = resolveCapRate(base?.valueCapRate ?? opexSrc?.capRate);
   const opexCalc = opexSrc
     ? computeOpex({ opex: opexSrc, laundry: laundrySrc, units, rentedUnits: units, grossRentMonthly: units * rentPerUnit, applyVacancy: rentPerUnit > 0, capRate })
     : null;
@@ -1073,7 +1073,7 @@ export function buildFallbackRentValue(base = {}, pkg = null) {
   const laundry = base?.laundry || opex?.laundry || null;
   const wifiAddPerUnit = Math.max(0, num(opex?.wifiRentAddPerUnit, 0));
   const vacancyPct = opex ? num(opex.vacancyPct, BASE_DEFAULTS.vacancyPct) : num(base?.vacancyPct, BASE_DEFAULTS.vacancyPct);
-  const capRate = resolveCapRate(base?.valueCapRate);
+  const capRate = resolveCapRate(base?.valueCapRate ?? opex?.capRate);
   const taxesMo = Math.max(0, num(base?.taxes, 0)) / 12;
   const insuranceMo = Math.max(0, num(base?.insurance, 0)) / 12;
   const waterMo = Math.max(0, num(base?.waterMo, 0));
@@ -1309,7 +1309,7 @@ export function computeTermsOutcome({
 
   const opexSrc = resolveCanonicalOpex(base, null, guide);
   const laundrySrc = resolveCanonicalLaundry(base, null, guide);
-  const capRate = pos(base?.valueCapRate, 9);
+  const capRate = resolveCapRate(base?.valueCapRate ?? opexSrc?.capRate);
 
   // Compute stabilized NOI at rentPerUnit & current NOI at (rentPerUnit, occupiedUnits)
   const stabilizedOpex = opexSrc

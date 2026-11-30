@@ -194,6 +194,7 @@ export function normalizeOpex(raw) {
   const cleanSources = cleanSourcesMap(raw.sources);
   const laundry = raw.laundry && typeof raw.laundry === 'object' ? normalizeLaundry(raw.laundry) : null;
   return {
+    capRate: resolveCapRate(raw.capRate),
     taxesAnnual: num(raw.taxesAnnual, 0),
     insuranceAnnual: num(raw.insuranceAnnual, 0),
     waterSewerTrashAnnual: num(raw.waterSewerTrashAnnual, 0),
@@ -422,7 +423,7 @@ export function computeOpex({
   rentedUnits = units,
   grossRentMonthly = 0,
   applyVacancy = true,
-  capRate = 9,
+  capRate,
 } = {}) {
   const n = normalizeOpex(opex);
   if (!n) return null;
@@ -490,7 +491,7 @@ export function computeOpex({
 
   const noiAnnual = effectiveRentAnnual + waterBillBackAnnual + laundryNetAnnual - totalExpensesAnnual;
   const noiMonthly = noiAnnual / 12;
-  const rate = num(capRate, 9);
+  const rate = resolveCapRate(capRate ?? n.capRate);
   const value = rate > 0 ? Math.max(0, noiAnnual / (rate / 100)) : 0;
 
   const src = n.sources || {};

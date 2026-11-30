@@ -1,5 +1,5 @@
 import { money } from './dealmath.js';
-import { computeOpex, hasOpex } from './opex.js';
+import { computeOpex, hasOpex, resolveCapRate } from './opex.js';
 
 function rentOverlayLine(units, baseRent, calc) {
   if ((calc.wifiRentAddMonthly || 0) > 0 && (calc.wifiRentAddPerUnit || 0) > 0) {
@@ -53,7 +53,7 @@ export function rangeSummary(mr, rent) {
   if (!mr) return null;
   const units = mr.units || 10;
   const r = Number.isFinite(+rent) ? +rent : 0;
-  const capRate = mr.capRate > 0 ? mr.capRate : 9;
+  const capRate = resolveCapRate(mr.capRate ?? mr.opex?.capRate);
   if (hasOpex(mr)) {
     const calc = computeOpex({
       opex: mr.opex,
@@ -102,7 +102,7 @@ export function operatingBreakdownFor(data, rent = null) {
   const laundry = mr?.laundry || data.laundry || opex.laundry || null;
   const upside = mr?.upside || data.upside || opex.upside || null;
   const units = mr?.units || (Array.isArray(data.units) && data.units.length ? data.units.length : 10);
-  const capRate = (mr?.capRate > 0 ? mr.capRate : data.capRate) || 9;
+  const capRate = resolveCapRate(mr?.capRate ?? data.capRate ?? opex.capRate);
   const activeRent = Number.isFinite(+rent) && +rent > 0 ? +rent : (Number.isFinite(+data.ourRent) ? +data.ourRent : 0);
   return computeOpex({
     opex,
@@ -117,7 +117,7 @@ export function operatingBreakdownFor(data, rent = null) {
 }
 
 export function rangeValue(mr, rent) {
-  if (!mr || !(mr.capRate > 0)) return 0;
+  if (!mr || !((mr.capRate ?? mr.opex?.capRate) > 0)) return 0;
   return rangeSummary(mr, rent)?.value ?? 0;
 }
 
@@ -129,7 +129,7 @@ export function whatIfViews(data, rent) {
   const mr = data?.marketRange;
   const r = finiteRent(rent);
   if (!mr || !Number.isFinite(r) || !Array.isArray(data?.views)) return data?.views;
-  const capRate = mr.capRate > 0 ? mr.capRate : data.capRate;
+  const capRate = resolveCapRate(mr.capRate ?? data.capRate ?? mr.opex?.capRate);
   const allInAfter = data.allIn ?? mr.allIn;
   const laundrySrc = mr.laundry || data?.laundry || mr.opex?.laundry || null;
   const upsideSrc = mr.upside || data?.upside || mr.opex?.upside || null;
@@ -202,7 +202,7 @@ export function whatIfGrid(data, rent) {
   const fullCosts = mr.costsMo;
   const caps = Array.isArray(data.caps) ? data.caps : [];
   const allIn = data.allIn ?? mr.allIn;
-  const baseCap = data.capRate ?? mr.capRate;
+  const baseCap = resolveCapRate(data.capRate ?? mr.capRate ?? mr.opex?.capRate);
   const laundrySrc = mr.laundry || data?.laundry || mr.opex?.laundry || null;
   const maxRent = mr.high > 0 ? mr.high : Infinity;
   const clampedBase = Math.min(baseRent, maxRent);

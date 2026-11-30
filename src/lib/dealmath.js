@@ -328,7 +328,7 @@ export function operating(baseIn = {}) {
   const canonicalOpex = resolveCanonicalOpex(baseIn);
   const canonicalLaundry = resolveCanonicalLaundry(baseIn);
   const canonicalUpside = resolveCanonicalUpside(baseIn);
-  const capRate = resolveCapRate(baseIn.valueCapRate);
+  const capRate = resolveCapRate(baseIn.valueCapRate ?? canonicalOpex?.capRate);
 
   if (canonicalOpex) {
     const opexCalc = computeOpex({
@@ -436,7 +436,7 @@ export function projectOccupancyCashFlow({
   const canonicalOpex = resolveCanonicalOpex(base, plan, guide);
   const canonicalLaundry = resolveCanonicalLaundry(base, plan, guide);
   const canonicalUpside = resolveCanonicalUpside(base, plan, guide);
-  const capRate = resolveCapRate(base?.valueCapRate);
+  const capRate = resolveCapRate(base?.valueCapRate ?? canonicalOpex?.capRate);
 
   let opexCalc = null;
   let operatingCashFlowMonthly = 0;
@@ -661,7 +661,7 @@ export function compsMedian(comps = [], units = 0) {
 // Income value (NOI / cap rate) is primary; comps median is secondary. Math and valueSource stay in overlays.
 export function valueSummary({ base = {}, noi = 0, units = 0, comps = [] } = {}) {
   const unitCount = Math.round(+units || +base.units || 0);
-  const capRate = resolveCapRate(base.valueCapRate);
+  const capRate = resolveCapRate(base.valueCapRate ?? resolveCanonicalOpex(base)?.capRate);
   const noiAnnual = Number.isFinite(+noi) ? +noi : 0;
   const incomeFromNoi = noiAnnual > 0 ? noiAnnual / (capRate / 100) : null;
   const savedVal = Number.isFinite(+base.value) && +base.value > 0 ? +base.value : null;

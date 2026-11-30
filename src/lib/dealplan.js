@@ -466,7 +466,7 @@ export function monthlyPlan(structure, inputsIn = {}, baseIn = {}, planIn = {}) 
 
   // Stabilized: every unit renting long-term. Sizes the bank refinance and the "full" stage.
   const fullGrossMo = units.reduce((s, u) => s + u.rent, 0);
-  const capRate = resolveCapRate(baseIn?.valueCapRate);
+  const capRate = resolveCapRate(baseIn?.valueCapRate ?? opex?.capRate);
   const fullOpex = opex
     ? computeOpex({ opex, laundry, upside, units: total, rentedUnits: total, grossRentMonthly: fullGrossMo, applyVacancy: true, capRate })
     : null;
@@ -1473,7 +1473,7 @@ export function refi(baseIn = {}, planIn = {}, offerIn = {}) {
   const opex = resolveOpex(baseIn, plan);
   const laundry = resolveLaundry(baseIn, plan);
   const upside = resolveUpside(baseIn, plan);
-  const capRate = resolveCapRate(baseIn?.valueCapRate);
+  const capRate = resolveCapRate(baseIn?.valueCapRate ?? opex?.capRate);
   const opexCalc = opex
     ? computeOpex({ opex, laundry, upside, units: 10, rentedUnits: 10, grossRentMonthly: 10 * rent, applyVacancy: true, capRate })
     : null;
@@ -1963,7 +1963,7 @@ export function rentValue(baseIn = {}, planIn = {}, offerIn = {}, { includeUpsid
   const waterMo = Math.max(0, num(baseIn?.waterMo, 0));
   const emptyUnitUtilMo = Math.max(0, num(baseIn?.emptyUnitUtilMo, 0));
   const reservesPerUnit = opex ? opex.reservesPerUnitAnnual : Math.max(0, num(baseIn?.reservesPerUnit, BASE_DEFAULTS.reservesPerUnit));
-  const capRate = resolveCapRate(baseIn?.valueCapRate);
+  const capRate = resolveCapRate(baseIn?.valueCapRate ?? opex?.capRate);
   const noteInfo = sellerNote(offerIn, plan);
   const x = offerIn?.inputs && typeof offerIn.inputs === 'object' ? offerIn.inputs : {};
   const buyout = Math.max(0, num(baseIn?.purchasePrice, 0))
