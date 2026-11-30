@@ -106,13 +106,19 @@ try {
   pass('Owner Unlock restores Realtor edits; Owner sees persisted Option 2');
   const seller = await pageFor('seller');
   await expect(seller.locator('body')).toContainText('Temporary Realtor Pay QA', { timeout: 30000 });
+  await expect(seller.locator('[data-section="offer"]')).toBeVisible({ timeout: 30000 });
+  await expect(seller.getByRole('heading', { name: 'How do you feel about it?' })).toBeVisible();
   await expect(seller.locator('[data-realtor-pay], [data-owner-realtor-pay]')).toHaveCount(0);
   expect(await seller.locator('body').innerText()).not.toMatch(/Your pay|Realtor pay selection|option_1_bonus|option_2_split|\$16,000|\$15,000/);
-  const js = await seller.evaluate(async () => Promise.all([...document.querySelectorAll('script[src]')].map((el) => fetch(el.src).then((r) => r.text()))));
+  const js = await seller.evaluate(async () => {
+    const urls = new Set([...document.querySelectorAll('script[src]')].map((el) => el.src));
+    for (const entry of performance.getEntriesByType('resource')) if (entry.name.startsWith(location.origin) && /\.js(?:\?|$)/.test(entry.name)) urls.add(entry.name);
+    return Promise.all([...urls].map((url) => fetch(url).then((r) => r.text())));
+  });
   for (const source of js) expect(source).not.toMatch(/commercial_realtor_pay_selections|realtorPaySelection|lease_up_option|option_1_bonus|option_2_split/);
   expect(errors.seller).toEqual([]);
   await seller.screenshot({ path: new URL('seller-isolation.png', folder).pathname.replace(/^\/(\w:)/, '$1'), fullPage: true });
-  pass('Seller live browser: zero pay DOM/bundle leaks, zero console errors');
+  pass('Seller loaded live view: zero pay DOM/bundle leaks including lazy-loaded scripts, zero console errors');
   writeFileSync(new URL('summary.json', folder), JSON.stringify({ checks, sellerErrors: errors.seller, otherErrors: { realtor: errors.realtor, owner: errors.owner } }, null, 2));
 } finally {
   await Promise.allSettled(contexts.map((ctx) => ctx.close()));
