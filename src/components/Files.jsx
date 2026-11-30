@@ -63,7 +63,7 @@ export function Uploader({ deal, role, me, onDone, label = 'Upload files', allow
       const { error } = await supabase.from('commercial_uploads').insert({
         deal_id: deal.id, storage_path: path, file_name: f.name.slice(0, 200), mime: f.type || 'application/octet-stream',
         size_bytes: f.size, kind: f.type.startsWith('image/') ? 'photo' : 'document',
-        visibility: allowShare && share ? 'seller' : 'team', note: note.slice(0, 500), uploaded_by_email: me.email, uploaded_by_role: role,
+        visibility: allowShare && share && (!f.type.startsWith('image/') || (role === 'owner' && !preview)) ? 'seller' : 'team', note: note.slice(0, 500), uploaded_by_email: me.email, uploaded_by_role: role,
       });
       if (error) { failures.push(`${f.name}: file record could not save. Please retry.`); continue; }
       saved++;
@@ -124,10 +124,11 @@ export async function setUpload(r, patch, onChange, onError, client = supabase) 
 
 // Share toggles for one uploaded photo, as overlay / viewer buttons. Only Seller sharing is toggled on photos.
 export function uploadShareButtons(r, owner, onChange, onError) {
+  if (!owner) return [];
   return [{ key: 'seller', icon: 'S', label: 'Share with seller', pressed: r.visibility === 'seller', onClick: () => void setUpload(r, { visibility: r.visibility === 'seller' ? 'team' : 'seller' }, onChange, onError) }];
 }
 
-export function ShareChips({ r, onChange, owner }) {
+export function ShareChips({ r, onChange, owner, preview = false }) {
   const [saveError, setSaveError] = useState('');
   const [saving, setSaving] = useState(false);
   const set = async (patch) => {
@@ -145,6 +146,7 @@ export function ShareChips({ r, onChange, owner }) {
       className={`min-h-[40px] rounded-full px-3 py-1 text-xs font-medium disabled:opacity-50 ${on ? 'bg-good/10 text-good' : 'bg-warm-soft text-ink-soft'}`}>{on ? '✓ ' : ''}{label}</button>
   );
   const isPhoto = r?.kind === 'photo';
+  if (isPhoto && (!owner || preview)) return null;
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap gap-1">

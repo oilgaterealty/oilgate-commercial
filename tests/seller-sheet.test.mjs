@@ -60,8 +60,8 @@ test('Shared guide preserves the same financial figures without importing the pr
   assert.equal(shared.repairs.reduce((s, r) => s + (r.amount || 0), 0), owner.snapshot.ledger1A.plannedRepairs);
   assert.doesNotMatch(read('src/lib/proformaSheet.js'), /from ['"].*dealplan/);
 });
-test('Seller real and preview galleries disable all walkthrough media at the call site', () => {
-  assert.match(read('src/views/Seller.jsx'), /useDealGallery\(deal, 'seller', preview, \{ includeWalkthrough: false, includeVideos: false, externalRows: rows \}\)/);
+test('Seller real and preview galleries include only explicitly shared walkthrough media', () => {
+  assert.match(read('src/views/Seller.jsx'), /useDealGallery\(deal, 'seller', preview, \{ includeWalkthrough: true, includeVideos: true, externalRows: rows \}\)/);
   const rows = [{ id: 1, visibility: 'seller' }, { id: 2, visibility: 'team', audience: ['seller'] }, { id: 3, visibility: null }];
   assert.deepEqual(seenBy('seller', rows).map((r) => r.id), [1]);
   assert.match(read('src/components/Photos.jsx'), /if \(!deal\?\.id \|\| !includeWalkthrough\)/);

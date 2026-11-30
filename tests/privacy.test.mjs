@@ -126,7 +126,7 @@ test('v5 tenant leads and walkthrough are readable by owner and realtor only', (
   assert.doesNotMatch(storageFn, /'seller'|'reviewer'|'lender'|'viewer'/);
   for (const f of ['views/Reviewer.jsx', 'views/Lender.jsx', 'views/Seller.jsx']) {
     const s = readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
-    assert.doesNotMatch(s.replace(/includeWalkthrough: false/g, ''), /Walkthrough|Tenants|commercial_tenant_leads|commercial_walkthrough_/, f);
+    assert.doesNotMatch(s.replace(/includeWalkthrough: (?:false|true)/g, ''), /Walkthrough|Tenants|commercial_tenant_leads|commercial_walkthrough_/, f);
   }
 });
 

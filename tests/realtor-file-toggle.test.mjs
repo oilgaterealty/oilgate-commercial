@@ -162,7 +162,7 @@ test('setUpload writes realtor into audience and surfaces save failures via onEr
   const ownerButtons = uploadShareButtons(row, true, () => {}, () => {});
   assert.deepEqual(ownerButtons.map((b) => b.key), ['seller']);
   const nonOwnerButtons = uploadShareButtons(row, false, () => {}, () => {});
-  assert.deepEqual(nonOwnerButtons.map((b) => b.key), ['seller']);
+  assert.deepEqual(nonOwnerButtons.map((b) => b.key), []);
 });
 
 test('Files.jsx ShareChips and Photos.jsx render role="alert" when sharing fails and seenBy respects realtor audience', () => {
@@ -170,7 +170,7 @@ test('Files.jsx ShareChips and Photos.jsx render role="alert" when sharing fails
   const photosSrc = read('src/components/Photos.jsx');
   assert.match(filesSrc, /saveError && <p role="alert"/);
   assert.match(photosSrc, /uploadShareButtons\(r, owner, load, setShareError\)/);
-  assert.match(photosSrc, /shareError && <p role="alert"/);
+  assert.match(photosSrc, /shareError \|\| gallery.shareError/);
 
   const rows = [
     { id: '1', visibility: 'team', uploaded_by_role: 'owner', audience: [] },

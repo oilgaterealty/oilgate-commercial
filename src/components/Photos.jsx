@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase, BUCKET } from '../lib/supabase.js';
 import { Card, CardTitle, Empty, InfoTip } from './Shell.jsx';
 import { useUploads, Uploader, ShareChips, uploadShareButtons } from './Files.jsx';
@@ -6,17 +6,49 @@ import { ROOMS, AREA_ROOMS, sharedPhotos, spaceLabel } from '../lib/leaseUp.js';
 import { coverOf } from '../lib/v63.js';
 import { seenBy } from '../lib/visibility.js';
 import PhotoViewer, { ThumbOverlay } from './PhotoViewer.jsx';
+import { canShareSellerPhoto, isSellerShared, saveSellerPhotoShare } from '../lib/sellerPhotoShare.js';
 
 const IMAGES = 'image/jpeg,image/png,image/webp,image/heic';
 const roomName = (k) => [...ROOMS, ...AREA_ROOMS].find(([x]) => x === k)?.[1] || k;
 export const photosOf = (rows) => (rows || []).filter((r) => r.kind === 'photo' && r.url).sort((a, b) => (b.featured - a.featured));
 
 // Loads every photo (and shared video) permitted for this role, grouped by Property / Unit / Area.
-export function useDealGallery(deal, role, preview = false, { includeWalkthrough = true, includeVideos = false, externalRows = null } = {}) {
+export function useDealGallery(deal, role, preview = false, { includeWalkthrough = true, includeVideos = false, externalRows = null, reloadUploads = null } = {}) {
   const [internalRows, reload] = useUploads(deal);
   const rows = externalRows ?? internalRows;
   const [walkPhotos, setWalkPhotos] = useState([]);
   const [walkVideos, setWalkVideos] = useState([]);
+  const [shareOverrides, setShareOverrides] = useState({});
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareError, setShareError] = useState('');
+  const sharing = useRef(false);
+  useEffect(() => { setShareOverrides({}); setShareError(''); }, [deal?.id, role, preview]);
+  const toggleSellerShare = async (item) => {
+    if (!canShareSellerPhoto(role, preview) || sharing.current) return;
+    const previous = shareOverrides[item.id] ?? isSellerShared(item);
+    sharing.current = true;
+    setShareBusy(true);
+    setShareError('');
+    setShareOverrides((current) => ({ ...current, [item.id]: !previous }));
+    try {
+      await saveSellerPhotoShare(supabase, item, !previous, role, preview);
+      if (item.source === 'upload') await (reloadUploads || reload)();
+      else {
+        const update = (list) => list.map((row) => row.id === item.id ? { ...row, share_seller: !previous } : row);
+        if (item.type === 'video') setWalkVideos(update);
+        else setWalkPhotos(update);
+      }
+    } catch (error) {
+      setShareOverrides((current) => ({ ...current, [item.id]: previous }));
+      setShareError(error.message || 'Could not save sharing change. Please retry.');
+    } finally {
+      // The authoritative local row is now updated (or unchanged on failure).
+      // Keeping an override here would mask later thumbnail/realtime changes.
+      setShareOverrides((current) => { const next = { ...current }; delete next[item.id]; return next; });
+      sharing.current = false;
+      setShareBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!deal?.id || !includeWalkthrough) {
@@ -28,7 +60,7 @@ export function useDealGallery(deal, role, preview = false, { includeWalkthrough
     (async () => {
       let pq = supabase
         .from('commercial_walkthrough_photos')
-        .select(`id,unit_number,room,storage_path,created_at${role === 'owner' || preview ? ',share_seller' : ''}`)
+        .select(`id,unit_number,room,storage_path,created_at${role === 'owner' || role === 'seller' || preview ? ',share_seller' : ''}`)
         .eq('deal_id', deal.id)
         .order('unit_number')
         .order('created_at');
@@ -77,6 +109,9 @@ export function useDealGallery(deal, role, preview = false, { includeWalkthrough
           .filter((v) => urlMap[v.storage_path])
           .map((v) => ({
             id: `walkvid-${v.id}`,
+            rawId: v.id,
+            source: 'walkthrough',
+            share_seller: v.share_seller,
             unitNumber: v.unit_number,
             group: `unit-${v.unit_number}`,
             groupLabel: spaceLabel(v.unit_number),
@@ -108,10 +143,20 @@ export function useDealGallery(deal, role, preview = false, { includeWalkthrough
       featured: Boolean(r.featured),
       type: 'photo',
     }));
-    return [...uploadItems, ...walkPhotos, ...walkVideos];
-  }, [visibleUploads, walkPhotos, walkVideos]);
+    return [...uploadItems, ...walkPhotos, ...walkVideos].map((item) => {
+      const shared = shareOverrides[item.id];
+      if (shared === undefined) return item;
+      return item.source === 'upload'
+        ? { ...item, upload: { ...item.upload, visibility: shared ? 'seller' : 'team' } }
+        : { ...item, share_seller: shared };
+    });
+  }, [visibleUploads, walkPhotos, walkVideos, shareOverrides]);
 
-  return { items, uploadRows: visibleUploads, allRows: rows, count: items.length, reload };
+  const shareActions = canShareSellerPhoto(role, preview) ? (item) => [{
+    key: 'seller', icon: 'S', label: 'Share with seller', pressed: isSellerShared(item),
+    disabled: shareBusy, onClick: () => void toggleSellerShare(item),
+  }] : undefined;
+  return { items, uploadRows: visibleUploads, allRows: rows, count: items.length, reload, toggleSellerShare, shareBusy, shareError, shareActions };
 }
 
 export function PhotoStrip({ photos }) {
@@ -152,6 +197,7 @@ export function Cover({ rows, items = null, empty, compact, open: controlledOpen
   const rowItems = useMemo(() => photosOf(rows).map((r) => ({
     id: r.id,
     upload: r,
+    source: 'upload',
     group: 'property',
     groupLabel: 'Property',
     url: r.url,
@@ -201,7 +247,8 @@ export function Cover({ rows, items = null, empty, compact, open: controlledOpen
 export default function Photos({ deal, role, me, preview }) {
   const [rows, load] = useUploads(deal);
   const photos = photosOf(rows);
-  const owner = role === 'owner';
+  const owner = role === 'owner' && !preview;
+  const gallery = useDealGallery(deal, role, preview, { includeWalkthrough: false, externalRows: rows, reloadUploads: load });
   const [view, setView] = useState(null);
   const [shareError, setShareError] = useState('');
   const shareButtons = (r) => (preview ? [] : uploadShareButtons(r, owner, load, setShareError));
@@ -217,11 +264,11 @@ export default function Photos({ deal, role, me, preview }) {
     <div className="space-y-5">
       <Card>
         <CardTitle>Cover photo</CardTitle>
-        <Cover rows={photos} empty="No cover photo yet. Upload one below and star it." />
+        <Cover rows={photos} items={gallery.items} actions={owner ? gallery.shareActions : undefined} empty="No cover photo yet. Upload one below and star it." />
         <div className="mt-4">
-        <Uploader deal={deal} role={role} me={me} onDone={load} allowShare label="Upload a photo" accept={IMAGES} preview={preview} />
+        <Uploader deal={deal} role={role} me={me} onDone={load} allowShare={owner} label="Upload a photo" accept={IMAGES} preview={preview} />
         </div>
-        {shareError && <p role="alert" className="mt-3 text-sm font-medium text-red-700">{shareError}</p>}
+        {(shareError || gallery.shareError) && <p role="alert" className="mt-3 text-sm font-medium text-red-700">{shareError || gallery.shareError}</p>}
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {rows === null && <Empty>Loading…</Empty>}
           {rows && !photos.length && <Empty>Nothing here yet.</Empty>}

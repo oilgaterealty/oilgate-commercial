@@ -49,8 +49,8 @@ function CurrentOffer({ base, setBase, owner, field = 'askPrice', label = 'Selle
 export default function Dashboard({ deal, me, role = 'owner', preview, onJump, onOpenPanel }) {
   const owner = role === 'owner' && !preview;
   const root = preview ? `#/d/${deal.slug}/view/${role}` : `#/d/${deal.slug}`;
-  const [rows] = useUploads(deal);
-  const gallery = useDealGallery(deal, role, preview, { externalRows: rows });
+  const [rows, loadUploads] = useUploads(deal);
+  const gallery = useDealGallery(deal, role, preview, { includeVideos: true, externalRows: rows, reloadUploads: loadUploads });
   const model = useDealModel(deal, { owner, onlyShared: role === 'owner' ? undefined : role });
   const { offers, base, setBase, plan } = model;
   const effectiveBase = {
@@ -73,8 +73,9 @@ export default function Dashboard({ deal, me, role = 'owner', preview, onJump, o
     <div className="space-y-2.5">
       {model.error && <p role="alert" className="text-sm text-red-700">{model.error}</p>}
       {gallery.items.length > 0 && (
-        <Cover items={gallery.items} compact onOpenUnitGallery={() => openPanel('photos')} />
+        <Cover items={gallery.items} actions={owner ? gallery.shareActions : undefined} compact onOpenUnitGallery={() => openPanel('photos')} />
       )}
+      {gallery.shareError && <p role="alert" className="text-sm text-red-700">{gallery.shareError}</p>}
       <Card className="!p-3 sm:!p-4">
         <div className="mb-2 flex flex-nowrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">

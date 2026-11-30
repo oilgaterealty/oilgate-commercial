@@ -51,7 +51,7 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
   const [dealRoomTab, setDealRoomTab] = useState(tab === 'messages' ? 'messages' : 'documents');
   const sellerTo = useSellerMessagesTo(deal);
 
-  const gallery = useDealGallery(deal, 'seller', preview, { includeWalkthrough: false, includeVideos: false, externalRows: rows });
+  const gallery = useDealGallery(deal, 'seller', preview, { includeWalkthrough: true, includeVideos: true, externalRows: rows });
   const mine = (rows || []).filter((r) => r.uploaded_by_email === me.email && r.kind !== 'photo');
   const { docBadge, msgBadge, markDocsSeen, markMsgsSeen } = useSheetBadges({
     deal,

@@ -231,6 +231,17 @@ function parseMoney(text) {
 }
 
 async function installMockRoutes(page, fixture, role) {
+  const media = {
+    uploads: [
+      { id: 'seller-photo', kind: 'photo', visibility: 'seller', storage_path: 'seller-photo.png', file_name: 'Seller selected photo', featured: true, audience: ['reviewer', 'lender', 'realtor'] },
+      { id: 'team-photo', kind: 'photo', visibility: 'team', storage_path: 'team-photo.png', file_name: 'Private team photo', featured: false, audience: ['reviewer', 'lender', 'realtor'] },
+      { id: 'seller-document', kind: 'document', visibility: 'seller', storage_path: 'seller-document.pdf', file_name: 'Seller document', audience: [] },
+    ],
+    photos: [{ id: 'walk-photo', unit_number: '1', room: 'general', storage_path: 'walk-photo.png', share_seller: true },
+      ...Array.from({ length: role === 'seller' ? 325 : 1 }, (_, i) => ({ id: `unshared-${i}`, unit_number: '1', room: 'general', storage_path: `unshared-${i}.png`, share_seller: false }))],
+    videos: [{ id: 'walk-video', unit_number: '1', storage_path: 'walk-video.mp4', share_seller: true }],
+    failNext: false, writes: [],
+  };
   // Media fixtures intentionally include data an owner session can see but a seller must never render.
   await page.route('https://docs.google.com/spreadsheets/**', (route) => route.abort());
   await page.route('https://mock.supabase.co/storage/v1/**', async (route) => {
@@ -300,13 +311,20 @@ async function installMockRoutes(page, fixture, role) {
 
     if (path.startsWith('/rest/v1/')) {
       const table = path.replace('/rest/v1/', '');
-      if (table === 'commercial_uploads') return reply([
-        { id: 'seller-photo', kind: 'photo', visibility: 'seller', storage_path: 'seller-photo.png', file_name: 'Seller selected photo', featured: true, audience: ['reviewer', 'lender', 'realtor'] },
-        { id: 'team-photo', kind: 'photo', visibility: 'team', storage_path: 'team-photo.png', file_name: 'Private team photo', featured: false, audience: ['reviewer', 'lender', 'realtor'] },
-        { id: 'seller-document', kind: 'document', visibility: 'seller', storage_path: 'seller-document.pdf', file_name: 'Seller document', audience: [] },
-      ]);
-      if (table === 'commercial_walkthrough_photos') return reply([{ id: 'walk-photo', unit_number: '1', room: 'general', storage_path: 'walk-photo.png', share_seller: true }]);
-      if (table === 'commercial_walkthrough_videos') return reply([{ id: 'walk-video', unit_number: '1', storage_path: 'walk-video.mp4', share_seller: true }]);
+      const list = ({ commercial_uploads: media.uploads, commercial_walkthrough_photos: media.photos, commercial_walkthrough_videos: media.videos })[table];
+      if (list) {
+        if (req.method() === 'PATCH') {
+          const patch = req.postDataJSON();
+          const id = (url.searchParams.get('id') || '').replace(/^eq\./, '');
+          media.writes.push({ table, id, patch });
+          if (media.failNext) { media.failNext = false; return reply(null); }
+          const row = list.find((r) => r.id === id);
+          if (row) Object.assign(row, patch);
+          return reply(isSingle ? row : row ? [row] : []);
+        }
+        // Deliberately return unshared rows too: client consent filtering must hold in previews.
+        return reply(list);
+      }
       if (table === 'commercial_owners') {
         return reply(role === 'owner' ? [{ email }] : []);
       }
@@ -359,6 +377,7 @@ async function installMockRoutes(page, fixture, role) {
   });
 
   await page.route('wss://mock.supabase.co/**', (route) => route.abort());
+  return media;
 }
 
 async function expandAndAuditPage(page, label, failures, metrics) {
@@ -706,7 +725,7 @@ async function main() {
       });
       page.on('pageerror', (err) => pageErrors.push(err.message));
       page.on('console', (msg) => { if (msg.type() === 'error') pageErrors.push(msg.text()); });
-      await installMockRoutes(page, fixture, t.authRole || t.role);
+      const media = await installMockRoutes(page, fixture, t.authRole || t.role);
       // Regression: the first owner's lazy module can take longer than two seconds
       // on a cold Vite start. Check the rendered view, never the Suspense fallback.
       if (t.label === 'owner-overview') {
@@ -764,7 +783,7 @@ async function main() {
         }
         if (t.role === 'seller') {
           const badge = page.locator('[data-photo-count-badge]');
-          if (await badge.innerText() !== '1 photo' || walkthroughRequests.length || await page.locator('img[src*="team-photo"],img[src*="walk-photo"],video').count()) failures.push({ view: t.label, check: 'seller-selected-photos-only', detail: JSON.stringify({ viewport, walkthroughRequests }) });
+          if (await badge.innerText() !== '3 photos' || !walkthroughRequests.length || await page.locator('img[src*="team-photo"],img[src*="unshared-"]').count()) failures.push({ view: t.label, check: 'seller-selected-photos-only', detail: JSON.stringify({ viewport, walkthroughRequests }) });
           if (await page.locator('iframe[src*="1AGDbIhEwjoQREIPnnLJddh2MT0WwFikf-ZWwDi7DRiM"]').count()) failures.push({ view: t.label, check: 'seller-sheet-isolation', detail: 'Sheet iframe exists' });
         } else if ((['reviewer', 'lender', 'realtor'].includes(t.role) || t.label === 'owner-walkthrough') && !walkthroughRequests.some((url) => url.includes('commercial_walkthrough_photos'))) {
           failures.push({ view: t.label, check: 'team-walkthrough-preserved', detail: 'No walkthrough photo query' });
@@ -793,6 +812,50 @@ async function main() {
         }
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
         if (overflow) failures.push({ view: t.label, check: 'horizontal-overflow', detail: String(viewport.width) });
+      }
+      if (t.label === 'owner-overview' || t.label === 'realtor-overview' || t.role === 'seller') {
+        await page.locator('[data-hero-photo]').first().click();
+        const dialog = page.getByRole('dialog', { name: 'Photo viewer' });
+        await dialog.waitFor();
+        const share = dialog.getByRole('button', { name: /Share with seller$/ });
+        if (t.label === 'owner-overview') {
+          await share.waitFor();
+          if (await share.getAttribute('aria-pressed') !== 'true') throw new Error('Owner initial upload consent missing');
+          await share.click();
+          await page.waitForFunction(() => document.querySelector('[data-viewer-actions] button')?.getAttribute('aria-pressed') === 'false');
+          if (media.uploads[0].visibility !== 'team') throw new Error('Upload consent did not persist');
+          media.failNext = true;
+          await share.click();
+          await page.getByRole('alert').filter({ hasText: 'Could not save sharing change' }).waitFor({ state: 'attached' });
+          if (await share.getAttribute('aria-pressed') !== 'false') throw new Error('Failed upload consent did not roll back');
+          await dialog.getByRole('button', { name: 'Next photo', exact: true }).click();
+          await dialog.getByRole('button', { name: 'Next photo', exact: true }).click();
+          await share.click();
+          await page.waitForFunction(() => document.querySelector('[data-viewer-actions] button')?.disabled === false);
+          if (!media.writes.some((w) => w.table === 'commercial_walkthrough_photos' && w.id === 'walk-photo' && w.patch.share_seller === false)) throw new Error('Walkthrough consent did not persist');
+          await page.screenshot({ path: '../owner-photo-sharing.png' });
+        } else if (await share.count()) throw new Error(`${t.label} exposed sharing controls`);
+        if (t.role === 'seller') {
+          await dialog.getByRole('button', { name: 'Photo grid', exact: true }).click();
+          if (await dialog.locator('[data-viewer-grid] button[aria-label^="View photo"]').count() !== 3) throw new Error('Seller gallery flooded or shared media missing');
+        }
+        if (t.label === 'owner-overview') {
+          await dialog.getByRole('button', { name: 'All photos by unit', exact: true }).click();
+          const panel = page.locator('[data-panel="photos"]');
+          await panel.getByRole('heading', { name: 'Cover photo', exact: true }).waitFor();
+          await panel.locator('[data-hero-photo]').last().click();
+          const coverShare = dialog.getByRole('button', { name: /Share with seller$/ });
+          await coverShare.click();
+          await page.waitForFunction(() => document.querySelector('[data-viewer-actions] button')?.getAttribute('aria-pressed') === 'true' && !document.querySelector('[data-viewer-actions] button')?.disabled);
+          await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+          // Cover success must not mask a newer change through the photo's chip.
+          await panel.getByRole('button', { name: /^.?\s*Seller$/, exact: false }).first().click();
+          await page.waitForFunction(() => [...document.querySelectorAll('[data-panel="photos"] button')].some((b) => b.textContent === 'Seller' && b.getAttribute('aria-pressed') === 'false'));
+          await panel.locator('[data-hero-photo]').last().click();
+          if (await dialog.getByRole('button', { name: /Share with seller$/ }).getAttribute('aria-pressed') !== 'false') throw new Error('Cover masked a later thumbnail consent change');
+          await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+          await panel.getByRole('button', { name: 'Overview', exact: true }).click();
+        } else await dialog.getByRole('button', { name: 'Close', exact: true }).click();
       }
       const stats = await expandAndAuditPage(page, t.label, failures, metrics);
       if (pageErrors.length) {
