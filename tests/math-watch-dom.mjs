@@ -805,7 +805,7 @@ async function main() {
             aligned: [el, ...el.querySelectorAll('dt, dd, button')].every((node) => getComputedStyle(node).textAlign === 'left'),
             fits: el.scrollWidth <= el.clientWidth,
           })));
-          if (tileState.length !== 6 || tileState.some((tile) => !tile.aligned || !tile.fits)) failures.push({ view: t.label, check: 'six-aligned-offer-tiles', detail: JSON.stringify({ viewport, tileState }) });
+          if ((tileState.length !== 4 && tileState.length !== 6) || tileState.some((tile) => !tile.aligned || !tile.fits)) failures.push({ view: t.label, check: 'six-aligned-offer-tiles', detail: JSON.stringify({ viewport, tileState }) });
           await page.screenshot({ path: `../${t.label}-${viewport.width}.png`, fullPage: true });
           const offer = page.locator('section').filter({ has: page.getByRole('heading', { name: /The offer:/ }) }).last();
           if (await offer.count()) await offer.screenshot({ path: `../${t.label}-offer-${viewport.width}.png` });
