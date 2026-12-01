@@ -70,7 +70,8 @@ export function useSectionScroll(tab, sections, aliases = {}) {
     setActiveSection(id);
     try { window.scrollTo({ top: 0 }); } catch {}
     if (base && typeof window !== 'undefined') {
-      const next = id === 'overview' ? base : `${base}/${id}`;
+      const defaultId = sections[0]?.[0] || 'overview';
+      const next = id === defaultId ? base : `${base}/${id}`;
       if (window.location.hash !== next) window.location.hash = next;
     }
   };
@@ -104,29 +105,39 @@ export function JumpNav({ sections, active, onJump, base, preview }) {
         aria-label="Deal sections"
         className="nav-tabs flex w-full max-w-full flex-nowrap items-center gap-1 overflow-x-auto sm:gap-1.5"
       >
-        {sections.map(([k, label, badge]) => (
-          <a
-            key={k}
-            href={k === defaultKey ? base : `${base}/${k}`}
-            onClick={(e) => {
-              e.preventDefault();
-              onJump(k, base);
-            }}
-            aria-current={active === k ? 'location' : undefined}
-            className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-medium transition sm:px-3 sm:text-sm ${
-              active === k ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink-soft hover:border-ink hover:text-ink'
-            }`}
-          >
-            <span>{label}</span>
-            {badge > 0 && (
-              <span className={`inline-flex min-w-[16px] items-center justify-center rounded-full px-1.5 py-0.2 text-[10px] font-semibold tabular-nums ${
-                active === k ? 'bg-warm text-ink' : 'bg-ink text-white'
-              }`}>
-                {badge}
-              </span>
-            )}
-          </a>
-        ))}
+        {sections.map(([k, label, badge, variant]) => {
+          const isGoldRing = variant === 'gold-ring';
+          const pillStyle = isGoldRing
+            ? (active === k
+                ? 'border-2 border-amber-500 bg-transparent font-semibold text-ink ring-2 ring-amber-400/50'
+                : 'border-2 border-amber-500 bg-transparent text-ink hover:border-amber-600')
+            : (active === k
+                ? 'border border-ink bg-ink text-white'
+                : 'border border-line bg-white text-ink-soft hover:border-ink hover:text-ink');
+          return (
+            <a
+              key={k}
+              href={k === defaultKey ? base : `${base}/${k}`}
+              data-nav-key={k}
+              data-nav-variant={variant || undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                onJump(k, base);
+              }}
+              aria-current={active === k ? 'location' : undefined}
+              className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium transition sm:px-3 sm:text-sm ${pillStyle}`}
+            >
+              <span>{label}</span>
+              {badge > 0 && (
+                <span className={`inline-flex min-w-[16px] items-center justify-center rounded-full px-1.5 py-0.2 text-[10px] font-semibold tabular-nums ${
+                  active === k && !isGoldRing ? 'bg-warm text-ink' : 'bg-ink text-white'
+                }`}>
+                  {badge}
+                </span>
+              )}
+            </a>
+          );
+        })}
       </nav>
     </div>
   );

@@ -144,8 +144,9 @@ export function useDealModel(deal, { owner, onlyShared } = {}) {
   const original = snapshot?.original || null;
   const touched = !owner && !snapshot?.dirtyByOwner && !!original && (!same(offers, original.list) || !same(base, original.base));
   const lead = Array.isArray(storeOffers) ? (storeOffers.find((o) => o.is_lead) || storeOffers[0]) : null;
-  const liveSummary = useStoreState ? (lead?.seller_summary || null) : null;
-  const liveGuide = liveSummary?.guide || null;
+  const wrapWithGuide = Array.isArray(storeOffers) ? storeOffers.find((o) => o.structure === 'wrap' && o.seller_summary?.guide) : null;
+  const liveSummary = useStoreState ? (lead?.seller_summary || wrapWithGuide?.seller_summary || null) : null;
+  const liveGuide = useStoreState ? (lead?.seller_summary?.guide || wrapWithGuide?.seller_summary?.guide || null) : null;
   const providerUpdated = Boolean(
     !owner && localWhatIf && editedAtRev !== null && (snapshot?.providerRevision ?? 0) > editedAtRev,
   );

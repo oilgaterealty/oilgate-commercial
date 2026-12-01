@@ -2201,6 +2201,10 @@ export function buildLeadGuide(baseIn = {}, planIn = {}, offerIn = {}, _comps = 
     deferredMonths: baseIn?.bridgeDeferredMonths !== undefined && baseIn?.bridgeDeferredMonths !== ''
       ? Math.max(0, num(baseIn.bridgeDeferredMonths, 0))
       : Math.max(0, num(plan.bridgeDeferredMonths, PLAN_DEFAULTS.bridgeDeferredMonths)),
+    drawFee: baseIn?.bridgeDrawFee !== undefined && baseIn?.bridgeDrawFee !== '' ? Math.max(0, num(baseIn.bridgeDrawFee, 0)) : Math.max(0, num(plan.bridgeDrawFee, 0)),
+    drawCount: baseIn?.bridgeDrawCount !== undefined && baseIn?.bridgeDrawCount !== '' ? Math.max(0, Math.round(num(baseIn.bridgeDrawCount, 4))) : 4,
+    ltcPct: baseIn?.bridgeLtcPct !== undefined && baseIn?.bridgeLtcPct !== '' ? Math.max(0, Math.min(100, num(baseIn.bridgeLtcPct, 100))) : 100,
+    rehabMode: typeof baseIn?.bridgeRehabMode === 'string' && baseIn.bridgeRehabMode.trim() ? baseIn.bridgeRehabMode.trim() : 'draws_non_dutch',
     termMonths: baseIn?.holdMonths !== undefined && baseIn?.holdMonths !== '' && Number.isFinite(+baseIn.holdMonths)
       ? Math.max(1, Math.round(+baseIn.holdMonths))
       : (baseIn?.bridgeTermMonths !== undefined && baseIn?.bridgeTermMonths !== ''

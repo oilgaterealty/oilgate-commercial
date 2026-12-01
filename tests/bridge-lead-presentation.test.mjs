@@ -8,7 +8,7 @@ test('Seller.jsx presents Clean Buyout upfront, Buyer-paid 3% commission, collap
   assert.match(src, /Buyer covers the 3% realtor commission — you pay \$0/);
   assert.match(src, /Alternative: Seller Financing/);
   assert.match(src, /data-alt-seller-financing-toggle/);
-  assert.match(src, /useState\(false\)/);
+  assert.match(src, /\['seller-financing', 'Alternative: Seller Financing', 0, 'gold-ring'\]/);
   assert.doesNotMatch(src, /\bbridge\b|Plan 1B|\b1B\b|\byour pay\b|realtorFee|buyer agent fee/i);
 });
 

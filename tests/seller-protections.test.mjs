@@ -78,18 +78,20 @@ test('SellerProtectionsCard renders standalone section with exact bullets and no
   assert.deepEqual(normalizeProtections({ protections: EXPECTED_BULLETS }), EXPECTED_BULLETS);
 });
 
-test('Seller.jsx and SellerOffer.jsx place Your protections right after LeadOfferCard and before ExecutionPlanCard', () => {
-  for (const [file, leadTag] of [['src/views/Seller.jsx', '<CleanBuyoutCard'], ['src/components/SellerOffer.jsx', '<LeadOfferCard']]) {
+test('Seller.jsx keeps Your protections strictly on Alternative: Seller Financing (off Clean Buyout Overview) right after LeadOfferCard and before ExecutionPlanCard', () => {
+  for (const file of ['src/views/Seller.jsx', 'src/components/SellerOffer.jsx']) {
     const src = read(file);
-    const offerIdx = src.indexOf(leadTag);
+    if (file === 'src/views/Seller.jsx') {
+      const cleanSection = src.slice(src.indexOf('id="sec-offer"'), src.indexOf('id="sec-loan"'));
+      assert.doesNotMatch(cleanSection, /<SellerProtectionsCard/, 'Clean Buyout Overview must not show SellerProtectionsCard');
+      assert.ok(cleanSection.indexOf('<AsIsRealityCard') > cleanSection.indexOf('<ExecutionPlanCard'), 'AsIsRealityCard renders after ExecutionPlanCard on Overview');
+    }
+    const offerIdx = src.indexOf('<LeadOfferCard');
     const protIdx = src.indexOf('<SellerProtectionsCard', offerIdx);
     const planIdx = src.indexOf('<ExecutionPlanCard', protIdx);
-    assert.ok(offerIdx !== -1, `${file} has ${leadTag}`);
-    assert.ok(protIdx > offerIdx, `${file} renders SellerProtectionsCard after ${leadTag}`);
+    assert.ok(offerIdx !== -1, `${file} has <LeadOfferCard`);
+    assert.ok(protIdx > offerIdx, `${file} renders SellerProtectionsCard after <LeadOfferCard`);
     assert.ok(planIdx > protIdx, `${file} renders ExecutionPlanCard after SellerProtectionsCard`);
-    if (file === 'src/views/Seller.jsx') {
-      assert.ok(src.indexOf('<LeadOfferCard') > planIdx, 'Seller.jsx keeps alternative Seller Financing LeadOfferCard below upfront plan');
-    }
   }
 });
 

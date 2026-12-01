@@ -494,6 +494,9 @@ export function buildDealSnapshot({
     : null;
   const fallbackWorkBudget = num(guide?.holdSchedule?.workBudget, ledger1A.plannedRepairs);
 
+  const pickFinite = (...vals) => { for (const v of vals) { if (v !== undefined && v !== null && v !== '' && Number.isFinite(+v)) return +v; } return undefined; };
+  const pickPos = (...vals) => { for (const v of vals) { if (v !== undefined && v !== null && v !== '' && Number.isFinite(+v) && +v > 0) return +v; } return undefined; };
+  const gb = guide?.bridge || {};
   const bridgePkg = buildLenderPackage({
     deal,
     plan: plan ? { ...plan, refiMonth: resolvedHoldMonths, bridgeTermMonths: resolvedHoldMonths } : { contingency: contingencyTotal },
@@ -502,10 +505,15 @@ export function buildDealSnapshot({
       purchasePrice: ledger1A.purchaseOriginal,
       rehab: ledger1A.plannedRepairs + contingencyTotal,
       contingency: contingencyTotal,
-      bridgeRate: num(bridgeInputs.rate, num(commonBase.bridgeRate, LENDER_DEFAULTS.bridgeRate)),
-      bridgePointsPct: num(bridgeInputs.pointsPct, num(commonBase.bridgePointsPct, LENDER_DEFAULTS.bridgePointsPct)),
-      bridgeProcessing: num(bridgeInputs.processing, num(commonBase.bridgeProcessing, LENDER_DEFAULTS.bridgeProcessing)),
-      bridgeClosing: num(bridgeInputs.closing, num(commonBase.bridgeClosing, ledger1A.closingAll)),
+      bridgeRate: pickFinite(base.bridgeRate, gb.ratePct, bridgeInputs.rate, commonBase.bridgeRate, LENDER_DEFAULTS.bridgeRate),
+      bridgePointsPct: pickFinite(base.bridgePointsPct, gb.pointsPct, bridgeInputs.pointsPct, commonBase.bridgePointsPct, LENDER_DEFAULTS.bridgePointsPct),
+      bridgeProcessing: pickFinite(base.bridgeProcessing, gb.processing, bridgeInputs.processing, commonBase.bridgeProcessing, LENDER_DEFAULTS.bridgeProcessing),
+      bridgeClosing: pickPos(base.bridgeClosing, gb.closing, bridgeInputs.closing, commonBase.bridgeClosing, ledger1A.closingAll) ?? 0,
+      bridgeDeferredMonths: pickFinite(base.bridgeDeferredMonths, gb.deferredMonths, bridgeInputs.deferredMonths, commonBase.bridgeDeferredMonths, LENDER_DEFAULTS.bridgeDeferredMonths),
+      bridgeDrawFee: pickFinite(base.bridgeDrawFee, gb.drawFee, bridgeInputs.drawFee, commonBase.bridgeDrawFee, LENDER_DEFAULTS.bridgeDrawFee),
+      bridgeDrawCount: pickFinite(base.bridgeDrawCount, gb.drawCount, bridgeInputs.drawCount, commonBase.bridgeDrawCount),
+      bridgeLtcPct: pickFinite(base.bridgeLtcPct, gb.ltcPct, bridgeInputs.ltcPct, commonBase.bridgeLtcPct, 100),
+      bridgeRehabMode: base.bridgeRehabMode || gb.rehabMode || bridgeInputs.rehabMode || commonBase.bridgeRehabMode || 'draws_non_dutch',
       bridgeTermMonths: resolvedHoldMonths,
     },
     offer,

@@ -1,0 +1,43 @@
+name: Math Watch Live Ground Truth
+on:
+  workflow_dispatch:
+    inputs:
+      seller_url:
+        description: Seller site URL
+        required: true
+      public_url:
+        description: Public/Realtor/Reviewer/Lender site URL
+        required: true
+      owner_url:
+        description: Owner site URL
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: math-watch-live
+  cancel-in-progress: false
+jobs:
+  live-ground-truth:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Verify live Supabase Master state and 5-role deployed DOM parity
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          QA_SELLER_URL: ${{ inputs.seller_url }}
+          QA_PUBLIC_URL: ${{ inputs.public_url }}
+          QA_OWNER_URL: ${{ inputs.owner_url }}
+        run: node scripts/live-math-watch.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: math-watch-live-summary
+          path: test-results/math-watch-live/

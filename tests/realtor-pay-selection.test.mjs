@@ -47,3 +47,32 @@ test('Seller never imports private pay modules and bundle guard covers all ident
   assert.match(read('src/views/Owner.jsx'), /data-owner-realtor-pay-lock/);
   assert.match(read('src/views/Owner.jsx'), /formatPhoenixDateTime\(selection.selected_at\)/);
 });
+
+import { REALTOR_ACQUISITION_OPTIONS, saveRealtorAcquisitionPay } from '../src/lib/realtorPaySelection.js';
+import { computeOffMarketMonths } from '../src/lib/realtorFee.js';
+
+test('acquisition Option A ($10,000 refi) and Option B ($8,250 closing) persist under Owner lock and auto-increment off-market months from 2026-04-01', async () => {
+  assert.deepEqual(REALTOR_ACQUISITION_OPTIONS.map((o) => [o.id, o.timing, o.amount]), [
+    ['option_a_refi', 'refi', 10000],
+    ['option_b_closing', 'closing', 8250],
+  ]);
+  let payload;
+  const client = { from(table) { assert.equal(table, REALTOR_PAY_TABLE); return { upsert(row, opts) { payload = row; assert.equal(opts.onConflict, 'deal_id'); return { select: () => ({ single: async () => ({ data: row }) }) }; } }; } };
+  await saveRealtorAcquisitionPay(client, 'deal', 'option_b_closing', { email: 'realtor@fixture.invalid', name: 'Alexis' });
+  assert.equal(payload.acquisition_option, 'option_b_closing');
+  assert.equal(payload.selected_by_name, 'Alexis');
+  await assert.rejects(saveRealtorAcquisitionPay(client, 'deal', 'option_a_refi', {}, { locked: true }));
+  await assert.rejects(saveRealtorAcquisitionPay(client, 'deal', 'invalid', {}));
+
+  assert.equal(computeOffMarketMonths('2026-04-01', new Date('2026-11-30T20:00:00Z')), 8);
+  assert.equal(computeOffMarketMonths('2026-04-01', new Date('2026-12-01T15:00:00Z')), 9);
+  assert.equal(computeOffMarketMonths('2026-04-01', new Date('2027-04-01T15:00:00Z')), 13);
+
+  const sql0051 = read('supabase/migrations/0051_charlotte_master_bridge_realtor_seller_sync.sql');
+  assert.match(sql0051, /add column if not exists acquisition_option/);
+  assert.match(sql0051, /build_wrap_seller_summary/);
+  assert.doesNotMatch(sql0051, /'seller'\s*\)\s*;\s*grant|\bto anon\b/i);
+  for (const word of ['REALTOR_ACQUISITION_OPTIONS', 'acquisition_option', 'option_a_refi', 'option_b_closing']) {
+    assert.ok(read('scripts/check-realtor-bundles.mjs').includes(word), 'bundle check includes ' + word);
+  }
+});

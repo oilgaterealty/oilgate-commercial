@@ -10,7 +10,8 @@
     "test": "node --test tests/*.test.mjs tests/test-apply-migrations.mjs",
     "math-watch": "node --test tests/math-watch.test.mjs",
     "math-watch:dom": "node tests/math-watch-dom.mjs",
-    "math-watch:props": "node --test tests/math-watch-properties.test.mjs"
+    "math-watch:props": "node --test tests/math-watch-properties.test.mjs",
+    "math-watch:live": "node scripts/live-math-watch.mjs"
   },
   "dependencies": {
     "@huggingface/transformers": "3.8.1",

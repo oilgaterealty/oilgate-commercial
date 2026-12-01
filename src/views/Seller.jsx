@@ -23,12 +23,13 @@ const SECTIONS = [
   ['offer', 'The offer'],
   ['loan', 'Your loan'],
   ['deal-room', 'Deal room'],
+  ['seller-financing', 'Alternative: Seller Financing', 0, 'gold-ring'],
 ];
 
 const SAFE_SELLER_SUMMARY_KEYS = new Set([
   'version', 'locked', 'title', 'intro', 'sellerTable', 'sellerCoveredAt',
   'refiLine', 'terms', 'steps', 'stepBudgets', 'laundryItems', 'paperworkItems',
-  'billsFromRent', 'cleanBuyoutPrice',
+  'billsFromRent', 'renoFromSeller', 'cleanBuyoutPrice',
 ]);
 
 export function pickSafeSellerSummary(raw) {
@@ -59,17 +60,17 @@ function CleanBuyoutCard({ price, preview, onAsk }) {
     } finally { setBusy(false); }
   };
   const terms = [
-    { label: 'Purchase price', primary: fmtPrice(price), detail: 'Paid in full at closing — clean walk-away' },
-    { label: 'Existing Fahey loan', primary: 'Paid off 1st', detail: 'Satisfied directly through title at closing' },
+    { label: 'Purchase price', primary: fmtPrice(price), detail: 'Pays off your remaining Fahey Bank note in full — clean walk-away' },
+    { label: 'Existing Fahey loan', primary: 'Paid off 1st', detail: 'Whatever is left on your note is wired off directly through title' },
     { label: 'Seller note held by you', primary: '$0 seller note', detail: 'No seller financing and no 2nd-position exposure' },
     { label: 'Realtor commission', primary: 'Buyer pays 3%', detail: 'You pay $0 out of pocket at closing' },
     { label: 'Repairs & code items', primary: '$0 from you', detail: 'Strict as-is sale — no repair credits or holdbacks' },
     { label: 'Parcels & tenants', primary: '10 units as-is', detail: 'Both parcels (6801234 & 6807893) + current occupants' },
   ];
   const reasons = [
-    ['Fahey Bank paid off first at closing', 'Your existing first mortgage is wired off directly through title on closing day — zero second-position risk behind a buyer’s lender.'],
-    ['True net walk-away ($0 commission, $0 repairs)', 'Buyer covers the 3% realtor commission and takes both parcels strictly as-is, with no pre-closing work, inspection re-trades, or escrow holdbacks.'],
-    ['Built to close on a mostly vacant 10-unit building', 'Conventional bank buyers at higher paper prices stall when banks require stabilized occupancy, seller financing in second position, or pre-closing repairs. Our commercial acquisition financing is structured specifically for vacant value-add buildings as-is.'],
+    ['Whatever is left on your Fahey Bank note is paid off in full at closing', 'Your remaining first-mortgage balance is satisfied directly through the title company on closing day so you walk away completely clean with zero mortgage debt and zero second-position risk.'],
+    ['True net walk-away ($0 commission, $0 repairs, $0 note held)', 'Buyer covers the 3% realtor commission and takes both parcels strictly as-is, with no pre-closing work, inspection re-trades, or escrow holdbacks.'],
+    ['Structured to close on a mostly vacant 10-unit building', 'Conventional bank buyers at higher paper prices stall when banks demand stabilized occupancy, seller financing in second position, or pre-closing repairs. Our commercial acquisition funds are built specifically for vacant value-add buildings as-is.'],
     ['Immediate relief from monthly holding costs & tenant turnover', 'At closing, buyer assumes 100% of taxes, insurance, utilities, city registrations, Unit 3 & Unit 9 transitions, and all renovation work across the 8 vacant units.'],
   ];
   return (
@@ -89,7 +90,7 @@ function CleanBuyoutCard({ price, preview, onAsk }) {
             ))}
           </dl>
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3 text-center text-sm font-medium text-emerald-950" data-seller-commission-callout>
-            Buyer covers the 3% realtor commission — you pay $0. No seller financing, no carrying a note, and no out-of-pocket repairs.
+            Buyer covers the 3% realtor commission — you pay $0. Whatever is left on your Fahey Bank loan is paid off at closing so you walk away clean with $0 repairs and $0 note held.
           </div>
         </div>
         {onAsk && (
@@ -125,16 +126,52 @@ function CleanBuyoutCard({ price, preview, onAsk }) {
   );
 }
 
+function AsIsRealityCard({ onOpenAlternative }) {
+  const realities = [
+    ['8 vacant units continue draining monthly expenses', 'While 8 of 10 apartments sit unrented, property taxes, commercial multi-peril insurance, common and vacant-unit utilities, snow and lawn care, and City of Akron rental registrations continue coming out of pocket every month.'],
+    ['Unit 3 & Unit 9 turnover plus 8-unit renovations remain ahead', 'Managing occupant transitions, contractor schedules, code items, and funding make-ready work across 8 empty units stays on your shoulders before regular market rent can start coming in.'],
+    ['Conventional bank contracts keep stalling on occupancy', 'Traditional commercial banks require stabilized 80–90% occupancy before funding — or ask you to hold a risky second-position note behind their bank — leaving the building tied up for months without a close.'],
+  ];
+  return (
+    <Card data-seller-hold-reality className="!p-3.5 sm:!p-5">
+      <CardTitle>What continues if kept as-is</CardTitle>
+      <ul className="mt-2 space-y-2.5 text-sm leading-relaxed text-ink">
+        {realities.map(([heading, body]) => (
+          <li key={heading} className="rounded-xl border border-line bg-paper/70 p-3">
+            <span className="block font-semibold text-ink">{heading}</span>
+            <span className="mt-0.5 block text-ink-soft">{body}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-4 rounded-2xl border border-amber-300/80 bg-paper/60 p-3.5 sm:p-4">
+        <p className="text-sm leading-relaxed text-ink">
+          If instead of breaking even on your mortgage payoff at closing, you want to start earning monthly income on it over the next 8–12 months before full payoff, view the seller-financed structure:
+        </p>
+        <div className="mt-3">
+          <button
+            type="button"
+            data-alt-seller-financing-toggle
+            data-alt-seller-financing-cta
+            onClick={onOpenAlternative}
+            className="inline-flex min-h-[40px] items-center justify-center rounded-full border-2 border-amber-500 bg-transparent px-4 py-2 text-sm font-semibold text-ink transition hover:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-400/60"
+          >
+            Alternative: Seller Financing →
+          </button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
   const c = deal.seller_content || {};
   const root = preview ? `#/d/${deal.slug}/view/seller` : `#/d/${deal.slug}`;
   const [rows, load] = useUploads(deal);
   const [level, setLevel] = useState(null);
   const [saveError, setSaveError] = useState('');
-  const [sellerOffer, setSellerOffer] = useState(null);
+  const [sellerOffer, setSellerOffer] = useState(undefined);
   const [photoViewerOpen, setPhotoViewerOpen] = useState(null);
   const [dealRoomTab, setDealRoomTab] = useState(tab === 'messages' ? 'messages' : 'documents');
-  const [altSellerFinancingOpen, setAltSellerFinancingOpen] = useState(false);
   const sellerTo = useSellerMessagesTo(deal);
 
   const gallery = useDealGallery(deal, 'seller', preview, { includeWalkthrough: true, includeVideos: true, externalRows: rows });
@@ -152,6 +189,7 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
     documents: 'deal-room',
     files: 'deal-room',
     messages: 'deal-room',
+    'seller-financing': 'seller-financing',
   });
 
   useEffect(() => {
@@ -228,16 +266,17 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
     scrollJumpTo(k, base);
   };
 
-  const rawSummary = (preview ? pickSafeSellerSummary(liveSummary) : null) || pickSafeSellerSummary(sellerOffer?.seller_summary);
-  const summary = rawSummary && ((Array.isArray(rawSummary.sellerTable) && rawSummary.sellerTable.length > 0) || (Array.isArray(rawSummary.terms) && rawSummary.terms.length > 0))
-    ? rawSummary
-    : null;
+  const liveSafe = preview ? pickSafeSellerSummary(liveSummary) : null;
+  const dbSafe = pickSafeSellerSummary(sellerOffer?.seller_summary);
+  const hasRichSummary = (s) => Boolean(s && ((Array.isArray(s.sellerTable) && s.sellerTable.length > 0) || (Array.isArray(s.terms) && s.terms.length > 0)));
+  const summary = hasRichSummary(liveSafe) ? liveSafe : (hasRichSummary(dbSafe) ? dbSafe : null);
+  const rawSummary = liveSafe || dbSafe;
   const cleanBuyoutPrice = Number.isFinite(+rawSummary?.cleanBuyoutPrice) && +rawSummary.cleanBuyoutPrice > 0
     ? +rawSummary.cleanBuyoutPrice
     : 275000;
 
-  const sellerSections = SECTIONS.map(([k, label]) => (
-    k === 'deal-room' ? [k, label, docBadge + msgBadge] : [k, label]
+  const sellerSections = SECTIONS.map(([k, label, _b, variant]) => (
+    k === 'deal-room' ? [k, label, docBadge + msgBadge, variant] : [k, label, 0, variant]
   ));
   const dealRoomTabs = [
     { key: 'documents', label: 'Docs', badge: docBadge },
@@ -253,30 +292,9 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
 
         <CleanBuyoutCard price={cleanBuyoutPrice} preview={preview} onAsk={(q) => sendToOwner(deal, me, 'seller', q, 'Offer question')} />
 
-        <SellerProtectionsCard content={c} defaultOpen />
-
         <ExecutionPlanCard content={c} summary={summary || rawSummary} sellerOnly cleanBuyout />
 
-        <Card className="!p-3 sm:!p-4">
-          <button
-            type="button"
-            aria-expanded={altSellerFinancingOpen}
-            data-alt-seller-financing-toggle
-            onClick={() => setAltSellerFinancingOpen((o) => !o)}
-            className="flex min-h-[44px] w-full items-center justify-between gap-3 text-left"
-          >
-            <div>
-              <span className="block font-display text-base font-semibold text-ink sm:text-lg">Alternative: Seller Financing</span>
-              <span className="block text-xs text-ink-soft">Optional seller-financed structure — tap to {altSellerFinancingOpen ? 'hide' : 'view'}</span>
-            </div>
-            <span aria-hidden="true" className="shrink-0 text-sm font-semibold text-ink-soft">{altSellerFinancingOpen ? 'Hide' : 'Show'}</span>
-          </button>
-          {altSellerFinancingOpen && (
-            <div className="mt-4 space-y-3 border-t border-line pt-4" data-alt-seller-financing-body>
-              <LeadOfferCard deal={deal} content={c} summary={summary} preview={preview} sellerOnly coveredLabel={coveredLabelOf(sellerOffer?.structure)} onAsk={(q) => sendToOwner(deal, me, 'seller', q, 'Offer question')} />
-            </div>
-          )}
-        </Card>
+        <AsIsRealityCard onOpenAlternative={() => jumpTo('seller-financing', root)} />
       </section>
 
       <section id="sec-loan" data-section="loan" className="scroll-mt-20 space-y-4">
@@ -310,6 +328,28 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
             <Messages deal={deal} me={me} role="seller" preview={preview} sellerTo={sellerTo} />
           )}
         </DealRoomPanel>
+      </section>
+
+      <section id="sec-seller-financing" data-section="seller-financing" className="scroll-mt-20 space-y-3">
+        {sellerOffer === undefined && !summary ? (
+          <Card><Empty>Loading…</Empty></Card>
+        ) : summary ? (
+          <LeadOfferCard
+            deal={deal}
+            content={c}
+            summary={summary}
+            preview={preview}
+            sellerOnly
+            coveredLabel={coveredLabelOf(sellerOffer?.structure || 'wrap')}
+            onAsk={(q) => sendToOwner(deal, me, 'seller', q, 'Offer question')}
+          />
+        ) : (
+          <Card><CardTitle>Alternative: Seller Financing</CardTitle><Empty>Seller financing terms are being updated.</Empty></Card>
+        )}
+
+        <SellerProtectionsCard content={c} defaultOpen />
+
+        <ExecutionPlanCard content={c} summary={summary || rawSummary} sellerOnly />
       </section>
     </div>
   );

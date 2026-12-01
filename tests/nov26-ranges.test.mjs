@@ -43,10 +43,12 @@ test('realtor overview: short phone-first overview with cover, lead offer, units
   const r = read('src/views/Realtor.jsx');
   assert.match(r, /<Cover items=\{gallery\.items\} compact/);
   assert.doesNotMatch(r.slice(r.indexOf('function RealtorOverview'), r.indexOf('export default function Realtor')), />Address</);
-  assert.match(r, />Units</);
+  assert.match(r, />Post-rehab leasing</);
+  assert.match(r, />Off-market tracked</);
   assert.match(r, />Repair budget</);
   assert.match(r, />Buyer’s plans</);
-  assert.match(r, />Next step</);
+  assert.doesNotMatch(r, />Next step</);
+  assert.doesNotMatch(r, /Not shared yet/i);
   assert.doesNotMatch(read('src/views/Dashboard.jsx'), /sub=\{|sub="/);
 });
 

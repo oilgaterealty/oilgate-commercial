@@ -42,7 +42,54 @@ export function buildProformaSheetData(input = {}) {
   if (Math.abs(remainder) > 0.01) repairs.push({ label: 'Shared repair budget · not itemized', amount: remainder });
   const bridge = snapshot.bridgePkg;
   const bridgeFees = bridge.closing + bridge.processing + bridge.points + bridge.drawFeesTotal;
-  return { snapshot, withContingency, units, rent, calc, egi, expenseRatio: egi > 0 && calc ? calc.totalExpensesAnnual / egi * 100 : null, expenses: calc ? expenseFields.map(([label, key]) => ({ label, annual: calc[key] })) : [], repairs, bridgeFees,
+  const dealInputs = buildDealInputsRows({ base, plan, offer: input.offer, bridgePkg: bridge, snapshot, calc, expenses: calc ? expenseFields.map(([label, key]) => ({ label, annual: calc[key] })) : [], repairs });
+  return { snapshot, withContingency, units, rent, calc, egi, dealInputs, expenseRatio: egi > 0 && calc ? calc.totalExpensesAnnual / egi * 100 : null, expenses: calc ? expenseFields.map(([label, key]) => ({ label, annual: calc[key] })) : [], repairs, bridgeFees,
     cashAtClosing: { '1a': bridge.downPayment + snapshot.realtorFee.closing, '1b': snapshot.ledger1A.buyerFundedRepairs + snapshot.ledger1A.buyerUpfrontClosing + Math.max(0, Number(input.offer?.inputs?.buyerCash) || 0) + snapshot.realtorFee.closing },
   };
+}
+
+export function buildDealInputsRows({ base = {}, plan = null, offer = null, bridgePkg = {}, snapshot = {}, calc = null, expenses = [], repairs = [] } = {}) {
+  const wrapInputs = offer?.inputs || {};
+  const trackingSince = typeof base.trackingSince === 'string' && base.trackingSince.trim() ? base.trackingSince.trim() : '2026-04-01';
+  const purchasePrice = snapshot?.ledger1A?.purchaseOriginal ?? Number(base.purchasePrice || base.ourOffer || 275000);
+  const plannedRepairs = snapshot?.ledger1A?.plannedRepairs ?? 125940;
+  const contingency = snapshot?.ledger1A?.contingencyTotal ?? Number(plan?.contingency ?? base.contingency ?? 20000);
+  const rows = [
+    { section: 'Deal & Tracking', key: 'trackingSince', label: 'Off-market tracking start date', value: trackingSince, unit: 'YYYY-MM-DD' },
+    { section: 'Deal & Tracking', key: 'askPrice', label: 'Seller ask price', value: Number(base.askPrice || 375000), unit: 'USD' },
+    { section: 'Deal & Tracking', key: 'purchasePrice', label: 'Master purchase price / Clean Buyout offer', value: purchasePrice, unit: 'USD' },
+    { section: 'Deal & Tracking', key: 'units', label: 'Residential units', value: Math.max(1, Math.round(Number(base.units) || 10)), unit: 'units' },
+    { section: 'Deal & Tracking', key: 'holdMonths', label: 'Hold period to refinance', value: snapshot?.holdMonths ?? 12, unit: 'months' },
+    { section: 'Plan 1A — Bridge Loan', key: 'bridgeRate', label: 'Bridge interest rate (IO non-Dutch)', value: Number(bridgePkg.ratePct ?? base.bridgeRate ?? 10), unit: '%' },
+    { section: 'Plan 1A — Bridge Loan', key: 'bridgePointsPct', label: 'Bridge origination points', value: Number(bridgePkg.pointsPct ?? base.bridgePointsPct ?? 1), unit: '%' },
+    { section: 'Plan 1A — Bridge Loan', key: 'bridgeProcessing', label: 'Bridge processing fee', value: Number(bridgePkg.processing ?? base.bridgeProcessing ?? 1295), unit: 'USD' },
+    { section: 'Plan 1A — Bridge Loan', key: 'bridgeClosing', label: 'Bridge closing costs', value: Number(bridgePkg.closing ?? base.bridgeClosing ?? 5500), unit: 'USD' },
+    { section: 'Plan 1A — Bridge Loan', key: 'bridgeDeferredMonths', label: 'Bridge deferred interest months', value: Number(bridgePkg.deferredMonths ?? base.bridgeDeferredMonths ?? 2), unit: 'months' },
+    { section: 'Plan 1A — Bridge Loan', key: 'bridgeDrawFeesTotal', label: 'Bridge draw inspection fees', value: Number(bridgePkg.drawFeesTotal ?? 800), unit: 'USD' },
+    { section: 'Plan 1A — Bridge Loan', key: 'bridgeLtcPct', label: 'Bridge LTC cap', value: Number(bridgePkg.ltcPct ?? base.bridgeLtcPct ?? 100), unit: '%' },
+    { section: 'Plan 1B — Seller Financing', key: 'sellerNote', label: 'Seller purchase note', value: purchasePrice, unit: 'USD' },
+    { section: 'Plan 1B — Seller Financing', key: 'sellerRate', label: 'Seller purchase note rate', value: Number(wrapInputs.rate ?? 6.5), unit: '%' },
+    { section: 'Plan 1B — Seller Financing', key: 'sellerAmortYears', label: 'Seller purchase note amortization', value: Number(wrapInputs.amortYears ?? 25), unit: 'years' },
+    { section: 'Plan 1B — Seller Financing', key: 'sellerRenoRate', label: 'Seller renovation note rate (IO)', value: Number(wrapInputs.renoRate ?? 8), unit: '%' },
+    { section: 'Permanent DSCR Refi', key: 'valueCapRate', label: 'Market cap rate', value: Number(snapshot?.capRate ?? base.valueCapRate ?? 9), unit: '%' },
+    { section: 'Permanent DSCR Refi', key: 'refiLtv', label: 'Max refinance LTV', value: Number(base.refiLtv ?? 75), unit: '%' },
+    { section: 'Permanent DSCR Refi', key: 'refiRate', label: 'Permanent DSCR rate', value: Number(base.refiRate ?? 7.5), unit: '%' },
+    { section: 'Permanent DSCR Refi', key: 'refiYears', label: 'Permanent DSCR amortization', value: Number(base.refiYears ?? 30), unit: 'years' },
+    { section: 'Permanent DSCR Refi', key: 'refiFeesFlat', label: 'Permanent refinance flat fees', value: Number(base.refiFeesFlat ?? 15000), unit: 'USD' },
+    { section: 'Realtor Pay', key: 'option_a_refi', label: 'Option A — Acquisition pay at refi', value: 10000, unit: 'USD' },
+    { section: 'Realtor Pay', key: 'option_b_closing', label: 'Option B — Acquisition 3% at closing', value: Math.round(purchasePrice * 0.03), unit: 'USD' },
+    { section: 'Realtor Pay', key: 'option_1_bonus', label: 'Option 1 — Lease-up 3-mo bonus (/unit)', value: 600, unit: 'USD/unit' },
+    { section: 'Realtor Pay', key: 'option_2_split', label: 'Option 2 — Lease-up 50/50 split (/unit)', value: 500, unit: 'USD/unit' },
+    { section: 'Rent & Income', key: 'rent', label: 'Base rent per unit / mo', value: Number(base.rent ?? 1000), unit: 'USD/mo' },
+    { section: 'Rent & Income', key: 'wifiRentAddPerUnit', label: 'Wi-Fi rent add-on / unit / mo', value: Number(calc?.wifiRentAddPerUnit ?? 30), unit: 'USD/mo' },
+    { section: 'Rent & Income', key: 'vacancyPct', label: 'Stabilized vacancy rate', value: Number(calc?.vacancyPct ?? 5), unit: '%' },
+    { section: 'Rent & Income', key: 'waterBillBackPct', label: 'Water bill-back %', value: Number(calc?.waterBillBackPct ?? 75), unit: '%' },
+    { section: 'Rent & Income', key: 'laundryNetAnnual', label: 'Net annual Speed Queen laundry income', value: Math.round(Number(calc?.laundryNetAnnual ?? 0)), unit: 'USD/yr' },
+    ...expenses.map((e) => ({ section: 'Operating Expenses (14 Lines)', key: e.label, label: e.label, value: Math.round(Number(e.annual || 0)), unit: 'USD/yr' })),
+    ...repairs.map((r) => ({ section: 'Itemized Repairs', key: r.label, label: r.label, value: Math.round(Number(r.amount || 0)), unit: 'USD' })),
+    { section: 'Itemized Repairs', key: 'plannedRepairs', label: 'Rehab subtotal (ex-contingency)', value: Math.round(plannedRepairs), unit: 'USD' },
+    { section: 'Itemized Repairs', key: 'contingency', label: 'Renovation contingency', value: Math.round(contingency), unit: 'USD' },
+    { section: 'Itemized Repairs', key: 'repairsTotal', label: 'Total repairs & setup budget', value: Math.round(plannedRepairs + contingency), unit: 'USD' },
+  ];
+  return rows;
 }

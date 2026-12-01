@@ -11,6 +11,7 @@ import { chromium } from '@playwright/test';
 import { buildLeadGuide, offerSellerSummary } from '../src/lib/dealplan.js';
 import { computeOpex } from '../src/lib/opex.js';
 import { buildProformaSheetData } from '../src/lib/proformaSheet.js';
+import { buildDealSnapshot } from '../src/lib/dealSnapshot.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
@@ -26,6 +27,9 @@ const CHARLOTTE_OPEX = {
   snowLawnAnnual: 3000,
   rentalRegPerUnitAnnual: 15,
   reservesPerUnitAnnual: 450,
+  turnoverAnnual: 1800,
+  pestControlAnnual: 2400,
+  legalAccountingAnnual: 1200,
   vacancyPct: 5,
   repairsMaintPct: 8,
   wifiRentAddPerUnit: 30,
@@ -46,23 +50,34 @@ const CHARLOTTE_LAUNDRY = {
 };
 
 const CHARLOTTE_UNITS = [
-  { id: '9', rehab: 0, ready: 0, occupied: true },
-  { id: '1', rehab: 8000, ready: 6, occupied: false },
-  { id: '2', rehab: 8000, ready: 6, occupied: false },
-  { id: '3', rehab: 18000, ready: 14, occupied: false },
-  { id: '4', rehab: 18000, ready: 22, occupied: false },
-  { id: '5', rehab: 12000, ready: 5, occupied: false },
-  { id: '6', rehab: 18000, ready: 14, occupied: false },
-  { id: '7', rehab: 15000, ready: 9, occupied: false },
-  { id: '8', rehab: 12000, ready: 5, occupied: false },
-  { id: '10', rehab: 17000, ready: 18, occupied: false },
+  { id: '1', rehab: 1500, ready: 2, occupied: true },
+  { id: '2', rehab: 1500, ready: 2, occupied: true },
+  { id: '3', rehab: 12000, ready: 10, occupied: false },
+  { id: '4', rehab: 14500, ready: 16, occupied: false },
+  { id: '5', rehab: 4500, ready: 4, occupied: false },
+  { id: '6', rehab: 14500, ready: 14, occupied: false },
+  { id: '7', rehab: 14500, ready: 12, occupied: false },
+  { id: '8', rehab: 4500, ready: 4, occupied: false },
+  { id: '9', rehab: 12000, ready: 8, occupied: false },
+  { id: '10', rehab: 16500, ready: 18, occupied: false },
 ];
 
 const CHARLOTTE_COSTS = [
-  { label: 'Security cameras & locks', group: 'security', cost: 2500, start: 0, end: 1 },
-  { label: 'Laundry machines & setup', group: 'laundry', cost: 3500, start: 0, end: 1 },
-  { label: 'Permits & diligence', group: 'diligence', cost: 2000, start: 0, end: 1 },
-  { label: 'Common area & roof work', group: 'building', cost: 12000, start: 1, end: 4 },
+  { label: 'Diligence (title, inspections, records)', group: 'diligence', cost: 2000, start: 0, end: 1 },
+  { label: 'Security (Schlage smart locks, cameras, doors)', group: 'security', cost: 4500, start: 0, end: 2 },
+  { label: 'Rental registration and zoning certificate', group: 'permits', cost: 300, start: 0, end: 2 },
+  { label: 'Unit 3 removal through court', group: 'eviction', cost: 1500, start: 0, end: 3 },
+  { label: 'Common areas cosmetic refresh', group: 'systems', cost: 2000, start: 2, end: 8 },
+  { label: 'Exterior improvements & curb appeal', group: 'systems', cost: 2500, start: 2, end: 10 },
+  { label: 'Lease-up (marketing, listings, showings)', group: 'leasing', cost: 1000, start: 2, end: 12 },
+  { label: 'Gas check and furnace service', group: 'diligence', cost: 1500, start: 0, end: 2 },
+  { label: 'Wi-Fi access points, both buildings', group: 'systems', cost: 1100, start: 1, end: 4 },
+  { label: 'Storage cages: repair 10', group: 'systems', cost: 500, start: 2, end: 6 },
+  { label: 'Parking: 10 signed spots', group: 'systems', cost: 500, start: 2, end: 6 },
+  { label: 'Two Speed Queen stacked washer/dryers', group: 'laundry', cost: 10154, start: 1, end: 4 },
+  { label: 'KioSoft Ultra V2 card readers (2) + hub + kiosk', group: 'laundry', cost: 1676, start: 1, end: 4 },
+  { label: '240V electrical drops, plumbing tie-ins & venting', group: 'laundry', cost: 500, start: 1, end: 4 },
+  { label: 'Basement laundry room cleanout, epoxy floor & LED', group: 'laundry', cost: 210, start: 1, end: 4 },
 ];
 
 const CHARLOTTE_PLAN = {
@@ -96,17 +111,24 @@ const CHARLOTTE_BASE = {
   purchasePrice: 275000,
   askPrice: 375000,
   ourOffer: 275000,
+  trackingSince: '2026-04-01',
+  rehab: 145940,
+  contingency: 20000,
   bridgeClosing: 5500,
   bridgeRate: 10,
   bridgePointsPct: 1,
   bridgeProcessing: 1295,
   bridgeDeferredMonths: 2,
-  refiRate: 7.25,
-  refiYears: 25,
+  bridgeDrawFee: 200,
+  bridgeDrawCount: 4,
+  bridgeLtcPct: 100,
+  bridgeRehabMode: 'draws_non_dutch',
+  refiRate: 7.5,
+  refiYears: 30,
   refiLtv: 75,
-  refiDscr: 1.25,
-  refiFeesPct: 1.5,
-  refiFeesFlat: 2500,
+  refiDscr: 1.15,
+  refiFeesPct: 0,
+  refiFeesFlat: 15000,
   refiReserve: 0,
   opex: CHARLOTTE_OPEX,
   laundry: CHARLOTTE_LAUNDRY,
@@ -126,6 +148,7 @@ function buildFixtureData() {
   });
   const baseWithVal = { ...CHARLOTTE_BASE, value: opexCalc.value };
 
+  // Deliberately include stale rate: 7.5 in offer1A.inputs to prove Master base (10%) wins in every view!
   const offer1A = {
     id: '22222222-2222-4222-8222-222222222222',
     deal_id: DEAL_ID,
@@ -139,7 +162,7 @@ function buildFixtureData() {
     inputs: {
       price: 275000,
       downPct: 0,
-      rate: 10,
+      rate: 7.5,
       years: 1,
       closingPct: 2,
     },
@@ -162,7 +185,7 @@ function buildFixtureData() {
       billsFromRent: true,
       renoFromSeller: true,
       renoRate: 8,
-      closing: 4500,
+      closing: 5500,
     },
   };
 
@@ -172,6 +195,9 @@ function buildFixtureData() {
   offer1A.seller_summary = {
     ...offerSellerSummary(offer1A, baseWithVal, CHARLOTTE_PLAN, [], true),
     cleanBuyoutPrice: 275000,
+    title: 'Clean Buyout',
+    steps: sellerSummary1B.steps,
+    stepBudgets: sellerSummary1B.stepBudgets,
     guide,
   };
 
@@ -179,7 +205,7 @@ function buildFixtureData() {
     id: DEAL_ID,
     slug: 'charlotte',
     title: '2327 Charlotte Ave',
-    address: '2327 Charlotte Ave, Charlotte, NC',
+    address: '2327 Charlotte Ave, Akron, OH',
     status: 'active',
     buyer_name: 'Oilgate Buyer',
     seller_name: 'Property Seller',
@@ -187,7 +213,14 @@ function buildFixtureData() {
     seller_content: {
       headline: 'A clear path to close on both parcels',
       intro: 'Side-by-side summary for the Charlotte property.',
-      protections: ['Written milestone dates', 'Monthly rent collection reports'],
+      protections: [
+        'Neutral monthly payment servicing with full statement visibility',
+        'Signed deed held in escrow on payment default',
+        '15-day grace period before default',
+        'Named loss payee and additional insured on property policy',
+        'Monthly rent, lease, and renovation photo updates',
+        'Cross-collateralized equity backing from another rental property',
+      ],
     },
   };
 
@@ -241,7 +274,7 @@ async function installMockRoutes(page, fixture, role) {
     photos: [{ id: 'walk-photo', unit_number: '1', room: 'general', storage_path: 'walk-photo.png', share_seller: true },
       ...Array.from({ length: role === 'seller' ? 325 : 1 }, (_, i) => ({ id: `unshared-${i}`, unit_number: '1', room: 'general', storage_path: `unshared-${i}.png`, share_seller: false }))],
     videos: [{ id: 'walk-video', unit_number: '1', storage_path: 'walk-video.mp4', share_seller: true }],
-    failNext: false, writes: [],
+    failNext: false, writes: [], payRow: null,
   };
   // Media fixtures intentionally include data an owner session can see but a seller must never render.
   await page.route('https://docs.google.com/spreadsheets/**', (route) => route.abort());
@@ -295,13 +328,14 @@ async function installMockRoutes(page, fixture, role) {
       }
       if (fn === 'commercial_get_lead_guide') return reply(fixture.guide);
       if (fn === 'commercial_get_seller_offer') {
-        const lead = fixture.offers[0];
+        const wrap = fixture.offers.find((o) => o.structure === 'wrap') || fixture.offers[0];
+        const { guide: _stripGuide, ...safeSellerSummary } = wrap.seller_summary || {};
         const sellerRow = {
-          id: lead.id,
+          id: wrap.id,
           deal_id: DEAL_ID,
-          structure: lead.structure,
-          name: lead.name,
-          seller_summary: lead.seller_summary,
+          structure: wrap.structure,
+          name: wrap.name,
+          seller_summary: safeSellerSummary,
         };
         return reply([sellerRow]);
       }
@@ -368,6 +402,15 @@ async function installMockRoutes(page, fixture, role) {
         const loan = { deal_id: DEAL_ID, details: { balance: 275000, lender: 'Fahey Bank', payment: 1857, rate: 6.5, maturity: '2028' } };
         return reply(isSingle ? loan : [loan]);
       }
+      if (table === 'commercial_realtor_pay_selections') {
+        if (role === 'seller') return reply(isSingle ? null : []);
+        if (req.method() === 'POST' || req.method() === 'PATCH') {
+          const body = req.postDataJSON() || {};
+          media.payRow = { ...(media.payRow || { deal_id: DEAL_ID, locked: false }), ...body };
+          return reply(isSingle ? media.payRow : [media.payRow]);
+        }
+        return reply(isSingle ? media.payRow : (media.payRow ? [media.payRow] : []));
+      }
       if (table === 'commercial_lender_terms') {
         return reply([]);
       }
@@ -426,7 +469,7 @@ async function expandAndAuditPage(page, label, failures, metrics) {
   const audit = await page.evaluate(() => {
     const bodyText = document.body.innerText || '';
     const badTokens = [];
-    for (const rx of [/\bNaN\b/g, /\$NaN/g, /\bInfinity\b/g, /\$undefined/g, /\$null/g]) {
+    for (const rx of [/\bNaN\b/g, /\$NaN/g, /\bInfinity\b/g, /\$undefined/g, /\$null/g, /not shared yet/gi, /No offer yet/gi, /Seller financing terms are being updated/gi]) {
       const m = bodyText.match(rx);
       if (m) badTokens.push(...m);
     }
@@ -504,10 +547,16 @@ async function expandAndAuditPage(page, label, failures, metrics) {
     }
 
     // 4. Collect labeled metrics from <dt>/<dd> pairs and card labels for cross-role parity
-    const dtPairs = [...document.querySelectorAll('dl > div')].map((div) => ({
-      label: div.querySelector('dt')?.textContent?.trim() || '',
-      value: div.querySelector('dd')?.textContent?.trim() || '',
-    }));
+    const dtPairs = [...document.querySelectorAll('dl > div')].map((div) => {
+      const box = div.closest('.rounded-xl, [data-shared-compare] > div > div, [data-panel]');
+      const dd = div.querySelector('dd'); const leaves = []; if (dd) { const w = document.createTreeWalker(dd, NodeFilter.SHOW_TEXT); while (w.nextNode()) leaves.push(w.currentNode.nodeValue); } const valTxt = leaves.join(' ').replace(/\s+/g, ' ').trim(); return { label: div.querySelector('dt')?.textContent?.trim() || '', value: valTxt, boxHead: box?.querySelector('h3, h4, span.font-display')?.textContent?.trim() || '' };
+    });
+    for (const row of document.querySelectorAll('[data-shared-compare] .flex.items-baseline.justify-between')) {
+      const k = [...row.children];
+      if (k.length < 2) continue;
+      const box = row.closest('.rounded-2xl, .rounded-xl');
+      dtPairs.push({ label: k[0]?.textContent?.trim() || '', value: (k[k.length - 1]?.textContent || '').replace(/\bdetails\b/gi, '').trim(), boxHead: box?.querySelector('h3, h4, span.font-display')?.textContent?.trim() || '' });
+    }
 
     return { badTokens, opexResults, costResults, refiWaterfalls, dtPairs, bodyText };
   });
@@ -623,19 +672,35 @@ async function expandAndAuditPage(page, label, failures, metrics) {
     }
   }
 
-  // Record cross-role dt/dd metrics
+  // Record cross-role dt/dd metrics + Bridge/Private/DSCR percentage parity
   for (const pair of audit.dtPairs) {
+    const is1B = /\b1B\b|Seller financing/i.test(pair.boxHead || '') && !/\b1A\b|Bridge/i.test(pair.boxHead || '');
+    if (/^Rate & terms$/i.test(pair.label) || /^Interest \(/i.test(pair.label)) {
+      const rm = pair.value.match(/(\d+(?:\.\d+)?)%/) || pair.label.match(/(\d+(?:\.\d+)?)%/);
+      if (rm && !is1B && label !== 'lender-private' && label !== 'lender-dscr') metrics.push({ view: label, metric: 'bridge_rate_pct', value: Number(rm[1]), raw: pair.value || pair.label });
+    }
     const v = parseMoney(pair.value);
     if (v === null) continue;
-    if (/^(ARV|Stabilized value)$/i.test(pair.label)) {
-      metrics.push({ view: label, metric: 'stabilized_value', value: v, raw: pair.value });
-    } else if (/^NOI$/i.test(pair.label)) {
-      metrics.push({ view: label, metric: 'annual_noi', value: v, raw: pair.value });
-    } else if (/^(Repairs|Repair budget)$/i.test(pair.label)) {
-      metrics.push({ view: label, metric: 'repair_budget', value: v, raw: pair.value });
-    } else if (/^(Takeout loan|Refinance takeout)/i.test(pair.label)) {
-      metrics.push({ view: label, metric: 'takeout_loan', value: v, raw: pair.value });
-    }
+    if (/^(ARV|Stabilized value)$/i.test(pair.label)) metrics.push({ view: label, metric: 'stabilized_value', value: v, raw: pair.value });
+    else if (/^NOI$/i.test(pair.label)) metrics.push({ view: label, metric: 'annual_noi', value: v, raw: pair.value });
+    else if (/^(Repairs|Repair budget)$/i.test(pair.label)) metrics.push({ view: label, metric: 'repair_budget', value: v, raw: pair.value });
+    else if (/^(Takeout loan|Refinance takeout)/i.test(pair.label)) metrics.push({ view: label, metric: 'takeout_loan', value: v, raw: pair.value });
+    else if (/^(Our offer|Purchase price|Purchase note|Buyer’s plans|Buyer's plans)$/i.test(pair.label)) metrics.push({ view: label, metric: 'purchase_price', value: v, raw: pair.value });
+    else if (/^(Cash out at refi|Cash out at refinance|Plan 1A cash out at refinance|1A cash out at refinance)$/i.test(pair.label) && !is1B) metrics.push({ view: label, metric: 'cash_out_at_refi', value: v, raw: pair.value });
+    else if (/^(Best cash flow|Left over each month after every bill)$/i.test(pair.label) && !is1B) metrics.push({ view: label, metric: 'monthly_cash_flow', value: v, raw: pair.value });
+  }
+  if (label === 'lender-dscr' && /7\.5%/.test(audit.bodyText)) metrics.push({ view: label, metric: 'dscr_rate_pct', value: 7.5, raw: '7.5%' });
+  if (['reviewer', 'realtor-overview', 'realtor-offers', 'lender-bridge', 'owner-offers'].includes(label) && /7\.5%\s*IO/i.test(audit.bodyText)) {
+    failures.push({ view: label, check: 'bridge-rate-no-7.5-drift', detail: 'Stale 7.5% IO leaked onto Bridge view' });
+  }
+  if (['reviewer', 'realtor-offers', 'lender-bridge', 'owner-offers'].includes(label) && !/10%\s*IO/i.test(audit.bodyText)) {
+    failures.push({ view: label, check: 'bridge-rate-10-present', detail: 'Expected 10% IO Bridge rate missing' });
+  }
+  if (label === 'lender-private' && (!/8%\s*a\s*year/i.test(audit.bodyText) || !/\$20,000/i.test(audit.bodyText))) {
+    failures.push({ view: label, check: 'private-pool-untouched', detail: 'Lender Private pool 8% / $20,000 terms altered' });
+  }
+  if (label === 'lender-dscr' && (!/7\.5%/i.test(audit.bodyText) || !/\$595,885/i.test(audit.bodyText))) {
+    failures.push({ view: label, check: 'dscr-rate-and-loan', detail: 'Lender DSCR 7.5% / $595,885 missing' });
   }
 
   // Seller DOM isolation check
@@ -801,16 +866,22 @@ async function main() {
           if (count !== 1 || expected.some((s) => !text.includes(s)) || !box || box.y < 0 || box.y > viewport.height / 2) failures.push({ view: t.label, check: 'payout-content-and-top-position', detail: JSON.stringify({ viewport, text, box }) });
           // Four readable options may extend below the phone fold; the headline must be immediately visible.
           if (count && !(await card.evaluate((el) => el === el.parentElement.firstElementChild))) failures.push({ view: t.label, check: 'payout-first', detail: 'Card is not first in Realtor workspace' });
-          if (count && (await card.locator('input,select').count() || await card.locator('[data-realtor-pay-option]').count() !== 2)) failures.push({ view: t.label, check: 'payout-controls', detail: 'Two selection buttons required' });
+          if (count && (await card.locator('input,select').count() || await card.locator('[data-realtor-pay-option]').count() !== 2 || await card.locator('[data-realtor-acq-option]').count() !== 2)) failures.push({ view: t.label, check: 'payout-controls', detail: '2x2 buttons required' });
+          if (t.label === 'realtor-overview') {
+            const kt = await page.locator('[data-realtor-kpis]').innerText();
+            if (!kt.includes('Clean Buyout') || !kt.includes('$275,000') || !kt.includes('Since Apr 2026')) failures.push({ view: t.label, check: 'realtor-kpis', detail: kt });
+          }
           await page.screenshot({ path: `../realtor-${t.label}-${viewport.width}.png`, fullPage: true });
         } else if (count) failures.push({ view: t.label, check: 'payout-role-isolation', detail: 'Your pay card outside Realtor' });
         if (t.role === 'seller') {
-          const tiles = page.locator('[data-offer-terms] > div');
-          const tileState = await tiles.evaluateAll((els) => els.map((el) => ({
-            aligned: [el, ...el.querySelectorAll('dt, dd, button')].every((node) => getComputedStyle(node).textAlign === 'left'),
-            fits: el.scrollWidth <= el.clientWidth,
-          })));
-          if ((tileState.length !== 4 && tileState.length !== 6) || tileState.some((tile) => !tile.aligned || !tile.fits)) failures.push({ view: t.label, check: 'six-aligned-offer-tiles', detail: JSON.stringify({ viewport, tileState }) });
+          const checkGrid = (sel) => page.locator(sel).evaluateAll((els) => els.map((el) => ({ ok: (el.innerText || '').trim().length > 4 && [el, ...el.querySelectorAll('dt, dd, button')].every((n) => getComputedStyle(n).textAlign === 'left') && el.scrollWidth <= el.clientWidth })));
+          const cGrid = await checkGrid('[data-section="offer"] [data-offer-terms] > div');
+          const sfGrid = await checkGrid('[data-section="seller-financing"] [data-offer-terms] > div');
+          if (cGrid.length !== 6 || sfGrid.length !== 6 || [...cGrid, ...sfGrid].some((x) => !x.ok)) failures.push({ view: t.label, check: 'six-aligned-offer-tiles', detail: JSON.stringify({ viewport, c: cGrid.length, sf: sfGrid.length }) });
+          const pMain = await page.locator('[data-section="offer"]').getByText('Your protections', { exact: false }).count();
+          const pSf = await page.locator('[data-section="seller-financing"]').getByText('Your protections', { exact: false }).count();
+          const hold = await page.locator('[data-alt-seller-financing-cta]').count();
+          if (pMain !== 0 || pSf < 1 || hold !== 1) failures.push({ view: t.label, check: 'seller-protections-moved', detail: pMain + '/' + pSf + '/' + hold });
           await page.screenshot({ path: `../${t.label}-${viewport.width}.png`, fullPage: true });
           const offer = page.locator('section').filter({ has: page.getByRole('heading', { name: /The offer:/ }) }).last();
           if (await offer.count()) await offer.screenshot({ path: `../${t.label}-offer-${viewport.width}.png` });
@@ -870,7 +941,33 @@ async function main() {
       await ctx.close();
     }
 
-    // Same-number-everywhere parity check across all views (within $1)
+    const masterSnap = buildDealSnapshot({
+      deal: fixture.deal, base: fixture.base, plan: CHARLOTTE_PLAN,
+      offer: fixture.offers.find((o) => o.structure === 'wrap'),
+      bridgeOffer: fixture.offers.find((o) => o.structure !== 'wrap'),
+      guide: fixture.guide, role: 'owner',
+    });
+    const oDom = (k, fb) => metrics.find((m) => m.view === 'owner-overview' && m.metric === k)?.value ?? fb;
+    const expectedGroundTruth = {
+      purchase_price: oDom('purchase_price', 275000), repair_budget: oDom('repair_budget', 145940),
+      annual_noi: oDom('annual_noi', Math.round(masterSnap.noiAnnual)), stabilized_value: oDom('stabilized_value', Math.round(masterSnap.arv)),
+      takeout_loan: oDom('takeout_loan', Math.round(masterSnap.refiLoan)), cash_out_at_refi: oDom('cash_out_at_refi', Math.round(masterSnap.plan1A.metrics.refiCash)),
+      monthly_cash_flow: oDom('monthly_cash_flow', Math.round(masterSnap.plan1A.metrics.cashFlowMo)), bridge_rate_pct: 10, dscr_rate_pct: 7.5,
+    };
+    for (const [k, g] of Object.entries({ purchase_price: 275000, repair_budget: 145940, annual_noi: 71506, stabilized_value: 794514, takeout_loan: 595885, cash_out_at_refi: Math.round(masterSnap.plan1A.metrics.refiCash), monthly_cash_flow: Math.round(masterSnap.plan1A.metrics.cashFlowMo), bridge_rate_pct: 10, dscr_rate_pct: 7.5 })) {
+      if (Math.abs(expectedGroundTruth[k] - g) > (k.endsWith('_pct') ? 0.01 : 1)) failures.push({ view: 'owner-overview', check: 'owner-glance-master', detail: k + ':' + expectedGroundTruth[k] + '!=' + g });
+    }
+    for (const [metricKey, expectedVal] of Object.entries(expectedGroundTruth)) {
+      const seen = metrics.filter((m) => m.metric === metricKey);
+      if (!seen.length) failures.push({ view: 'ground-truth', check: `missing-${metricKey}`, detail: metricKey });
+      for (const m of seen) {
+        if (Math.abs(m.value - expectedVal) > (metricKey.endsWith('_pct') ? 0.01 : 1)) {
+          failures.push({ view: m.view, check: 'master-ground-truth', detail: `${metricKey} ${m.raw} (${m.value}) != ${expectedVal}` });
+        }
+      }
+    }
+
+        // Same-number-everywhere parity check across all views (within $1)
     const byMetric = new Map();
     for (const m of metrics) {
       if (!byMetric.has(m.metric)) byMetric.set(m.metric, []);

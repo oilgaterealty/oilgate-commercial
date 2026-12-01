@@ -29,6 +29,8 @@ async function main() {
     const data = buildProformaSheetData({ base, plan, offer: wrapOffer, bridgeOffer, guide, comps, role: 'owner' });
     const payload = {
       sheetId: SHEET_ID,
+      tabs: ['Mobile Summary', 'Plan 1A — Bridge Loan', 'Plan 1B — Seller Financing', 'Rent Comp Analysis', 'Deal Inputs'],
+      trackingSince: base.trackingSince || '2026-04-01',
       syncedAt: new Date().toISOString(),
       purchasePrice: data.snapshot.ledger1A.purchaseOriginal,
       repairsExContingency: data.snapshot.ledger1A.plannedRepairs,
@@ -42,6 +44,7 @@ async function main() {
       plan1AContingency: data.withContingency.plan1A.metrics,
       plan1B: data.snapshot.plan1B.metrics,
       plan1BContingency: data.withContingency.plan1B.metrics,
+      dealInputs: data.dealInputs,
     };
     console.log('Computed Master-Page Proforma sync payload:', JSON.stringify({
       purchasePrice: payload.purchasePrice,
@@ -50,6 +53,7 @@ async function main() {
       arv: Math.round(payload.arv),
       plan1ARefiCash: Math.round(payload.plan1A.refiCash),
       plan1BRefiCash: Math.round(payload.plan1B.refiCash),
+      dealInputsCount: payload.dealInputs.length,
     }));
     if (process.env.PROFORMA_SHEET_WEBHOOK_URL) {
       const res = await fetch(process.env.PROFORMA_SHEET_WEBHOOK_URL, {

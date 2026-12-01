@@ -33,7 +33,7 @@ import OwnerRentValue from '../components/OwnerRentValue.jsx';
 import AccessRequests from '../components/AccessRequests.jsx';
 import Activity from '../components/Activity.jsx';
 import ProformaSheetView from '../components/ProformaSheetView.jsx';
-import { REALTOR_PAY_OPTIONS } from '../lib/realtorPaySelection.js';
+import { REALTOR_ACQUISITION_OPTIONS, REALTOR_PAY_OPTIONS } from '../lib/realtorPaySelection.js';
 import { useRealtorPaySelection } from '../lib/useRealtorPaySelection.js';
 
 export function OwnerRealtorPayCard({ selection = null, loading = false, busy = false, error = '', onLock = () => {} }) {

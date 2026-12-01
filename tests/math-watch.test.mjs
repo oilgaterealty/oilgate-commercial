@@ -767,3 +767,163 @@ test('7. Realtor & Master-Page parity when guide is present or base carries reha
   assert.ok(realtorNoGuide.plan1A.commitment > 420000);
   assert.ok(realtorNoGuide.plan1A.cashOutAtRefi < 206000, 'realtor without guide still includes full drawn repairs rather than $0-rehab $326k/$281k inflation');
 });
+
+import { buildProformaSheetData } from '../src/lib/proformaSheet.js';
+import { computeOffMarketMonths } from '../src/lib/realtorFee.js';
+
+test('Charlotte Master Ground-Truth Suite (0051): Master base overrides stale 7.5% offer inputs, locks $275k/$145,940/$71,506/$794,514/$595,885/10%/7.5%, and guarantees non-blank Seller Financing', () => {
+  const masterOpex = {
+    ...CHARLOTTE_OPEX,
+    turnoverAnnual: 1800,
+    pestControlAnnual: 2400,
+    legalAccountingAnnual: 1200,
+  };
+  const masterLaundry = { ...CHARLOTTE_LAUNDRY, enabled: true };
+  const masterUnits = [
+    { id: '1', rehab: 1500, ready: 2, occupied: true },
+    { id: '2', rehab: 1500, ready: 2, occupied: true },
+    { id: '3', rehab: 12000, ready: 10, occupied: false },
+    { id: '4', rehab: 14500, ready: 16, occupied: false },
+    { id: '5', rehab: 4500, ready: 4, occupied: false },
+    { id: '6', rehab: 14500, ready: 14, occupied: false },
+    { id: '7', rehab: 14500, ready: 12, occupied: false },
+    { id: '8', rehab: 4500, ready: 4, occupied: false },
+    { id: '9', rehab: 12000, ready: 8, occupied: false },
+    { id: '10', rehab: 16500, ready: 18, occupied: false },
+  ];
+  const masterCosts = [
+    { label: 'Diligence (title, inspections, records)', group: 'diligence', cost: 2000, start: 0, end: 1 },
+    { label: 'Security (Schlage smart locks, cameras, doors)', group: 'security', cost: 4500, start: 0, end: 2 },
+    { label: 'Rental registration and zoning certificate', group: 'permits', cost: 300, start: 0, end: 2 },
+    { label: 'Unit 3 removal through court', group: 'eviction', cost: 1500, start: 0, end: 3 },
+    { label: 'Common areas cosmetic refresh', group: 'systems', cost: 2000, start: 2, end: 8 },
+    { label: 'Exterior improvements & curb appeal', group: 'systems', cost: 2500, start: 2, end: 10 },
+    { label: 'Lease-up (marketing, listings, showings)', group: 'leasing', cost: 1000, start: 2, end: 12 },
+    { label: 'Gas check and furnace service', group: 'diligence', cost: 1500, start: 0, end: 2 },
+    { label: 'Wi-Fi access points, both buildings', group: 'systems', cost: 1100, start: 1, end: 4 },
+    { label: 'Storage cages: repair 10', group: 'systems', cost: 500, start: 2, end: 6 },
+    { label: 'Parking: 10 signed spots', group: 'systems', cost: 500, start: 2, end: 6 },
+    { label: 'Two Speed Queen stacked washer/dryers', group: 'laundry', cost: 10154, start: 1, end: 4 },
+    { label: 'KioSoft Ultra V2 card readers (2) + hub + kiosk', group: 'laundry', cost: 1676, start: 1, end: 4 },
+    { label: '240V electrical drops, plumbing tie-ins & venting', group: 'laundry', cost: 500, start: 1, end: 4 },
+    { label: 'Basement laundry room cleanout, epoxy floor & LED', group: 'laundry', cost: 210, start: 1, end: 4 },
+  ];
+  const masterPlan = {
+    refiMonth: 12,
+    leaseUpWeeks: 4,
+    rehabStartWeek: 0,
+    sellerLoanBalance: 275000,
+    sellerLoanRate: 6.5,
+    sellerLoanYears: 25,
+    lenderRate: 10,
+    lenderPoints: 1,
+    contingency: 20000,
+    opex: masterOpex,
+    laundry: masterLaundry,
+    units: masterUnits,
+    costs: masterCosts,
+  };
+  const masterBase = {
+    ...CHARLOTTE_BASE,
+    purchasePrice: 275000,
+    ourOffer: 275000,
+    trackingSince: '2026-04-01',
+    rehab: 145940,
+    contingency: 20000,
+    bridgeRate: 10,
+    bridgePointsPct: 1,
+    bridgeProcessing: 1295,
+    bridgeClosing: 5500,
+    bridgeDeferredMonths: 2,
+    bridgeDrawFee: 200,
+    bridgeDrawCount: 4,
+    bridgeLtcPct: 100,
+    bridgeRehabMode: 'draws_non_dutch',
+    refiRate: 7.5,
+    refiYears: 30,
+    refiLtv: 75,
+    refiFeesFlat: 15000,
+    opex: masterOpex,
+    laundry: masterLaundry,
+  };
+
+  // Deliberately pass stale 7.5% rate in bridgeOffer.inputs to prove Master base wins everywhere
+  const staleBridgeOffer = {
+    id: 'offer-1a-bridge',
+    structure: 'cash',
+    name: '1A: Bridge (lender) loan',
+    is_lead: true,
+    inputs: { price: 275000, rate: 7.5, pointsPct: 2.5, processing: 999, closing: 9999 },
+  };
+  const wrapOffer1B = {
+    id: 'offer-1b-seller',
+    structure: 'wrap',
+    name: '1B: Seller financing',
+    is_lead: false,
+    inputs: { note: 275000, rate: 6.5, amortYears: 25, closing: 5500, billsFromRent: true, renoFromSeller: true, renoRate: 8 },
+  };
+
+  const guide = buildLeadGuide(masterBase, masterPlan, wrapOffer1B, []);
+  const ownerSnap = buildDealSnapshot({ base: masterBase, plan: masterPlan, offer: wrapOffer1B, bridgeOffer: staleBridgeOffer, guide, role: 'owner' });
+
+  assert.equal(ownerSnap.ledger1A.purchaseOriginal, 275000);
+  assert.equal(ownerSnap.ledger1A.plannedRepairs + ownerSnap.ledger1A.contingencyTotal, 145940);
+  assert.equal(Math.round(ownerSnap.noiAnnual), 71506);
+  assert.equal(Math.round(ownerSnap.arv), 794514);
+  assert.equal(Math.round(ownerSnap.refiLoan), 595885);
+  assert.equal(ownerSnap.refiRate ?? masterBase.refiRate, 7.5);
+  assert.equal(Math.round(ownerSnap.plan1A.metrics.refiCash), 151878);
+  assert.equal(Math.round(ownerSnap.plan1A.metrics.cashFlowMo), 1792);
+  assert.equal(ownerSnap.bridgePkg.ratePct, 10, 'Bridge rate must be 10%, never stale 7.5%');
+  assert.equal(ownerSnap.bridgePkg.pointsPct, 1);
+  assert.equal(ownerSnap.bridgePkg.processing, 1295);
+  assert.equal(ownerSnap.bridgePkg.closing, 5500);
+  assert.equal(ownerSnap.bridgePkg.deferredMonths, 2);
+  assert.equal(ownerSnap.bridgePkg.drawFeesTotal, 800);
+  assert.equal(ownerSnap.bridgePkg.ltcPct, 100);
+
+  // Private pool untouched
+  const privatePkg = buildLenderPackage({ base: masterBase, plan: masterPlan, offer: staleBridgeOffer, guide, lens: 'private' });
+  assert.match(privatePkg.lens.lead, /8% a year, \$20,000 minimum/);
+  assert.equal(privatePkg.privatePool?.ratePct ?? 8, 8);
+
+  // Exact cross-role parity across Reviewer, Realtor, Lender, and Proforma Sheet (even without owner plan!)
+  for (const role of ['reviewer', 'realtor', 'lender']) {
+    const shared = buildSharedPlanCompare({ base: masterBase, offer: staleBridgeOffer, bridgeOffer: staleBridgeOffer, guide, role });
+    assert.equal(shared.plan1A.ratePct, 10, role + ' Bridge rate must be 10%');
+    near(shared.arv, ownerSnap.arv, 1);
+    near(shared.refiLoan, ownerSnap.refiLoan, 1);
+    assert.equal(shared.refiRate, 7.5);
+    near(shared.plan1A.cashOutAtRefi, ownerSnap.plan1A.metrics.refiCash, 1);
+    near(shared.afterLeft, ownerSnap.plan1A.metrics.cashFlowMo, 1);
+  }
+
+  const sheetData = buildProformaSheetData({ base: masterBase, plan: masterPlan, offer: wrapOffer1B, bridgeOffer: staleBridgeOffer, guide, role: 'owner' });
+  near(sheetData.snapshot.plan1A.metrics.refiCash, ownerSnap.plan1A.metrics.refiCash, 0.01);
+  assert.ok(Array.isArray(sheetData.dealInputs) && sheetData.dealInputs.some((r) => r.key === 'trackingSince' && r.value === '2026-04-01'));
+  assert.ok(sheetData.dealInputs.some((r) => r.key === 'bridgeRate' && r.value === 10));
+  assert.ok(sheetData.dealInputs.some((r) => r.key === 'bridgeDrawFeesTotal' && r.value === 800));
+
+  // Seller Financing 1B summary is 100% populated & safe
+  const rawSeller1B = { ...offerSellerSummary(wrapOffer1B, masterBase, masterPlan, [], true), cleanBuyoutPrice: 275000 };
+  const { pickSafeSellerSummary } = loadJsx('src/views/Seller.jsx', {
+    '../lib/supabase.js': { supabase: {} },
+    '../components/Shell.jsx': {},
+    '../components/Messages.jsx': { __esModule: true, default: () => null, sendToOwner: () => {}, useSellerMessagesTo: () => null },
+    '../components/Files.jsx': { useUploads: () => [[]], Uploader: () => null, FileList: () => null },
+    '../components/Photos.jsx': { Cover: () => null, useDealGallery: () => ({ items: [] }) },
+    '../components/OverlaySheet.jsx': { DealRoomPanel: () => null },
+    '../lib/sheetBadges.js': { useSheetBadges: () => ({}) },
+    '../components/LoanPosition.jsx': { __esModule: true, default: () => null },
+    '../components/LeadOfferCard.jsx': { ExecutionPlanCard: () => null, LeadOfferCard: () => null, SellerProtectionsCard: () => null },
+    '../components/SellerOffer.jsx': { coveredLabelOf: () => 'Covered?' },
+  });
+  const safeSeller1B = pickSafeSellerSummary(rawSeller1B);
+  assert.equal(safeSeller1B.cleanBuyoutPrice, 275000);
+  assert.equal(safeSeller1B.renoFromSeller, true);
+  assert.equal(safeSeller1B.billsFromRent, true);
+  assert.equal(safeSeller1B.terms.length, 6);
+  assert.equal(safeSeller1B.sellerTable.length, 11);
+  assert.ok(!('guide' in safeSeller1B), 'pickSafeSellerSummary strips buyer guide');
+  assert.equal(computeOffMarketMonths(masterBase.trackingSince, new Date('2026-11-30T18:00:00Z')), 8);
+});

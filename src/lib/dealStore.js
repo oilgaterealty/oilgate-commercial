@@ -157,13 +157,20 @@ export function filterOffersForRole(offers, { owner, onlyShared } = {}) {
 
 export function getLiveSellerSummary(dealOrId) {
   const entry = getOrCreateEntry(dealOrId);
-  if (!entry || !entry.dirtyByOwner || !Array.isArray(entry.offers)) return null;
+  if (!entry || (!entry.dirtyByOwner && !entry.loadedOwner) || !Array.isArray(entry.offers)) return null;
   const wrap = entry.offers.find((o) => o.structure === 'wrap');
   const lead = entry.offers.find((o) => o.is_lead) || entry.offers[0];
   const baseSummary = wrap?.seller_summary || lead?.seller_summary || null;
   const cleanPrice = +(entry.base?.purchasePrice || entry.base?.ourOffer || wrap?.inputs?.note || 0);
-  if (!baseSummary) return cleanPrice > 0 ? { cleanBuyoutPrice: cleanPrice } : null;
-  return cleanPrice > 0 ? { ...baseSummary, cleanBuyoutPrice: cleanPrice } : baseSummary;
+  if (!baseSummary && !(cleanPrice > 0)) return null;
+  if (entry._liveSummaryCache && entry._liveSummaryCache.baseSummary === baseSummary && entry._liveSummaryCache.cleanPrice === cleanPrice) {
+    return entry._liveSummaryCache.value;
+  }
+  const value = !baseSummary
+    ? { cleanBuyoutPrice: cleanPrice }
+    : (cleanPrice > 0 && baseSummary.cleanBuyoutPrice !== cleanPrice ? { ...baseSummary, cleanBuyoutPrice: cleanPrice } : baseSummary);
+  entry._liveSummaryCache = { baseSummary, cleanPrice, value };
+  return value;
 }
 
 export function getLiveLeadGuide(dealOrId) {
@@ -376,12 +383,15 @@ export async function loadDealStore(deal, { owner = false, onlyShared = undefine
     entry.error = offersRes?.error || modelRes?.error ? 'Some numbers could not load. Refresh to try again.' : '';
 
     if (owner && lib && loadedPlan && entry.offers.length > 0) {
+      const wrap = entry.offers.find((x) => x.structure === 'wrap');
       const lead = entry.offers.find((x) => x.is_lead);
-      if (lead) {
-        const nextSummary = lib.offerSellerSummary(lead, entry.base, loadedPlan, entry.comps, false);
-        if (nextSummary && JSON.stringify(nextSummary) !== JSON.stringify(lead.seller_summary)) {
-          entry.offers = entry.offers.map((x) => (x.id === lead.id ? { ...x, seller_summary: nextSummary } : x));
-          void client.from('commercial_offers').update({ seller_summary: nextSummary, updated_at: new Date().toISOString() }).eq('id', lead.id);
+      const targets = [wrap, lead && (!wrap || lead.id !== wrap.id) ? lead : null].filter(Boolean);
+      for (const target of targets) {
+        const forceRebuild = target.structure === 'wrap' && (!Array.isArray(target.seller_summary?.terms) || !target.seller_summary.terms.length || !Array.isArray(target.seller_summary?.sellerTable) || !target.seller_summary.sellerTable.length);
+        const nextSummary = lib.offerSellerSummary(target, entry.base, loadedPlan, entry.comps, forceRebuild);
+        if (nextSummary && JSON.stringify(nextSummary) !== JSON.stringify(target.seller_summary)) {
+          entry.offers = entry.offers.map((x) => (x.id === target.id ? { ...x, seller_summary: nextSummary } : x));
+          void client.from('commercial_offers').update({ seller_summary: nextSummary, updated_at: new Date().toISOString() }).eq('id', target.id);
         }
       }
     }
@@ -418,14 +428,26 @@ export function updateDealBase(deal, nextBaseIn, { owner = true, persist = true,
     entry.plan = { ...entry.plan, sellerLoanBalance: syncedPurchase };
     planChanged = true;
   }
-  if (syncedPurchase !== null && Array.isArray(entry.offers) && entry.offers.length > 0) {
+  const bridgeChanged = ['bridgeRate', 'bridgePointsPct', 'bridgeProcessing', 'bridgeClosing', 'bridgeDeferredMonths', 'bridgeDrawFee', 'bridgeLtcPct'].some((k) => nextBase[k] !== prevBase[k]);
+  if ((syncedPurchase !== null || bridgeChanged) && Array.isArray(entry.offers) && entry.offers.length > 0) {
     const offerInputUpdates = [];
+    const pSync = syncedPurchase ?? (Number.isFinite(+nextBase.purchasePrice) && +nextBase.purchasePrice > 0 ? +nextBase.purchasePrice : null);
     entry.offers = entry.offers.map((o) => {
       const curInputs = o.inputs && typeof o.inputs === 'object' ? o.inputs : {};
-      const nextInputs = o.structure === 'wrap'
-        ? { ...curInputs, note: syncedPurchase, price: syncedPurchase }
-        : { ...curInputs, price: syncedPurchase };
-      offerInputUpdates.push([o.id, nextInputs]);
+      let nextInputs = { ...curInputs };
+      if (o.structure === 'wrap') {
+        if (pSync !== null) nextInputs = { ...nextInputs, note: pSync, price: pSync };
+      } else {
+        if (pSync !== null) nextInputs.price = pSync;
+        if (Number.isFinite(+nextBase.bridgeRate)) nextInputs.rate = +nextBase.bridgeRate;
+        if (Number.isFinite(+nextBase.bridgePointsPct)) nextInputs.pointsPct = +nextBase.bridgePointsPct;
+        if (Number.isFinite(+nextBase.bridgeProcessing)) nextInputs.processing = +nextBase.bridgeProcessing;
+        if (Number.isFinite(+nextBase.bridgeClosing)) nextInputs.closing = +nextBase.bridgeClosing;
+        if (Number.isFinite(+nextBase.bridgeDeferredMonths)) nextInputs.deferredMonths = +nextBase.bridgeDeferredMonths;
+        if (Number.isFinite(+nextBase.bridgeDrawFee)) nextInputs.drawFee = +nextBase.bridgeDrawFee;
+        if (Number.isFinite(+nextBase.bridgeLtcPct)) nextInputs.ltcPct = +nextBase.bridgeLtcPct;
+      }
+      if (JSON.stringify(nextInputs) !== JSON.stringify(curInputs)) offerInputUpdates.push([o.id, nextInputs]);
       return { ...o, inputs: nextInputs };
     });
     if (owner && persist && client) {

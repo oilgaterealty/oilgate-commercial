@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase.js';
-import { loadRealtorPay, saveRealtorPay, setRealtorPayLock } from './realtorPaySelection.js';
+import { loadRealtorPay, saveRealtorAcquisitionPay, saveRealtorPay, setRealtorPayLock } from './realtorPaySelection.js';
 
 export function useRealtorPaySelection(dealId, me) {
   const [selection, setSelection] = useState(null);
@@ -9,8 +9,7 @@ export function useRealtorPaySelection(dealId, me) {
   const [error, setError] = useState('');
   useEffect(() => {
     let live = true;
-    setLoading(true);
-    setSelection(null);
+    setLoading(true); setSelection(null);
     if (!dealId) { setLoading(false); return; }
     const refresh = () => loadRealtorPay(supabase, dealId).then((row) => { if (live) { setSelection(row); setError(''); setLoading(false); } }).catch(() => { if (live) { setError('Could not load pay selection. Refresh to try again.'); setLoading(false); } });
     refresh();
@@ -30,5 +29,10 @@ export function useRealtorPaySelection(dealId, me) {
       } catch { setError('Could not save or refresh. Refresh to try again.'); }
     } finally { setBusy(false); }
   };
-  return { selection, loading, busy, error, onSelect: (option) => mutate(() => saveRealtorPay(supabase, dealId, option, me, selection)), onLock: () => mutate(() => setRealtorPayLock(supabase, dealId, !selection?.locked, me)) };
+  return {
+    selection, loading, busy, error,
+    onSelect: (option) => mutate(() => saveRealtorPay(supabase, dealId, option, me, selection)),
+    onSelectAcquisition: (acq) => mutate(() => saveRealtorAcquisitionPay(supabase, dealId, acq, me, selection)),
+    onLock: () => mutate(() => setRealtorPayLock(supabase, dealId, !selection?.locked, me)),
+  };
 }

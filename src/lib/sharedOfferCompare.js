@@ -239,7 +239,7 @@ export function buildSharedPlanCompare({
       {
         label: 'Closing, processing & points',
         value: money(bridgeFees),
-        overlay: [`${money(bridgePkg.closing)} closing + ${money(bridgePkg.processing)} processing + ${money(bridgePkg.points)} points = ${money(bridgeFees)}.`],
+        overlay: [`${money(bridgePkg.closing)} closing + ${money(bridgePkg.processing)} processing + ${money(bridgePkg.points)} points${bridgePkg.drawFeesTotal > 0 ? ` + ${money(bridgePkg.drawFeesTotal)} draw fees` : ''} = ${money(bridgeFees)}.`],
       },
       {
         label: v.cashIn,
@@ -254,7 +254,7 @@ export function buildSharedPlanCompare({
       {
         label: 'Bridge payoff at refinance',
         value: moneyCents(bridgePayoff),
-        overlay: [`${moneyCents(bridgePkg.actualAdvancedPrincipal)} advanced + ${moneyCents(bridgePkg.deferredInterest)} added to payoff = ${moneyCents(bridgePayoff)}.`],
+        overlay: [`${moneyCents(bridgePkg.actualAdvancedPrincipal)} advanced + ${moneyCents(bridgePkg.deferredInterest)} added to payoff${bridgePkg.drawFeesTotal > 0 ? ` + ${moneyCents(bridgePkg.drawFeesTotal)} draw fees` : ''} = ${moneyCents(bridgePayoff)}.`],
       },
       {
         label: 'Cash out at refinance',
