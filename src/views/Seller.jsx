@@ -75,7 +75,7 @@ export function CleanBuyoutCard({ price, asIsNow, preview, onAsk }) {
   const terms = [
     { key: 'price', label: 'Purchase price', primary: fmtPrice(price), tone: 'good', aside: '(or whatever you owe)', detail: 'Pays off your Fahey Bank note in full at closing — clean walk-away' },
     now && { key: 'worth', label: 'What it’s worth today', primary: `$0 to ${signed(now.valueOneUnit)}`, tone: 'bad', nowrap: true, detail: 'Empty, to 1 unit rented.', why: ['Rent from 1 unit can’t cover the building’s costs, so the value goes below $0.', 'We don’t know if Unit 9 is paying rent.'], lines: now.valueLines },
-    now && { key: 'loss', label: 'You’re losing each month', primary: `−${signed(now.monthlyLoss)}/mo`, nowrap: true, detail: 'Before your loan payment.', why: ['If Unit 9 isn’t paying: taxes, insurance, utilities, snow & lawn and city registration.'], lines: now.lossLines, bleed: true },
+    now && { key: 'loss', label: 'You’re losing each month', primary: `−${signed(now.monthlyLoss)}/mo`, nowrap: true, detail: 'Loan, taxes, insurance and bills.', why: ['If Unit 9 isn’t paying, every bill below comes out of your pocket.'], lines: now.lossLines, bleed: true },
     { key: 'commission', label: 'Realtor commission', primary: <>Buyer pays <span className="text-emerald-700">3%</span></>, detail: <>You pay <span className="font-semibold text-emerald-700">$0</span> out of pocket at closing</> },
     { key: 'repairs', label: 'Repairs & code items', primary: <><span className="text-emerald-700">$0</span> from you</>, detail: 'Strict as-is sale — no repair credits or holdbacks' },
   ].filter(Boolean);

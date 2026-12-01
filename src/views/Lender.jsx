@@ -641,9 +641,9 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
             {offers === null ? <Empty>Loading…</Empty> : !plan ? <Card><Empty>{buyerName()} will share the plan here.</Empty></Card> : (
               <>
                 {/* 1. Compact hero ask for the selected lender tab */}
-                <section data-wb="hero" className="rounded-2xl border border-ink border-t-2 border-t-warm bg-ink p-3 text-white sm:p-4">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                    <h2 className="font-display text-lg font-semibold tracking-tight text-white sm:text-2xl">
+                <section data-wb="hero" className="rounded-2xl border border-ink border-t-2 border-t-warm bg-ink px-3 py-2.5 text-white sm:px-4 sm:py-3 lg:flex lg:items-center lg:gap-6">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 lg:shrink-0 lg:flex-col lg:items-start lg:justify-center">
+                    <h2 className="font-display text-lg font-semibold leading-tight tracking-tight text-white sm:text-2xl lg:text-xl">
                       {pkg.lens.title}
                     </h2>
                     <div className="flex items-baseline gap-2">
@@ -654,7 +654,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                     </div>
                   </div>
 
-                  <div data-wb="hero-row" className="mt-2.5 border-t border-white/15 pt-2.5 sm:flex sm:items-end sm:justify-between sm:gap-6">
+                  <div data-wb="hero-row" className="mt-2 border-t border-white/15 pt-2 sm:flex sm:items-center sm:justify-between sm:gap-6 lg:mt-0 lg:min-w-0 lg:flex-1 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
                   {lenderLens === 'private' ? (
                     <dl className="grid grid-cols-3 gap-2 tabular-nums sm:flex sm:gap-8">
                       <div>
@@ -740,7 +740,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                     </dl>
                   )}
 
-                  <div className="mt-2.5 flex shrink-0 flex-nowrap items-center gap-2 text-xs sm:mt-0 sm:text-sm">
+                  <div className="mt-2 flex shrink-0 flex-nowrap items-center gap-2 text-xs sm:mt-0 sm:text-sm">
                     <a
                       href={`${root}/terms`}
                       onClick={(ev) => { ev.preventDefault(); jumpTo('terms', root); }}

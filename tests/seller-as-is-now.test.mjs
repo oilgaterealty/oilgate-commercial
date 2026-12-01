@@ -23,8 +23,9 @@ test('as-is value: $0 empty, and the literal (negative) value with one unit rent
 
 test('monthly loss is the empty building’s own bills, not our plan extras', () => {
   const r = sellerAsIsNow(base, {});
-  // taxes 13,544 + insurance 6,500 + common utilities 1,800 + snow/lawn 3,000 + registration 150 = 24,994/yr.
-  assert.equal(r.monthlyLoss, 2083);
+  // taxes 13,544 + insurance 6,500 + common utilities 1,800 + snow/lawn 3,000 + registration 150 (+ water when set) per year.
+  const water = Number(base.opex?.waterSewerTrashAnnual || 0) || Number(base.waterMo || 0) * 12;
+  assert.equal(r.monthlyLoss, Math.round((24994 + water) / 12));
   assert.ok(!r.lossLines.some((l) => /Wi-Fi|camera|management/i.test(l)));
 });
 
@@ -60,4 +61,15 @@ test('seller tiles: green for good numbers, red worth range on one line, reasons
 test('Charlotte bridge ask carries no draw fee', () => {
   const sql = readFileSync(new URL('../supabase/migrations/0055_charlotte_no_draw_fee.sql', import.meta.url), 'utf8');
   assert.match(sql, /'bridgeDrawFee', 0/);
+});
+
+test('monthly loss counts his Fahey Bank loan payment and water', () => {
+  const r = sellerAsIsNow(
+    { units: 10, rent: 1000, valueCapRate: 9, opex: { taxesAnnual: 13544, insuranceAnnual: 6500, commonAreaUtilitiesAnnual: 1800, snowLawnAnnual: 3000, rentalRegPerUnitAnnual: 15, waterSewerTrashAnnual: 12000, vacancyPct: 5, repairsMaintPct: 8, reservesPerUnitAnnual: 450 } },
+    { sellerLoanBalance: 275000, sellerLoanRate: 8, sellerLoanYears: 25 },
+  );
+  assert.equal(r.lossLines[0], 'Fahey Bank loan payment: $2,122/mo');
+  assert.ok(r.lossLines.includes('Water, sewer and trash: $1,000/mo'));
+  assert.equal(r.monthlyLoss, 5205);
+  assert.ok(!r.lossLines.some((l) => /Before your/.test(l)));
 });

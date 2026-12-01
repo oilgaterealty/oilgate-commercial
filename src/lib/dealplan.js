@@ -2272,7 +2272,16 @@ export function sellerAsIsNow(baseIn = {}, planIn = {}) {
     ['Common-area utilities', opex.commonAreaUtilitiesAnnual + emptyUtilAnnual],
     ['Snow and lawn', opex.snowLawnAnnual],
     ['City rental registration', units * opex.rentalRegPerUnitAnnual],
+    ['Water, sewer and trash', Math.max(0, num(opex.waterSewerTrashAnnual, 0)) || Math.max(0, num(baseIn?.waterMo, 0)) * 12],
   ].filter(([, a]) => a > 0);
+  // His Fahey Bank mortgage is the biggest bill, so it is counted too (owner, Dec 1 2026).
+  const loanBal = Math.max(0, num(planIn?.sellerLoanBalance, 0));
+  const loanRate = Math.max(0, num(planIn?.sellerLoanRate, 0));
+  const loanYears = Math.max(0, num(planIn?.sellerLoanYears, 0));
+  const loanMo = loanBal > 0
+    ? (loanRate > 0 && loanYears > 0 ? pmt(loanRate, loanYears, loanBal) : (loanYears > 0 ? loanBal / (loanYears * 12) : 0))
+    : 0;
+  if (loanMo > 0) bills.unshift(['Fahey Bank loan payment', loanMo * 12]);
   const lossAnnual = bills.reduce((s, [, a]) => s + a, 0);
   const monthlyLoss = Math.round(lossAnnual / 12);
   return {
@@ -2288,7 +2297,7 @@ export function sellerAsIsNow(baseIn = {}, planIn = {}) {
     monthlyLoss,
     lossLines: [
       ...bills.map(([label, a]) => `${label}: ${signedMoney(a / 12)}/mo`),
-      'Before your Fahey Bank loan payment and water.',
+      ...(loanMo > 0 ? [`Loan estimated at ${signedMoney(loanBal)} at ${loanRate}% over ${loanYears} years.`] : []),
     ],
   };
 }
