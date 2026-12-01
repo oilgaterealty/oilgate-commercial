@@ -79,14 +79,17 @@ test('SellerProtectionsCard renders standalone section with exact bullets and no
 });
 
 test('Seller.jsx and SellerOffer.jsx place Your protections right after LeadOfferCard and before ExecutionPlanCard', () => {
-  for (const file of ['src/views/Seller.jsx', 'src/components/SellerOffer.jsx']) {
+  for (const [file, leadTag] of [['src/views/Seller.jsx', '<CleanBuyoutCard'], ['src/components/SellerOffer.jsx', '<LeadOfferCard']]) {
     const src = read(file);
-    const offerIdx = src.indexOf('<LeadOfferCard');
+    const offerIdx = src.indexOf(leadTag);
     const protIdx = src.indexOf('<SellerProtectionsCard', offerIdx);
     const planIdx = src.indexOf('<ExecutionPlanCard', protIdx);
-    assert.ok(offerIdx !== -1, `${file} has LeadOfferCard`);
-    assert.ok(protIdx > offerIdx, `${file} renders SellerProtectionsCard after LeadOfferCard`);
+    assert.ok(offerIdx !== -1, `${file} has ${leadTag}`);
+    assert.ok(protIdx > offerIdx, `${file} renders SellerProtectionsCard after ${leadTag}`);
     assert.ok(planIdx > protIdx, `${file} renders ExecutionPlanCard after SellerProtectionsCard`);
+    if (file === 'src/views/Seller.jsx') {
+      assert.ok(src.indexOf('<LeadOfferCard') > planIdx, 'Seller.jsx keeps alternative Seller Financing LeadOfferCard below upfront plan');
+    }
   }
 });
 

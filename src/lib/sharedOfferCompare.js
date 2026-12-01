@@ -7,7 +7,7 @@ import { resolveRealtorFee } from './realtorFee.js';
 
 const num = (v, d = 0) => (v !== undefined && v !== null && v !== '' && Number.isFinite(+v) ? +v : d);
 
-// Public/shared-safe like-for-like 1A (Seller financing) vs 1B (Bridge loan) builder
+// Public/shared-safe like-for-like 1A (Bridge loan) vs 1B (Seller financing) builder
 // for Reviewer, Realtor, and Lender views. Never imports owner-only dealplan.js.
 export function buildSharedPlanCompare({
   deal = null,
@@ -46,7 +46,8 @@ export function buildSharedPlanCompare({
   const laundryNetMo = o.opexCalc?.laundryNetMonthly || 0;
   const runningMo = o.costsMo || 0;
 
-  const purchaseOriginal = Math.max(0, num(wrapInputs.note, num(commonBase.purchasePrice, 275000)));
+  const posVal = (...vals) => { for (const val of vals) { const n = num(val, 0); if (n > 0) return n; } return 0; };
+  const purchaseOriginal = posVal(commonBase.purchasePrice, wrapInputs.note, wrapInputs.price, 275000);
   const purchaseRate = Math.max(0, num(wrapInputs.rate, 6.5));
   const purchaseAmortYears = Math.max(0, num(wrapInputs.amortYears, 25));
   const renoFromSeller = wrapInputs.renoFromSeller !== false;
@@ -102,12 +103,13 @@ export function buildSharedPlanCompare({
   // Recompute from payoff components: saved guides may predate buyer fee handling.
   const cashOut1A = netRefiProceeds - sellerPayoff - refiClosing1A - realtorFee.refi;
 
+  const resolvedBridgeOffer = bridgeOffer || (offer && offer.structure && offer.structure !== 'wrap' ? offer : null);
   const snapshot = buildDealSnapshot({
     deal,
     base: commonBase,
     plan,
     offer,
-    bridgeOffer,
+    bridgeOffer: resolvedBridgeOffer,
     guide,
     comps,
     contingencyUsed: contUsed,
@@ -131,10 +133,11 @@ export function buildSharedPlanCompare({
     `Refinance loan: ${money(refiLoan)} (${refiLtvShown}% of ${money(arv)} ARV) at month ${resolvedHoldMonths}, P&I ${money(refiPayment)}/mo.`,
   ];
 
-  const plan1A = {
-    key: '1a',
-    badge: offer?.is_lead ? 'Plan 1A · Lead' : 'Plan 1A',
-    title: 'Plan 1A: Seller financing',
+  const sellerPlan = {
+    key: '1b',
+    kind: 'seller',
+    badge: 'Plan 1B · Alternative',
+    title: 'Plan 1B: Seller financing',
     purchaseOriginal,
     purchasePayoff,
     renoPrincipal,
@@ -200,10 +203,12 @@ export function buildSharedPlanCompare({
     ],
   };
 
-  const plan1B = {
-    key: '1b',
-    badge: 'Plan 1B · Alternative',
-    title: 'Plan 1B: Bridge (lender) loan',
+  const bridgePlan = {
+    key: '1a',
+    kind: 'bridge',
+    badge: 'Plan 1A · Lead',
+    title: 'Plan 1A: Bridge (lender) loan',
+    purchaseOriginal,
     commitment: num(bridgePkg.commitment, 0),
     actualAdvanced: num(bridgePkg.actualAdvancedPrincipal, 0),
     ratePct: num(bridgePkg.ratePct, 0),
@@ -281,9 +286,11 @@ export function buildSharedPlanCompare({
     refiYears: num(commonBase.refiYears, 30),
     refiDscr: num(commonBase.refiDscr, LENDER_DEFAULTS.refiDscr),
     refiLimitedBy: rf?.limitedBy || o.refiLimitedBy || 'LTV',
-    plan1A,
-    plan1B,
+    plan1A: bridgePlan,
+    plan1B: sellerPlan,
+    bridgePlan,
+    sellerPlan,
     snapshot,
-    advantageRefiCash: cashOut1A - cashOut1B,
+    advantageRefiCash: cashOut1B - cashOut1A,
   };
 }

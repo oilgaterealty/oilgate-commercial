@@ -31,8 +31,11 @@ function SheetTable({ title, columns = ['Amount'], rows }) {
   );
 }
 
-export function NativeProformaSheet({ base, plan, offer, bridgeOffer, guide, comps, role }) {
-  const [tab, setTab] = useState('1a');
+export function NativeProformaSheet({ base, plan, offer, bridgeOffer, guide, comps, role = 'owner' }) {
+  const showSellerTab = role === 'owner';
+  const tabs = showSellerTab ? [['1a', 'Plan 1A'], ['1b', 'Plan 1B'], ['comps', 'Rent Comps']] : [['1a', 'Plan 1A'], ['comps', 'Rent Comps']];
+  const [rawTab, setTab] = useState('1a');
+  const tab = !showSellerTab && rawTab === '1b' ? '1a' : rawTab;
   const id = useId();
   const data = buildProformaSheetData({ base, plan, offer, bridgeOffer, guide, comps, role });
   const { snapshot: s, withContingency, calc, repairs } = data;
@@ -41,7 +44,7 @@ export function NativeProformaSheet({ base, plan, offer, bridgeOffer, guide, com
   const full = tab === '1b' ? withContingency.plan1B.metrics : withContingency.plan1A.metrics;
   const ledger = s.ledger1A;
   const bridge = s.bridgePkg;
-  const payoff = tab === '1b' ? bridge.bridgePayoff : ledger.sellerPayoff + ledger.refiClosing;
+  const payoff = tab === '1b' ? ledger.sellerPayoff + ledger.refiClosing : bridge.bridgePayoff;
   const summary = [
     row('NOI / year', cash(s.noiAnnual), true),
     row(`Stabilized value @ ${s.capRate}% cap`, cash(s.arv)),
@@ -56,7 +59,7 @@ export function NativeProformaSheet({ base, plan, offer, bridgeOffer, guide, com
   ];
   const financing = [
     row('Purchase price', cash(ledger.purchaseOriginal)),
-    ...(tab === '1a' ? [
+    ...(tab === '1b' ? [
       row('Purchase note payment / month', cash(ledger.notePay)),
       row('Renovation note principal', cash(ledger.renoPrincipal)),
       row('Renovation note payment / month', cash(ledger.renoPay)),
@@ -84,12 +87,12 @@ export function NativeProformaSheet({ base, plan, offer, bridgeOffer, guide, com
           <a href={`${SHEET_BASE}/copy`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-ink px-4 py-2 text-sm font-medium text-ink hover:bg-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">Make a copy</a>
         </div>
       </Card>
-      <div role="tablist" aria-label="Proforma worksheets" className="grid grid-cols-3 gap-2">
-        {[['1a', 'Plan 1A'], ['1b', 'Plan 1B'], ['comps', 'Rent Comps']].map(([key, label]) => (
+      <div role="tablist" aria-label="Proforma worksheets" className={`grid ${tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
+        {tabs.map(([key, label]) => (
           <button key={key} id={`${id}-${key}`} type="button" role="tab" aria-selected={tab === key} aria-controls={`${id}-panel`} tabIndex={tab === key ? 0 : -1}
             onClick={() => setTab(key)} onKeyDown={(e) => {
-              const keys = ['1a', '1b', 'comps'];
-              const next = e.key === 'Home' ? 0 : e.key === 'End' ? 2 : e.key === 'ArrowRight' ? (keys.indexOf(tab) + 1) % 3 : e.key === 'ArrowLeft' ? (keys.indexOf(tab) + 2) % 3 : null;
+              const keys = tabs.map(([k]) => k);
+              const next = e.key === 'Home' ? 0 : e.key === 'End' ? keys.length - 1 : e.key === 'ArrowRight' ? (keys.indexOf(tab) + 1) % keys.length : e.key === 'ArrowLeft' ? (keys.indexOf(tab) + keys.length - 1) % keys.length : null;
               if (next !== null) { e.preventDefault(); setTab(keys[next]); document.getElementById(`${id}-${keys[next]}`)?.focus(); }
             }} className={`min-h-[44px] rounded-full border px-2 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${tab === key ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:bg-paper'}`}>{label}</button>
         ))}
@@ -148,8 +151,10 @@ export default function ProformaSheetView({ deal, role, preview = false, base: a
   }, [deal?.id, role, activeGuide, model.offers]);
   if (!['owner', 'reviewer', 'lender'].includes(role)) return null;
   if (!Array.isArray(model.offers)) return <Card><p role="status">Loading proforma…</p></Card>;
-  const offer = model.offers.find((o) => o.structure === 'wrap');
-  const guide = activeGuide || model.liveGuide || sharedGuide || offer?.seller_summary?.guide;
-  if (!offer) return <Card><CardTitle>Proforma sheet</CardTitle><p role="status">Plan 1A has not been shared with this role.</p></Card>;
-  return <NativeProformaSheet base={activeBase || model.base} plan={model.plan} offer={offer} bridgeOffer={model.offers.find((o) => o.structure === 'bridge')} guide={guide} comps={model.comps} role={role} />;
+  const wrapOffer = model.offers.find((o) => o.structure === 'wrap') || null;
+  const bridgeOffer = model.offers.find((o) => o.structure !== 'wrap') || null;
+  const primaryOffer = wrapOffer || bridgeOffer || model.offers[0] || null;
+  const guide = activeGuide || model.liveGuide || sharedGuide || primaryOffer?.seller_summary?.guide || wrapOffer?.seller_summary?.guide;
+  if (!primaryOffer) return <Card><CardTitle>Proforma sheet</CardTitle><p role="status">Plan 1A has not been shared with this role.</p></Card>;
+  return <NativeProformaSheet base={activeBase || model.base} plan={model.plan} offer={wrapOffer || primaryOffer} bridgeOffer={bridgeOffer} guide={guide} comps={model.comps} role={role} />;
 }

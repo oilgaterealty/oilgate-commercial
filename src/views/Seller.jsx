@@ -28,7 +28,7 @@ const SECTIONS = [
 const SAFE_SELLER_SUMMARY_KEYS = new Set([
   'version', 'locked', 'title', 'intro', 'sellerTable', 'sellerCoveredAt',
   'refiLine', 'terms', 'steps', 'stepBudgets', 'laundryItems', 'paperworkItems',
-  'billsFromRent',
+  'billsFromRent', 'cleanBuyoutPrice',
 ]);
 
 export function pickSafeSellerSummary(raw) {
@@ -41,7 +41,9 @@ export function pickSafeSellerSummary(raw) {
 }
 
 
-function CleanBuyoutCard({ preview, onAsk }) {
+const fmtPrice = (v) => (Number.isFinite(+v) && +v > 0 ? '$' + Math.round(+v).toLocaleString('en-US') : '$275,000');
+
+function CleanBuyoutCard({ price, preview, onAsk }) {
   const [asking, setAsking] = useState(false);
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
@@ -57,47 +59,69 @@ function CleanBuyoutCard({ preview, onAsk }) {
     } finally { setBusy(false); }
   };
   const terms = [
-    { label: 'Purchase price', primary: '$275,000', detail: 'Paid in full at closing — clean walk-away' },
-    { label: 'Property', primary: '10 units', detail: 'Both parcels (6801234 & 6807893)' },
-    { label: 'Realtor commission', primary: 'Buyer pays 3%', detail: 'You pay $0 out of pocket' },
-    { label: 'Repairs & financing', primary: '$0 from you', detail: 'Buyer handles all financing, repairs & leasing' },
+    { label: 'Purchase price', primary: fmtPrice(price), detail: 'Paid in full at closing — clean walk-away' },
+    { label: 'Existing Fahey loan', primary: 'Paid off 1st', detail: 'Satisfied directly through title at closing' },
+    { label: 'Seller note held by you', primary: '$0 seller note', detail: 'No seller financing and no 2nd-position exposure' },
+    { label: 'Realtor commission', primary: 'Buyer pays 3%', detail: 'You pay $0 out of pocket at closing' },
+    { label: 'Repairs & code items', primary: '$0 from you', detail: 'Strict as-is sale — no repair credits or holdbacks' },
+    { label: 'Parcels & tenants', primary: '10 units as-is', detail: 'Both parcels (6801234 & 6807893) + current occupants' },
+  ];
+  const reasons = [
+    ['Fahey Bank paid off first at closing', 'Your existing first mortgage is wired off directly through title on closing day — zero second-position risk behind a buyer’s lender.'],
+    ['True net walk-away ($0 commission, $0 repairs)', 'Buyer covers the 3% realtor commission and takes both parcels strictly as-is, with no pre-closing work, inspection re-trades, or escrow holdbacks.'],
+    ['Built to close on a mostly vacant 10-unit building', 'Conventional bank buyers at higher paper prices stall when banks require stabilized occupancy, seller financing in second position, or pre-closing repairs. Our commercial acquisition financing is structured specifically for vacant value-add buildings as-is.'],
+    ['Immediate relief from monthly holding costs & tenant turnover', 'At closing, buyer assumes 100% of taxes, insurance, utilities, city registrations, Unit 3 & Unit 9 transitions, and all renovation work across the 8 vacant units.'],
   ];
   return (
-    <Card data-clean-buyout className="border-2 border-ink !p-3 sm:!p-4">
-      <CardTitle center>The offer: Clean Buyout</CardTitle>
-      <div className="space-y-3">
-        <dl data-offer-terms className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
-          {terms.map((t) => (
-            <div key={t.label} className="rounded-xl border border-line bg-paper/80 p-3.5 text-left sm:p-4">
-              <dt className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft">{t.label}</dt>
-              <dd className="mt-1.5 text-ink">
-                <span className="block font-display text-lg font-bold leading-tight tabular-nums sm:text-xl">{t.primary}</span>
-                <span className="mt-0.5 block text-xs leading-snug text-ink-soft">{t.detail}</span>
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3 text-center text-sm font-medium text-emerald-950" data-seller-commission-callout>
-          Buyer covers the 3% realtor commission — you pay $0. No seller financing, no carrying a note, and no out-of-pocket repairs.
-        </div>
-      </div>
-      {onAsk && (
-        <div className="mt-5 space-y-3 border-t border-line pt-4">
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" kind="secondary" disabled={preview} onClick={() => setAsking((o) => !o)}>
-              {asking ? 'Close question' : 'Ask a question about this offer'}
-            </Button>
+    <div className="space-y-3">
+      <Card data-clean-buyout className="border-2 border-ink !p-3 sm:!p-4">
+        <CardTitle center>The offer: Clean Buyout</CardTitle>
+        <div className="space-y-3">
+          <dl data-offer-terms className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
+            {terms.map((t) => (
+              <div key={t.label} className="rounded-xl border border-line bg-paper/80 p-3.5 text-left sm:p-4">
+                <dt className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft">{t.label}</dt>
+                <dd className="mt-1.5 text-ink">
+                  <span className="block font-display text-lg font-bold leading-tight tabular-nums sm:text-xl">{t.primary}</span>
+                  <span className="mt-0.5 block text-xs leading-snug text-ink-soft">{t.detail}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3 text-center text-sm font-medium text-emerald-950" data-seller-commission-callout>
+            Buyer covers the 3% realtor commission — you pay $0. No seller financing, no carrying a note, and no out-of-pocket repairs.
           </div>
-          {asking && (
-            <form onSubmit={sendQuestion} className="space-y-2">
-              <textarea rows={3} maxLength={4000} aria-label="Your question about the offer" placeholder="Ask anything about how this clean buyout works..." value={question} onChange={(e) => setQuestion(e.target.value)} className="w-full rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-ink" />
-              <Button type="submit" disabled={busy || !question.trim()}>{busy ? 'Sending...' : 'Send question'}</Button>
-            </form>
-          )}
-          {sent && <p role="status" className="text-sm text-ink">{sent}</p>}
         </div>
-      )}
-    </Card>
+        {onAsk && (
+          <div className="mt-5 space-y-3 border-t border-line pt-4">
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" kind="secondary" disabled={preview} onClick={() => setAsking((o) => !o)}>
+                {asking ? 'Close question' : 'Ask a question about this offer'}
+              </Button>
+            </div>
+            {asking && (
+              <form onSubmit={sendQuestion} className="space-y-2">
+                <textarea rows={3} maxLength={4000} aria-label="Your question about the offer" placeholder="Ask anything about how this clean buyout works..." value={question} onChange={(e) => setQuestion(e.target.value)} className="w-full rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-ink" />
+                <Button type="submit" disabled={busy || !question.trim()}>{busy ? 'Sending...' : 'Send question'}</Button>
+              </form>
+            )}
+            {sent && <p role="status" className="text-sm text-ink">{sent}</p>}
+          </div>
+        )}
+      </Card>
+
+      <Card data-seller-why-clean className="!p-3.5 sm:!p-4">
+        <CardTitle>Why a clean as-is close works</CardTitle>
+        <ul className="mt-2 space-y-2.5 text-sm leading-relaxed text-ink">
+          {reasons.map(([heading, body]) => (
+            <li key={heading} className="rounded-xl border border-line bg-paper/70 p-3">
+              <span className="block font-semibold text-ink">{heading}</span>
+              <span className="mt-0.5 block text-ink-soft">{body}</span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </div>
   );
 }
 
@@ -208,6 +232,9 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
   const summary = rawSummary && ((Array.isArray(rawSummary.sellerTable) && rawSummary.sellerTable.length > 0) || (Array.isArray(rawSummary.terms) && rawSummary.terms.length > 0))
     ? rawSummary
     : null;
+  const cleanBuyoutPrice = Number.isFinite(+rawSummary?.cleanBuyoutPrice) && +rawSummary.cleanBuyoutPrice > 0
+    ? +rawSummary.cleanBuyoutPrice
+    : 275000;
 
   const sellerSections = SECTIONS.map(([k, label]) => (
     k === 'deal-room' ? [k, label, docBadge + msgBadge] : [k, label]
@@ -224,7 +251,11 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
       <section id="sec-offer" data-section="offer" className="scroll-mt-20 space-y-3">
         <Cover items={gallery.items} compact flatGrid open={photoViewerOpen} onOpenChange={setPhotoViewerOpen} />
 
-        <CleanBuyoutCard preview={preview} onAsk={(q) => sendToOwner(deal, me, 'seller', q, 'Offer question')} />
+        <CleanBuyoutCard price={cleanBuyoutPrice} preview={preview} onAsk={(q) => sendToOwner(deal, me, 'seller', q, 'Offer question')} />
+
+        <SellerProtectionsCard content={c} defaultOpen />
+
+        <ExecutionPlanCard content={c} summary={summary || rawSummary} sellerOnly cleanBuyout />
 
         <Card className="!p-3 sm:!p-4">
           <button
@@ -243,8 +274,6 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
           {altSellerFinancingOpen && (
             <div className="mt-4 space-y-3 border-t border-line pt-4" data-alt-seller-financing-body>
               <LeadOfferCard deal={deal} content={c} summary={summary} preview={preview} sellerOnly coveredLabel={coveredLabelOf(sellerOffer?.structure)} onAsk={(q) => sendToOwner(deal, me, 'seller', q, 'Offer question')} />
-              <SellerProtectionsCard content={c} defaultOpen />
-              <ExecutionPlanCard content={c} summary={summary} sellerOnly />
             </div>
           )}
         </Card>

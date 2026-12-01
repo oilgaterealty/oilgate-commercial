@@ -204,7 +204,8 @@ test('A, B, C, D, E, F, H, J structural & UI guards across all role views', () =
   assert.match(offers, /data-owner-offer="1a"/);
   assert.match(offers, /data-owner-offer="1b"/);
   assert.ok(offers.indexOf('data-owner-offer="1a"') < offers.indexOf('data-owner-offer="1b"'));
-  assert.ok(offers.indexOf('Seller financing') < offers.indexOf('Bridge (lender) loan'));
+  const ownerCards = offers.slice(offers.indexOf('data-owner-offer="1a"'));
+  assert.ok(ownerCards.indexOf('Bridge (lender) loan') < ownerCards.indexOf('Seller financing'));
 
   // D: No SellerPulse on Dashboard; WorkBoard hides done tasks under Done (N)
   assert.doesNotMatch(dashboard, /SellerPulse/);

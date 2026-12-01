@@ -576,7 +576,7 @@ export function resolvePaperworkItems(source) {
 }
 
 // "The plan" right below the offer; verified proof renders ONLY when owner-approved entries exist.
-export function ExecutionPlanCard({ content, summary, sellerOnly = false, lenderMode = false, plan = null, stepBudgets = null, role }) {
+export function ExecutionPlanCard({ content, summary, sellerOnly = false, lenderMode = false, cleanBuyout = false, plan = null, stepBudgets = null, role }) {
   const activeRole = role || (sellerOnly ? 'seller' : 'realtor');
   const [openSteps, setOpenSteps] = useState({});
   const [openLaundry, setOpenLaundry] = useState({});
@@ -621,11 +621,13 @@ export function ExecutionPlanCard({ content, summary, sellerOnly = false, lender
           detail: translateSellerCopy(s.detail, activeRole),
           overlay: [],
         }));
-  const steps = lenderMode
-    ? rawSteps.map((s) => (s.key === 'within_1_year_payoff'
-        ? { ...s, week: 'Within the 1-year term', title: 'Paid off in full by refinance.' }
-        : s))
-    : rawSteps;
+  const steps = cleanBuyout
+    ? rawSteps.filter((s) => s.key !== 'within_1_year_payoff' && !/paid back in full|seller note|second seller note/i.test(`${s.title} ${s.detail}`))
+    : lenderMode
+      ? rawSteps.map((s) => (s.key === 'within_1_year_payoff'
+          ? { ...s, week: 'Within the 1-year term', title: 'Paid off in full by refinance.' }
+          : s))
+      : rawSteps;
   const proof = validProofItems(content);
   const showPlanTotals = Boolean(hasContentSteps && budgets && budgets.total > 0);
   const toggleStep = (k) => setOpenSteps((prev) => ({ ...prev, [k]: !prev[k] }));

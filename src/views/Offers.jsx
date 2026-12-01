@@ -688,11 +688,12 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
     if (g) {
       if (g.refi) {
         const snapshot = buildSharedPlanCompare({ deal, base: effectiveBase, offer: o, guide: g, role })?.snapshot;
+        const planSnap = o.structure === 'wrap' ? snapshot?.plan1B : snapshot?.plan1A;
         const fee = snapshot?.realtorFee;
-        const rf = snapshot ? { ...g.refi, realtorFee: fee, leftForYou: snapshot.plan1A.metrics.refiCash, leftForYouOverlay: snapshot.plan1A.rows.find((r) => r.key === 'cashResult')?.overlay } : g.refi;
+        const rf = snapshot && planSnap ? { ...g.refi, realtorFee: fee, leftForYou: planSnap.metrics.refiCash, leftForYouOverlay: planSnap.rows.find((r) => r.key === 'cashResult')?.overlay } : g.refi;
         Object.assign(baseStory, applyGuideRefi(baseStory, rf, g, { role }));
         baseStory.unitsGuide = { ...g, refi: rf };
-        if (fee?.closing > 0) baseStory.headline.moneyIn = { ...baseStory.headline.moneyIn, value: money(snapshot.plan1A.metrics.refiCash - snapshot.plan1A.metrics.netCashOut), overlay: [`${money(fee.closing)} buyer agent fee included in initial closing cash.`] };
+        if (fee?.closing > 0 && planSnap) baseStory.headline.moneyIn = { ...baseStory.headline.moneyIn, value: money(planSnap.metrics.refiCash - planSnap.metrics.netCashOut), overlay: [`${money(fee.closing)} buyer agent fee included in initial closing cash.`] };
       }
       baseStory.unitsGuide ||= g;
       if (g.costSummary) baseStory.costSummary = g.costSummary;
@@ -735,8 +736,10 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
   const o = evaluate('cash', {}, effectiveBase).operating;
 
   if (owner) {
-    const sellerOffer = sortedOffers.find((x) => x.structure === 'wrap' && x.is_lead)
-      || sortedOffers.find((x) => x.structure === 'wrap')
+    const bridgeOffer = sortedOffers.find((x) => x.structure !== 'wrap' && x.is_lead)
+      || sortedOffers.find((x) => x.structure !== 'wrap')
+      || null;
+    const sellerOffer = sortedOffers.find((x) => x.structure === 'wrap')
       || sortedOffers[0]
       || null;
     const sellerStory = sellerOffer ? stories[sellerOffer.id] : null;
@@ -768,9 +771,10 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
           contingencyUsed: activeContUsed,
         })
       : null;
-    const bridgeCashLeft = bridgePkg?.refiCheck
+    const bridgeCashLeft = cmp?.snapshot?.plan1A?.metrics?.refiCash ?? (bridgePkg?.refiCheck
       ? (bridgePkg.refiCheck.coversPayoff ? (bridgePkg.refiCheck.surplus || 0) : -(bridgePkg.refiCheck.shortfall || 0))
-      : 0;
+      : 0);
+    const isBridgeLead = Boolean(bridgeOffer?.is_lead || !sellerOffer?.is_lead);
 
     return (
       <div className="space-y-4">
@@ -824,7 +828,7 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
 
             <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               <div className="rounded-2xl bg-paper p-3 text-center">
-                <dt className="text-xs text-ink-soft">1A advantage ({cmp.horizonMonths} mo)</dt>
+                <dt className="text-xs text-ink-soft">1B vs 1A ({cmp.horizonMonths} mo)</dt>
                 <dd className={`mt-1 font-display text-xl font-semibold ${cmp.selected.diff.advantageTotalCash >= 0 ? 'text-good' : 'text-red-700'}`}>
                   <OverlayTrigger lines={cmp.overlays.advantage}>
                     {cmp.signed(cmp.selected.diff.advantageTotalCash)}
@@ -832,7 +836,7 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
                 </dd>
               </div>
               <div className="rounded-2xl bg-paper p-3 text-center">
-                <dt className="text-xs text-ink-soft">1A Seller ({cmp.horizonMonths} mo)</dt>
+                <dt className="text-xs text-ink-soft">1B Seller ({cmp.horizonMonths} mo)</dt>
                 <dd className="mt-1 font-display text-xl font-semibold text-ink">
                   <OverlayTrigger lines={cmp.overlays.seller}>
                     {money(cmp.selected.seller.totalCash)}
@@ -840,7 +844,7 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
                 </dd>
               </div>
               <div className="rounded-2xl bg-paper p-3 text-center">
-                <dt className="text-xs text-ink-soft">1B Bridge ({cmp.horizonMonths} mo)</dt>
+                <dt className="text-xs text-ink-soft">1A Bridge ({cmp.horizonMonths} mo)</dt>
                 <dd className="mt-1 font-display text-xl font-semibold text-ink">
                   <OverlayTrigger lines={cmp.overlays.bridge}>
                     {money(cmp.selected.bridge.totalCash)}
@@ -860,95 +864,23 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
         )}
 
         <div className="grid items-start gap-4 lg:grid-cols-2">
-          {/* Plan 1A: Seller financing + merged plan + inline editable numbers */}
+          {/* Plan 1A: Bridge (lender) loan + merged plan + inline editable numbers */}
           <section data-owner-offer="1a" className="space-y-3 rounded-3xl border-2 border-ink bg-white p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink font-display text-sm font-semibold text-white">1A</span>
-                <h3 className="font-display text-xl font-semibold leading-tight text-ink sm:text-2xl">Seller financing</h3>
-              </div>
-              {sellerOffer?.is_lead && (
-                <span className="rounded-full bg-good/10 px-2.5 py-0.5 text-xs font-semibold text-good">Lead offer</span>
-              )}
-            </div>
-
-            {sellerOffer && sellerStory ? (
-              <>
-                {isUnitsGuide(sellerStory?.unitsGuide) && (
-                  <UnitsRentedGuide guide={sellerStory.unitsGuide} shared={false} />
-                )}
-                {cmp?.snapshot && (
-                  <div className="rounded-2xl bg-paper p-3 text-sm divide-y divide-line/60" data-owner-refi="1a">
-                    <div className="flex items-baseline justify-between gap-2 py-1">
-                      <span className="text-ink-soft">{cmp.snapshot.refiLoanLine.label}</span>
-                      <OverlayTrigger lines={cmp.snapshot.refiLoanLine.overlay} className="font-semibold tabular-nums text-right text-ink">
-                        {cmp.snapshot.refiLoanLine.value}
-                      </OverlayTrigger>
-                    </div>
-                    <div className="flex items-baseline justify-between gap-2 py-1">
-                      <span className="text-ink-soft">Seller payoff at refinance</span>
-                      <OverlayTrigger lines={cmp.overlays.seller} className="font-semibold tabular-nums text-right text-ink">
-                        {money(cmp.selected.seller.payoff)}
-                      </OverlayTrigger>
-                    </div>
-                    <div className="flex items-baseline justify-between gap-2 py-1">
-                      <span className="text-ink-soft">Cash out at refinance</span>
-                      <OverlayTrigger lines={cmp.overlays.seller} className={`font-semibold tabular-nums text-right ${cmp.selected.seller.refiCash >= 0 ? 'text-good' : 'text-red-700'}`}>
-                        {cmp.selected.seller.refiCash >= 0 ? money(cmp.selected.seller.refiCash) : `Bring ${money(-cmp.selected.seller.refiCash)}`}
-                      </OverlayTrigger>
-                    </div>
-                  </div>
-                )}
-                <ExecutionPlanCard content={deal.seller_content} summary={sellerStory} plan={sharedPlan} />
-                <div className="space-y-2 border-t border-line pt-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="font-display text-base font-semibold text-ink">Edit Seller financing (1A) numbers</h4>
-                    {!sellerOffer.is_lead && (
-                      <Button kind="secondary" onClick={() => void setLead(sellerOffer)}>Set as lead offer</Button>
-                    )}
-                  </div>
-                  <OwnerNumbersPanel
-                    deal={deal}
-                    hideSummary
-                    lockedOfferId={sellerOffer.id}
-                    allowedGroups={['seller-note', 'rent-units', 'operating-costs', 'laundry-extras', 'repair-plan']}
-                    focusRequest={ownerFocus?.target === '1a' ? ownerFocus : null}
-                  />
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-sm">
-                    {'share_realtor' in sellerOffer && (
-                      <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5">
-                        <input type="checkbox" className="h-4 w-4 rounded border-line accent-ink" checked={sellerOffer.share_realtor} onChange={(e) => patch(sellerOffer.id, { share_realtor: e.target.checked })} />
-                        Realtor sees offer
-                      </label>
-                    )}
-                    <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5">
-                      <input type="checkbox" className="h-4 w-4 rounded border-line accent-ink" checked={sellerOffer.share_reviewer} onChange={(e) => patch(sellerOffer.id, { share_reviewer: e.target.checked })} />
-                      Reviewer sees offer
-                    </label>
-                    <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5">
-                      <input type="checkbox" className="h-4 w-4 rounded border-line accent-ink" checked={sellerOffer.share_lender} onChange={(e) => patch(sellerOffer.id, { share_lender: e.target.checked })} />
-                      Lender sees offer
-                    </label>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <Empty>No seller financing offer found.</Empty>
-            )}
-          </section>
-
-          {/* Plan 1B: Bridge (lender) loan + merged plan + inline editable numbers */}
-          <section data-owner-offer="1b" className="space-y-3 rounded-3xl border-2 border-ink bg-white p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink font-display text-sm font-semibold text-white">1B</span>
                 <h3 className="font-display text-xl font-semibold leading-tight text-ink sm:text-2xl">Bridge (lender) loan</h3>
               </div>
-              {bridgePkg && (
-                <span className="rounded-full bg-warm-soft px-2.5 py-0.5 text-xs font-medium text-ink">
-                  {bridgePkg.ltcPct}% LTC · {bridgePkg.ratePct}% IO
-                </span>
-              )}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {isBridgeLead && (
+                  <span className="rounded-full bg-good/10 px-2.5 py-0.5 text-xs font-semibold text-good">Lead offer</span>
+                )}
+                {bridgePkg && (
+                  <span className="rounded-full bg-warm-soft px-2.5 py-0.5 text-xs font-medium text-ink">
+                    {bridgePkg.ltcPct}% LTC · {bridgePkg.ratePct}% IO
+                  </span>
+                )}
+              </div>
             </div>
 
             {bridgePkg ? (
@@ -998,7 +930,7 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
             )}
 
             {cmp?.snapshot && bridgePkg && (
-              <div className="rounded-2xl bg-paper p-3 text-sm divide-y divide-line/60" data-owner-refi="1b">
+              <div className="rounded-2xl bg-paper p-3 text-sm divide-y divide-line/60" data-owner-refi="1a">
                 <div className="flex items-baseline justify-between gap-2 py-1">
                   <span className="text-ink-soft">{cmp.snapshot.bridgeInterestLine.label}</span>
                   <OverlayTrigger lines={cmp.snapshot.bridgeInterestLine.overlay} className="font-semibold tabular-nums text-right text-ink">
@@ -1030,14 +962,96 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
             <ExecutionPlanCard content={deal.seller_content} summary={sellerStory} plan={sharedPlan} lenderMode />
 
             <div className="space-y-2 border-t border-line pt-3">
-              <h4 className="font-display text-base font-semibold text-ink">Edit Bridge (1B) numbers</h4>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-display text-base font-semibold text-ink">Edit Bridge (1A) numbers</h4>
+                {bridgeOffer && !bridgeOffer.is_lead && (
+                  <Button kind="secondary" onClick={() => void setLead(bridgeOffer)}>Set as lead offer</Button>
+                )}
+              </div>
               <OwnerNumbersPanel
                 deal={deal}
                 hideSummary
                 allowedGroups={['lender-refi', 'rent-units', 'operating-costs', 'laundry-extras', 'repair-plan']}
-                focusRequest={ownerFocus?.target === '1b' ? ownerFocus : null}
+                focusRequest={ownerFocus?.target === '1a' ? ownerFocus : null}
               />
             </div>
+          </section>
+
+          {/* Plan 1B: Seller financing + merged plan + inline editable numbers */}
+          <section data-owner-offer="1b" className="space-y-3 rounded-3xl border border-line bg-white p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink font-display text-sm font-semibold text-white">1B</span>
+                <h3 className="font-display text-xl font-semibold leading-tight text-ink sm:text-2xl">Seller financing</h3>
+              </div>
+              {sellerOffer?.is_lead && (
+                <span className="rounded-full bg-good/10 px-2.5 py-0.5 text-xs font-semibold text-good">Lead offer</span>
+              )}
+            </div>
+
+            {sellerOffer && sellerStory ? (
+              <>
+                {isUnitsGuide(sellerStory?.unitsGuide) && (
+                  <UnitsRentedGuide guide={sellerStory.unitsGuide} shared={false} />
+                )}
+                {cmp?.snapshot && (
+                  <div className="rounded-2xl bg-paper p-3 text-sm divide-y divide-line/60" data-owner-refi="1b">
+                    <div className="flex items-baseline justify-between gap-2 py-1">
+                      <span className="text-ink-soft">{cmp.snapshot.refiLoanLine.label}</span>
+                      <OverlayTrigger lines={cmp.snapshot.refiLoanLine.overlay} className="font-semibold tabular-nums text-right text-ink">
+                        {cmp.snapshot.refiLoanLine.value}
+                      </OverlayTrigger>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2 py-1">
+                      <span className="text-ink-soft">Seller payoff at refinance</span>
+                      <OverlayTrigger lines={cmp.overlays.seller} className="font-semibold tabular-nums text-right text-ink">
+                        {money(cmp.selected.seller.payoff)}
+                      </OverlayTrigger>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2 py-1">
+                      <span className="text-ink-soft">Cash out at refinance</span>
+                      <OverlayTrigger lines={cmp.overlays.seller} className={`font-semibold tabular-nums text-right ${cmp.selected.seller.refiCash >= 0 ? 'text-good' : 'text-red-700'}`}>
+                        {cmp.selected.seller.refiCash >= 0 ? money(cmp.selected.seller.refiCash) : `Bring ${money(-cmp.selected.seller.refiCash)}`}
+                      </OverlayTrigger>
+                    </div>
+                  </div>
+                )}
+                <ExecutionPlanCard content={deal.seller_content} summary={sellerStory} plan={sharedPlan} />
+                <div className="space-y-2 border-t border-line pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-display text-base font-semibold text-ink">Edit Seller financing (1B) numbers</h4>
+                    {!sellerOffer.is_lead && (
+                      <Button kind="secondary" onClick={() => void setLead(sellerOffer)}>Set as lead offer</Button>
+                    )}
+                  </div>
+                  <OwnerNumbersPanel
+                    deal={deal}
+                    hideSummary
+                    lockedOfferId={sellerOffer.id}
+                    allowedGroups={['seller-note', 'rent-units', 'operating-costs', 'laundry-extras', 'repair-plan']}
+                    focusRequest={ownerFocus?.target === '1b' ? ownerFocus : null}
+                  />
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-sm">
+                    {'share_realtor' in sellerOffer && (
+                      <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5">
+                        <input type="checkbox" className="h-4 w-4 rounded border-line accent-ink" checked={sellerOffer.share_realtor} onChange={(e) => patch(sellerOffer.id, { share_realtor: e.target.checked })} />
+                        Realtor sees offer
+                      </label>
+                    )}
+                    <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5">
+                      <input type="checkbox" className="h-4 w-4 rounded border-line accent-ink" checked={sellerOffer.share_reviewer} onChange={(e) => patch(sellerOffer.id, { share_reviewer: e.target.checked })} />
+                      Reviewer sees offer
+                    </label>
+                    <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5">
+                      <input type="checkbox" className="h-4 w-4 rounded border-line accent-ink" checked={sellerOffer.share_lender} onChange={(e) => patch(sellerOffer.id, { share_lender: e.target.checked })} />
+                      Lender sees offer
+                    </label>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <Empty>No seller financing offer found.</Empty>
+            )}
           </section>
         </div>
       </div>
@@ -1100,9 +1114,13 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
           )}
           <section className="space-y-3 max-w-2xl" data-offer-section="the-plan">
             <h3 className="font-display text-lg font-semibold text-ink">2. The plan</h3>
-            {sortedOffers.slice(0, 1).map((x, i) => (
-              <OptionCard key={x.id} o={x} i={i} story={stories[x.id]} planHref={planHrefOf(x)} hideUnitsTable={role === 'reviewer'} shared={!owner} role={role} refiDivider />
-            ))}
+            <ExecutionPlanCard
+              content={deal.seller_content}
+              summary={effectiveLeadGuide || fetchedLeadGuide || sortedOffers[0]?.seller_summary}
+              stepBudgets={(effectiveLeadGuide || fetchedLeadGuide)?.costSummary?.stepBudgets || sortedOffers[0]?.seller_summary?.stepBudgets}
+              lenderMode
+              role={role}
+            />
           </section>
         </div>
       )}

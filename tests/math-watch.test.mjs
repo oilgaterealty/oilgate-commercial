@@ -137,12 +137,12 @@ test('Realtor payout timing: one-time cost, exact cash delta, preserved NOI/DSCR
     const rf = refi(base, CHARLOTTE_PLAN, CHARLOTTE_OFFER);
     const seller = offerSellerSummary(CHARLOTTE_OFFER, base, CHARLOTTE_PLAN, [], true);
     assert.doesNotMatch(JSON.stringify(seller), /realtorFee|buyer agent fee|your pay\b|refi bonus/i);
-    near(rf.leftForYou, snap.plan1A.metrics.refiCash, 0.000001);
+    near(rf.leftForYou, snap.plan1B.metrics.refiCash, 0.000001);
     for (const role of ['realtor', 'reviewer', 'lender']) {
       const shared = buildSharedPlanCompare({ base, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER, guide, role });
       near(shared.plan1A.cashOutAtRefi, snap.plan1A.metrics.refiCash, 0.000001);
       near(shared.plan1B.cashOutAtRefi, snap.plan1B.metrics.refiCash, 0.000001);
-      assert.equal(shared.plan1A.buyerCashIn, fee.closing);
+      assert.equal(shared.plan1B.buyerCashIn, fee.closing);
     }
   }
 });
@@ -555,8 +555,8 @@ test('6. P1/P2 regressions: sharedCompare pmt/fallback, lenderModel reserve/LTV0
     touched: true,
   });
   assert.ok(shared.netRefiProceeds < 0, 'negative netRefiProceeds must not be clamped to 0');
-  assert.ok(shared.plan1A.sellerPayoff < 500000, 'pmt argument order must not inflate seller payoff');
-  assert.ok(shared.plan1B.bridgeFees > 0, 'bridge closing/points/processing fallback must populate bridgeFees');
+  assert.ok(shared.plan1B.sellerPayoff < 500000, 'pmt argument order must not inflate seller payoff');
+  assert.ok(shared.plan1A.bridgeFees > 0, 'bridge closing/points/processing fallback must populate bridgeFees');
 
   // computeTakeout refiLtv: 0, refiReserve subtraction, negative netProceeds unclamped
   const tk0 = computeTakeout({
@@ -713,4 +713,15 @@ test('7. P1/P2 regressions: dealmath waterfall/step5, opex Wi-Fi/laundry, CostSu
   assert.match(lwiHtml, /\(\$\d[\d,]* short\)/);
   assert.doesNotMatch(lwiHtml, /Draw schedule unavailable|Pays off bridge/);
   assert.match(read('src/components/LenderWhatIf.jsx'), /Math\.max\(min,\s*max !== undefined \? Math\.min\(max,\s*n\) : n\)/);
+});
+
+test('7. Realtor & Master-Page parity when guide is present or base carries rehab + contingency (no $281k zero-rehab inflation)', () => {
+  const syncedBase = { ...CHARLOTTE_BASE, rehab: 145850, contingency: 20000 };
+  const fullGuide = buildLeadGuide(syncedBase, CHARLOTTE_PLAN, CHARLOTTE_OFFER);
+  const ownerSnap = buildDealSnapshot({ base: syncedBase, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER });
+  const realtorWithGuide = buildSharedPlanCompare({ base: syncedBase, offer: { structure: 'cash', inputs: { price: 275000 } }, guide: fullGuide, role: 'realtor' });
+  const realtorNoGuide = buildSharedPlanCompare({ base: syncedBase, plan: { contingency: 20000 }, offer: { structure: 'cash', inputs: { price: 275000 } }, guide: null, role: 'realtor' });
+  near(realtorWithGuide.plan1A.cashOutAtRefi, ownerSnap.plan1A.metrics.refiCash, 0.01);
+  assert.ok(realtorNoGuide.plan1A.commitment > 420000);
+  assert.ok(realtorNoGuide.plan1A.cashOutAtRefi < 206000, 'realtor without guide still includes full drawn repairs rather than $0-rehab $326k/$281k inflation');
 });

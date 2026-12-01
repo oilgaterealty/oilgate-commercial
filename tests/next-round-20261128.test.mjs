@@ -369,8 +369,9 @@ test('6 & 7. Reviewer & Realtor: like-for-like 1A + 1B stacked cards, no QuickOp
   assert.equal(cmp.refiLtv, 75);
   assert.equal(cmp.refiFees, 15000);
   assert.equal(cmp.plan1A.purchaseOriginal, 275000);
-  assert.ok(cmp.plan1B.commitment > 400000);
-  assert.ok(cmp.plan1A.cashOutAtRefi > cmp.plan1B.cashOutAtRefi);
+  assert.equal(cmp.plan1B.purchaseOriginal, 275000);
+  assert.ok(cmp.plan1A.commitment > 400000);
+  assert.ok(cmp.plan1B.cashOutAtRefi > cmp.plan1A.cashOutAtRefi);
 
   const ShellStub = makeShellWithGlossary();
   const CardsMod = loadJsx('src/components/SharedPlanCards.jsx', {
@@ -379,8 +380,8 @@ test('6 & 7. Reviewer & Realtor: like-for-like 1A + 1B stacked cards, no QuickOp
     '../lib/dealmath.js': { money: (n) => `$${Math.round(n || 0).toLocaleString('en-US')}` },
   });
   const html = renderToStaticMarkup(React.createElement(CardsMod.default, { compare: cmp, showRefiBlock: true }));
-  assert.match(html, /Plan 1A: Seller financing/);
-  assert.match(html, /Plan 1B: Bridge \(lender\) loan/);
+  assert.match(html, /Plan 1A: Bridge \(lender\) loan/);
+  assert.match(html, /Plan 1B: Seller financing/);
   assert.match(html, /Buyer’s cash in/);
   assert.match(html, /Refi fees/);
   assert.match(html, /\$15,000/);

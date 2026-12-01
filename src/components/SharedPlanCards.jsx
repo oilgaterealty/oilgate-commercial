@@ -44,33 +44,32 @@ function PlanMetricRow({ line }) {
   );
 }
 
-// Side-by-side on desktop / stacked on mobile comparison of 1A (Seller financing) and 1B (Bridge loan).
+// Side-by-side on desktop / stacked on mobile comparison of 1A (Bridge loan) and 1B (Seller financing).
 // Shared by Reviewer (The offer) and Realtor (Offer tab). Never imported by Seller views.
 export default function SharedPlanCards({ compare, showRefiBlock = false, bridgeOnly = false }) {
   if (!compare?.plan1A || !compare?.plan1B) return null;
   const { plan1A, plan1B, noiMo, refiLoan, refiFees, refiLtv, refiPayment, afterLeft, refiRate, refiYears, v } = compare;
 
-  const bridgeTitle = bridgeOnly ? String(plan1B.title || 'Plan 1A: Bridge (lender) loan').replace(/Plan\s*1B/i, 'Plan 1A') : plan1B.title;
-  const bridgeBadge = bridgeOnly ? 'Plan 1A' : plan1B.badge;
+  const bridgeBadge = bridgeOnly ? 'Plan 1A' : plan1A.badge;
   return (
     <div className="space-y-4" data-shared-compare={bridgeOnly ? 'bridge-only' : '1a-1b'}>
       <div className={`grid items-start gap-4 ${bridgeOnly ? '' : 'lg:grid-cols-2'}`}>
+        <Card className="p-4 border-emerald-300 bg-white">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <h3 className="text-base font-semibold text-slate-900"><GlossaryText text={plan1A.title} /></h3>
+            <Badge tone="pass">{bridgeBadge}</Badge>
+          </div>
+          <div>{plan1A.lines.map((line) => (<PlanMetricRow key={line.label} line={line} />))}</div>
+        </Card>
         {!bridgeOnly && (
-          <Card className="p-4 border-emerald-300 bg-white">
+          <Card className="p-4 border-slate-200 bg-white">
             <div className="flex items-center justify-between gap-2 mb-3">
-              <h3 className="text-base font-semibold text-slate-900"><GlossaryText text={plan1A.title} /></h3>
-              <Badge tone="pass">{plan1A.badge}</Badge>
+              <h3 className="text-base font-semibold text-slate-900"><GlossaryText text={plan1B.title} /></h3>
+              <Badge tone="none">{plan1B.badge}</Badge>
             </div>
-            <div>{plan1A.lines.map((line) => (<PlanMetricRow key={line.label} line={line} />))}</div>
+            <div>{plan1B.lines.map((line) => (<PlanMetricRow key={line.label} line={line} />))}</div>
           </Card>
         )}
-        <Card className={`p-4 ${bridgeOnly ? 'border-emerald-300' : 'border-slate-200'} bg-white`}>
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <h3 className="text-base font-semibold text-slate-900"><GlossaryText text={bridgeTitle} /></h3>
-            <Badge tone={bridgeOnly ? 'pass' : 'none'}>{bridgeBadge}</Badge>
-          </div>
-          <div>{plan1B.lines.map((line) => (<PlanMetricRow key={line.label} line={line} />))}</div>
-        </Card>
       </div>
 
       {showRefiBlock && (
@@ -107,10 +106,10 @@ export default function SharedPlanCards({ compare, showRefiBlock = false, bridge
               overlay: [`${money(noiMo)}/mo NOI − ${money(refiPayment)}/mo refi P&I = ${money(afterLeft)}/mo.`],
             }}
             />
+            <PlanMetricRow line={{ label: bridgeOnly ? 'Plan 1A cash out at refinance' : '1A cash out at refinance', value: plan1A.cashOutAtRefi >= 0 ? money(plan1A.cashOutAtRefi) : v.bring(money(-plan1A.cashOutAtRefi)), tone: plan1A.cashOutAtRefi >= 0 ? 'pass' : 'fail', overlay: plan1A.lines.find((l) => l.label === 'Cash out at refinance')?.overlay || [] }} />
             {!bridgeOnly && (
-              <PlanMetricRow line={{ label: '1A cash out at refinance', value: plan1A.cashOutAtRefi >= 0 ? money(plan1A.cashOutAtRefi) : v.bring(money(-plan1A.cashOutAtRefi)), tone: plan1A.cashOutAtRefi >= 0 ? 'pass' : 'fail', overlay: plan1A.lines.find((l) => l.label === 'Cash out at refinance')?.overlay || [] }} />
+              <PlanMetricRow line={{ label: '1B cash out at refinance', value: plan1B.cashOutAtRefi >= 0 ? money(plan1B.cashOutAtRefi) : v.bring(money(-plan1B.cashOutAtRefi)), tone: plan1B.cashOutAtRefi >= 0 ? 'pass' : 'fail', overlay: plan1B.lines.find((l) => l.label === 'Cash out at refinance')?.overlay || [] }} />
             )}
-            <PlanMetricRow line={{ label: bridgeOnly ? 'Plan 1A cash out at refinance' : '1B cash out at refinance', value: plan1B.cashOutAtRefi >= 0 ? money(plan1B.cashOutAtRefi) : v.bring(money(-plan1B.cashOutAtRefi)), tone: plan1B.cashOutAtRefi >= 0 ? 'pass' : 'fail', overlay: plan1B.lines.find((l) => l.label === 'Cash out at refinance')?.overlay || [] }} />
           </div>
         </Card>
       )}

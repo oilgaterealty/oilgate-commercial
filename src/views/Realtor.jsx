@@ -14,6 +14,7 @@ import { SellerPulse, AlertsCard } from '../components/Pulse.jsx';
 import SellerOffer, { useSellerOffer } from '../components/SellerOffer.jsx';
 import SharedPlanCards from '../components/SharedPlanCards.jsx';
 import DealSnapshotCard from '../components/DealSnapshotCard.jsx';
+import { isUnitsGuide } from '../components/UnitsRentedGuide.jsx';
 import CostSummary from '../components/CostSummary.jsx';
 import { OverviewCompareCard, OverviewCollapsibleCard, OverviewPlanStepsCard } from '../components/OverviewSummaryCards.jsx';
 import { buildSharedPlanCompare } from '../lib/sharedOfferCompare.js';
@@ -245,13 +246,49 @@ export default function Realtor({ deal, me, member, preview = false, tab }) {
     seller: 'overview',
   });
   const fetchedOfferState = useSellerOffer(deal);
+  const [leadGuide, setLeadGuide] = useState(null);
   const model = useDealModel(deal, { owner: false, onlyShared: preview ? 'realtor' : undefined });
+  useEffect(() => {
+    let alive = true;
+    const fetchGuide = () => {
+      supabase.rpc('commercial_get_lead_guide', { p_deal: deal.id }).then(({ data }) => {
+        if (!alive) return;
+        const raw = Array.isArray(data) ? data[0] : data;
+        const g = raw?.guide || raw || null;
+        setLeadGuide(isUnitsGuide(g) ? g : null);
+      });
+    };
+    fetchGuide();
+    const onVis = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') fetchGuide();
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', fetchGuide);
+      window.addEventListener('online', fetchGuide);
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVis);
+    }
+    return () => {
+      alive = false;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', fetchGuide);
+        window.removeEventListener('online', fetchGuide);
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVis);
+      }
+    };
+  }, [deal.id, model.offers]);
   const leadWrapOffer = (model.offers || []).find((o) => o.is_lead) || model.offers?.[0] || fetchedOfferState.row || null;
-  const offerState = model.liveSummary
+  const compareGuide = model.liveGuide || leadGuide || fetchedOfferState?.summary?.guide || null;
+  const rawOfferState = model.liveSummary
     ? { loaded: true, row: leadWrapOffer, summary: model.liveSummary }
     : fetchedOfferState;
-  const planRepairBudget = +(offerState.summary?.stepBudgets?.total || offerState.summary?.guide?.costSummary?.total || 0);
-  const compareGuide = model.liveGuide || offerState.summary?.guide || null;
+  const offerState = compareGuide && rawOfferState?.summary && !rawOfferState.summary.guide
+    ? { ...rawOfferState, summary: { ...rawOfferState.summary, guide: compareGuide } }
+    : rawOfferState;
+  const planRepairBudget = +(compareGuide?.costSummary?.total || offerState.summary?.stepBudgets?.total || offerState.summary?.guide?.costSummary?.total || 0);
   const rehabEdited = Boolean(model.original && model.base?.rehab !== model.original.base?.rehab);
   const effectiveBase = {
     ...model.base,
@@ -335,7 +372,7 @@ export default function Realtor({ deal, me, member, preview = false, tab }) {
   return (
     <div className="readable">
       <div className="space-y-2.5 pb-6">
-        <RealtorPayCard base={effectiveBase} purchasePrice={leadWrapOffer?.inputs?.note} {...paySelection} dealId={deal.id} preview={preview} />
+        <RealtorPayCard base={effectiveBase} purchasePrice={effectiveBase.purchasePrice || leadWrapOffer?.inputs?.price || leadWrapOffer?.inputs?.note} {...paySelection} dealId={deal.id} preview={preview} />
         <JumpNav sections={realtorSections} active={navActive} onJump={jumpTo} base={root} preview={preview} />
 
         <InPagePanel open={Boolean(panel)} kind={panel || 'panel'} title={PANEL_TITLES[panel] || ''} onClose={closePanel}>

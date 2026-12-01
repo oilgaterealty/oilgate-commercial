@@ -23,7 +23,7 @@ export function OverviewCompareCard({ compare, offerHref = '#offers', offerLabel
   return (
     <Card data-overview-card="compare" className="!p-3 sm:!p-4">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="font-display text-base font-semibold text-ink sm:text-lg">{bridgeOnly ? 'Plan 1A · Bridge loan' : '1A Seller financing · 1B Bridge'}</h3>
+        <h3 className="font-display text-base font-semibold text-ink sm:text-lg">{bridgeOnly ? 'Plan 1A · Bridge loan' : '1A Bridge · 1B Seller financing'}</h3>
         {offerHref && (
           <a
             href={offerHref}
@@ -41,20 +41,20 @@ export function OverviewCompareCard({ compare, offerHref = '#offers', offerLabel
       </div>
 
       <div className={`grid gap-2 ${bridgeOnly ? '' : 'sm:grid-cols-2'}`}>
-        {!bridgeOnly && (<div className="rounded-xl border border-ink bg-paper p-2.5">
+        <div className="rounded-xl border border-ink bg-paper p-2.5">
           <div className="flex items-baseline justify-between gap-2 border-b border-line pb-1.5">
-            <span className="font-display text-sm font-semibold text-ink">{a.badge || 'Plan 1A'}</span>
-            <span className="text-[11px] font-medium text-ink-soft">{a.breakEvenText || 'Seller financing'}</span>
+            <span className="font-display text-sm font-semibold text-ink">{bridgeOnly ? 'Plan 1A · Bridge loan' : (a.badge || 'Plan 1A')}</span>
+            <span className="text-[11px] font-medium text-ink-soft">{a.ratePct}% IO · {a.pointsPct} pts</span>
           </div>
           <dl className="mt-2 space-y-1 text-xs sm:text-sm tabular-nums">
             <div className="flex items-baseline justify-between gap-2">
-              <dt className="text-ink-soft">{compare?.v?.cashIn || 'Cash in'}</dt>
-              <dd className="font-semibold text-ink">{money(a.buyerCashIn)}</dd>
+              <dt className="text-ink-soft">Bridge fees</dt>
+              <dd className="font-semibold text-ink">{money(a.bridgeFees)}</dd>
             </div>
             <div className="flex items-baseline justify-between gap-2">
-              <dt className="text-ink-soft">Seller payoff</dt>
+              <dt className="text-ink-soft">Bridge payoff</dt>
               <dd className="font-semibold text-ink">
-                <OverlayTrigger lines={payoffOverlayA}>{money(a.sellerPayoff)}</OverlayTrigger>
+                <OverlayTrigger lines={payoffOverlayA}>{money(a.bridgePayoff)}</OverlayTrigger>
               </dd>
             </div>
             <div className="flex items-baseline justify-between gap-2">
@@ -66,32 +66,32 @@ export function OverviewCompareCard({ compare, offerHref = '#offers', offerLabel
           </dl>
         </div>
 
-        )}
-
-        <div className={`rounded-xl border ${bridgeOnly ? 'border-ink' : 'border-line'} bg-paper p-2.5`}>
-          <div className="flex items-baseline justify-between gap-2 border-b border-line pb-1.5">
-            <span className="font-display text-sm font-semibold text-ink">{bridgeOnly ? 'Plan 1A · Bridge loan' : (b.badge || 'Plan 1B')}</span>
-            <span className="text-[11px] font-medium text-ink-soft">{b.ratePct}% IO · {b.pointsPct} pts</span>
+        {!bridgeOnly && (
+          <div className="rounded-xl border border-line bg-paper p-2.5">
+            <div className="flex items-baseline justify-between gap-2 border-b border-line pb-1.5">
+              <span className="font-display text-sm font-semibold text-ink">{b.badge || 'Plan 1B'}</span>
+              <span className="text-[11px] font-medium text-ink-soft">{b.breakEvenText || 'Seller financing'}</span>
+            </div>
+            <dl className="mt-2 space-y-1 text-xs sm:text-sm tabular-nums">
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-ink-soft">{compare?.v?.cashIn || 'Cash in'}</dt>
+                <dd className="font-semibold text-ink">{money(b.buyerCashIn)}</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-ink-soft">Seller payoff</dt>
+                <dd className="font-semibold text-ink">
+                  <OverlayTrigger lines={payoffOverlayB}>{money(b.sellerPayoff)}</OverlayTrigger>
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-ink-soft">Cash out at refi</dt>
+                <dd className={`font-semibold ${b.cashOutAtRefi >= 0 ? 'text-good' : 'text-red-700'}`}>
+                  <OverlayTrigger lines={cashOutOverlayB}>{cashOut1B}</OverlayTrigger>
+                </dd>
+              </div>
+            </dl>
           </div>
-          <dl className="mt-2 space-y-1 text-xs sm:text-sm tabular-nums">
-            <div className="flex items-baseline justify-between gap-2">
-              <dt className="text-ink-soft">Bridge fees</dt>
-              <dd className="font-semibold text-ink">{money(b.bridgeFees)}</dd>
-            </div>
-            <div className="flex items-baseline justify-between gap-2">
-              <dt className="text-ink-soft">Bridge payoff</dt>
-              <dd className="font-semibold text-ink">
-                <OverlayTrigger lines={payoffOverlayB}>{money(b.bridgePayoff)}</OverlayTrigger>
-              </dd>
-            </div>
-            <div className="flex items-baseline justify-between gap-2">
-              <dt className="text-ink-soft">Cash out at refi</dt>
-              <dd className={`font-semibold ${b.cashOutAtRefi >= 0 ? 'text-good' : 'text-red-700'}`}>
-                <OverlayTrigger lines={cashOutOverlayB}>{cashOut1B}</OverlayTrigger>
-              </dd>
-            </div>
-          </dl>
-        </div>
+        )}
       </div>
     </Card>
   );

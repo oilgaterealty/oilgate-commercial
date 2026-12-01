@@ -158,13 +158,20 @@ export function filterOffersForRole(offers, { owner, onlyShared } = {}) {
 export function getLiveSellerSummary(dealOrId) {
   const entry = getOrCreateEntry(dealOrId);
   if (!entry || !entry.dirtyByOwner || !Array.isArray(entry.offers)) return null;
+  const wrap = entry.offers.find((o) => o.structure === 'wrap');
   const lead = entry.offers.find((o) => o.is_lead) || entry.offers[0];
-  return lead?.seller_summary || null;
+  const baseSummary = wrap?.seller_summary || lead?.seller_summary || null;
+  const cleanPrice = +(entry.base?.purchasePrice || entry.base?.ourOffer || wrap?.inputs?.note || 0);
+  if (!baseSummary) return cleanPrice > 0 ? { cleanBuyoutPrice: cleanPrice } : null;
+  return cleanPrice > 0 ? { ...baseSummary, cleanBuyoutPrice: cleanPrice } : baseSummary;
 }
 
 export function getLiveLeadGuide(dealOrId) {
-  const summary = getLiveSellerSummary(dealOrId);
-  return summary?.guide || null;
+  const entry = getOrCreateEntry(dealOrId);
+  if (!entry || !entry.dirtyByOwner || !Array.isArray(entry.offers)) return null;
+  const wrap = entry.offers.find((o) => o.structure === 'wrap' && o.seller_summary?.guide);
+  const withGuide = wrap || entry.offers.find((o) => o.seller_summary?.guide);
+  return withGuide?.seller_summary?.guide || null;
 }
 
 export function scheduleDealPersist(dealOrId, key, fn, { delayMs = 600 } = {}) {
@@ -392,11 +399,47 @@ export async function loadDealStore(deal, { owner = false, onlyShared = undefine
 export function updateDealBase(deal, nextBaseIn, { owner = true, persist = true, client = supabase, delayMs = 600 } = {}) {
   const entry = getOrCreateEntry(deal);
   if (!entry) return null;
-  const resolved = typeof nextBaseIn === 'function' ? nextBaseIn(entry.base) : nextBaseIn;
+  const prevBase = entry.base || {};
+  const resolved = typeof nextBaseIn === 'function' ? nextBaseIn(prevBase) : nextBaseIn;
   const nextBase = { ...(resolved || {}), units: 10, strUnits: 0 };
+
+  let syncedPurchase = null;
+  if (nextBase.ourOffer !== prevBase.ourOffer && Number.isFinite(+nextBase.ourOffer) && +nextBase.ourOffer > 0) {
+    syncedPurchase = +nextBase.ourOffer;
+    nextBase.purchasePrice = syncedPurchase;
+  } else if (nextBase.purchasePrice !== prevBase.purchasePrice && Number.isFinite(+nextBase.purchasePrice) && +nextBase.purchasePrice > 0) {
+    syncedPurchase = +nextBase.purchasePrice;
+    nextBase.ourOffer = syncedPurchase;
+  }
   entry.base = nextBase;
 
   let planChanged = false;
+  if (syncedPurchase !== null && entry.plan && entry.plan.sellerLoanBalance !== syncedPurchase) {
+    entry.plan = { ...entry.plan, sellerLoanBalance: syncedPurchase };
+    planChanged = true;
+  }
+  if (syncedPurchase !== null && Array.isArray(entry.offers) && entry.offers.length > 0) {
+    const offerInputUpdates = [];
+    entry.offers = entry.offers.map((o) => {
+      const curInputs = o.inputs && typeof o.inputs === 'object' ? o.inputs : {};
+      const nextInputs = o.structure === 'wrap'
+        ? { ...curInputs, note: syncedPurchase, price: syncedPurchase }
+        : { ...curInputs, price: syncedPurchase };
+      offerInputUpdates.push([o.id, nextInputs]);
+      return { ...o, inputs: nextInputs };
+    });
+    if (owner && persist && client) {
+      for (const [oid, nextInputs] of offerInputUpdates) {
+        if (!oid) continue;
+        scheduleDealPersist(
+          entry.dealId,
+          `offerInputs:${oid}`,
+          () => client.from('commercial_offers').update({ inputs: nextInputs, updated_at: new Date().toISOString() }).eq('id', oid),
+          { delayMs },
+        );
+      }
+    }
+  }
   if (Number.isFinite(+nextBase.holdMonths) && +nextBase.holdMonths >= 1) {
     const hm = Math.round(+nextBase.holdMonths);
     nextBase.holdMonths = hm;
@@ -542,6 +585,23 @@ export function updateDealOffer(deal, offerId, patch, { owner = true, persist = 
   const existing = entry.offers.find((o) => o.id === offerId);
   if (!existing) return entry.snapshot;
   const nextPatch = { ...patch };
+  if (owner && patch?.inputs && typeof patch.inputs === 'object') {
+    const candidatePrice = existing.structure === 'wrap'
+      ? +patch.inputs.note
+      : +patch.inputs.price;
+    if (Number.isFinite(candidatePrice) && candidatePrice > 0 && candidatePrice !== +(entry.base?.purchasePrice || 0)) {
+      entry.base = { ...entry.base, purchasePrice: candidatePrice, ourOffer: candidatePrice };
+      if (entry.plan) entry.plan = { ...entry.plan, sellerLoanBalance: candidatePrice };
+      if (persist && client) {
+        scheduleDealPersist(
+          entry.dealId,
+          'base',
+          () => client.from('commercial_models').upsert({ deal_id: entry.dealId, base: entry.base, updated_at: new Date().toISOString() }),
+          { delayMs },
+        );
+      }
+    }
+  }
   if (owner && 'inputs' in patch && !('seller_summary' in patch) && cachedPlanLib && entry.plan) {
     const summary = cachedPlanLib.offerSellerSummary({ ...existing, inputs: patch.inputs }, entry.base, entry.plan, entry.comps, false);
     if (summary) nextPatch.seller_summary = summary;

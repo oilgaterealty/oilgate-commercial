@@ -143,7 +143,8 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
     rf.sellerNotePrincipal,
     rf.sellerPayoff,
   );
-  const planRepairsTotal = plan ? overallRepairBudget(plan) : 0;
+  const hasPlanSchedule = Boolean(plan && ((Array.isArray(plan.units) && plan.units.length > 0) || (Array.isArray(plan.costs) && plan.costs.length > 0)));
+  const planRepairsTotal = hasPlanSchedule ? overallRepairBudget(plan) : 0;
   const repairs = pos(
     guide?.costSummary?.total,
     gb.repairs,
@@ -194,7 +195,6 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
   const monthlyInterest = initialMonthlyInterest;
 
   const contingency = Math.max(0, num(plan?.contingency, num(guide?.contingency, num(base?.contingency, 0))));
-  const hasPlanSchedule = Boolean(plan && ((Array.isArray(plan.units) && plan.units.length > 0) || (Array.isArray(plan.costs) && plan.costs.length > 0)));
   const effectiveContingencyUsed = contingencyUsed !== null && contingencyUsed !== undefined
     ? Math.max(0, Math.min(contingency, num(contingencyUsed, 0)))
     : contingency;

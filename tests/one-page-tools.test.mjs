@@ -138,6 +138,7 @@ async function makeOfferMocks(touched = false) {
     '../components/OwnerNumbersPanel.jsx': { __esModule: true, default: () => null },
     '../components/SharedPlanCards.jsx': { __esModule: true, default: () => null },
   '../components/DealSnapshotCard.jsx': { __esModule: true, default: () => null },
+    '../components/UnitsRentedGuide.jsx': unitsGuideMod,
     '../components/CostSummary.jsx': { __esModule: true, default: () => null },
     '../components/OverviewSummaryCards.jsx': { OverviewCompareCard: () => null, OverviewCollapsibleCard: () => null, OverviewPlanStepsCard: () => null },
     '../components/UnitsRentedGuide.jsx': unitsGuideMod,
@@ -282,7 +283,7 @@ test('reviewer and lender render Offers and SendWhatIf on one page without savin
 });
 
 test('realtor renders WorkBoard, SellerPulse, Latest, SellerOffer, and WhatIfNumbers with Tenants hidden', async () => {
-  const { switchesMod, supabaseStub } = await makeOfferMocks(false);
+  const { switchesMod, unitsGuideMod, supabaseStub } = await makeOfferMocks(false);
   const realtorMod = loadJsx('src/views/Realtor.jsx', {
     './Walkthrough.jsx': { __esModule: true, default: () => React.createElement('div', { 'data-mock': 'Walkthrough' }) },
     './Tenants.jsx': { __esModule: true, default: () => React.createElement('div', { 'data-mock': 'Tenants' }) },
@@ -334,6 +335,7 @@ test('realtor renders WorkBoard, SellerPulse, Latest, SellerOffer, and WhatIfNum
     '../lib/useDealModel.js': { useDealModel: () => ({ offers: null, base: {}, liveSummary: null }) },
     '../lib/supabase.js': { supabase: supabaseStub },
     '../lib/dealmath.js': { money },
+    '../components/UnitsRentedGuide.jsx': unitsGuideMod,
   });
 
   const html = renderToStaticMarkup(React.createElement(realtorMod.default, { deal: DEAL, me: ME }));

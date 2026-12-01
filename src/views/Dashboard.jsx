@@ -1,4 +1,5 @@
 import { evaluate, money, valueSummary } from '../lib/dealmath.js';
+import { buildDealSnapshot } from '../lib/dealSnapshot.js';
 import { GLOSSARY, abbrLines } from '../lib/glossary.js';
 import { useDealModel } from '../lib/useDealModel.js';
 import { Card, OverlayTrigger } from '../components/Shell.jsx';
@@ -22,7 +23,7 @@ function Tile({ label, children, strong }) {
 // The two offers lead the glance: the seller's number and ours. Owner types them; everyone else reads them.
 export const OFFER_TILES = [['askPrice', 'Seller’s offer'], ['ourOffer', 'Our offer']];
 function CurrentOffer({ base, setBase, owner, field = 'askPrice', label = 'Seller’s offer' }) {
-  const v = base[field];
+  const v = field === 'ourOffer' ? (base.ourOffer ?? base.purchasePrice) : base[field];
   if (!owner) return <Tile label={label} strong>{v ? money(+v) : 'Not set yet'}</Tile>;
   return (
     <div className="rounded-xl bg-ink p-2 text-white sm:p-2.5">
@@ -37,7 +38,14 @@ function CurrentOffer({ base, setBase, owner, field = 'askPrice', label = 'Selle
           step={5000}
           value={v ?? ''}
           placeholder="Type it"
-          onChange={(e) => setBase({ ...base, [field]: e.target.value === '' ? '' : +e.target.value })}
+          onChange={(e) => {
+            const val = e.target.value === '' ? '' : +e.target.value;
+            setBase({
+              ...base,
+              [field]: val,
+              ...(field === 'ourOffer' && val !== '' && Number.isFinite(val) && val > 0 ? { purchasePrice: val } : {}),
+            });
+          }}
           className="w-full rounded-lg border border-white/20 bg-white/10 py-0.5 pl-5 pr-1.5 font-display text-base font-semibold text-white outline-none focus:border-warm sm:text-lg"
         />
       </div>
@@ -59,13 +67,24 @@ export default function Dashboard({ deal, me, role = 'owner', preview, onJump, o
     ...(plan?.opex && !base?.opex ? { opex: plan.opex } : {}),
     ...(plan?.laundry && !base?.laundry ? { laundry: plan.laundry } : {}),
   };
-  const evals = (offers || []).map((x) => ({ x, e: evaluate(x.structure, x.inputs, effectiveBase) }));
-  const best = evals.reduce((a, b) => (!a || b.e.keepMonthly > a.e.keepMonthly ? b : a), null);
+  const wrapOffer = (offers || []).find((x) => x.structure === 'wrap') || offers?.[0] || null;
+  const bridgeOffer = (offers || []).find((x) => x.structure !== 'wrap') || null;
+  const snapshot = buildDealSnapshot({
+    deal,
+    base: effectiveBase,
+    plan,
+    offer: wrapOffer,
+    bridgeOffer,
+    comps: model.comps,
+    role: 'owner',
+  });
+  const refiCash = snapshot.plan1A.metrics.refiCash;
+  const cashOutOverlay = snapshot.plan1A.rows.find((r) => r.key === 'cashResult')?.overlay || [];
   const o = evaluate('cash', {}, effectiveBase).operating;
-  const val = valueSummary({ base: { ...o.b, ...effectiveBase }, noi: o.noi, units: o.b.units });
-  const shownValue = Boolean(effectiveBase?.opex)
-    ? (val.income ?? o.b.value)
-    : o.b.value;
+  const val = valueSummary({ base: { ...o.b, ...effectiveBase }, noi: snapshot.noiAnnual || o.noi, units: o.b.units });
+  const shownValue = snapshot.arv > 0 ? snapshot.arv : (Boolean(effectiveBase?.opex) ? (val.income ?? o.b.value) : o.b.value);
+  const shownNoi = snapshot.noiAnnual > 0 ? snapshot.noiAnnual : o.noi;
+  const shownRepairs = (snapshot.ledger1A.plannedRepairs + snapshot.ledger1A.contingencyTotal) || o.b.rehab;
   const ready = offers !== null;
   const openPanel = (kind) => (onOpenPanel ? onOpenPanel(kind) : onJump?.(kind, root));
 
@@ -92,16 +111,24 @@ export default function Dashboard({ deal, me, role = 'owner', preview, onJump, o
             Compare the offers
           </a>
         </div>
-        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {OFFER_TILES.map(([f, l]) => <CurrentOffer key={f} field={f} label={l} base={base} setBase={setBase} owner={owner} />)}
-          <Tile label="Best cash flow" strong>{ready ? (best ? `${money(best.e.keepMonthly)}/mo` : 'No offers yet') : '…'}</Tile>
+          <Tile label="Cash out at refi" strong>
+            {ready ? (
+              <OverlayTrigger lines={cashOutOverlay} className="text-white">
+                {refiCash >= 0 ? money(refiCash) : `Bring ${money(-refiCash)}`}
+              </OverlayTrigger>
+            ) : '…'}
+          </Tile>
+          <Tile label="Best cash flow" strong>{ready ? `${money(snapshot.plan1A.metrics.cashFlowMo)}/mo` : '…'}</Tile>
           <Tile label={<OverlayTrigger label={GLOSSARY.ARV.full} lines={abbrLines('ARV')} className="underline decoration-dotted underline-offset-2">ARV</OverlayTrigger>}>
             <OverlayTrigger lines={abbrLines('ARV', val?.incomeOverlay)}>{money(shownValue)}</OverlayTrigger>
           </Tile>
           <Tile label={<OverlayTrigger label={GLOSSARY.NOI.full} lines={abbrLines('NOI')} className="underline decoration-dotted underline-offset-2">NOI</OverlayTrigger>}>
-            <OverlayTrigger lines={abbrLines('NOI')}>{money(o.noi)}/yr</OverlayTrigger>
+            <OverlayTrigger lines={abbrLines('NOI')}>{money(shownNoi)}/yr</OverlayTrigger>
           </Tile>
-          <Tile label="Repairs">{money(o.b.rehab)}</Tile>
+          <Tile label="Repairs">{money(shownRepairs)}</Tile>
+          <Tile label="Refinance takeout">{money(snapshot.refiLoan)}</Tile>
         </dl>
         {owner && (
           <a
@@ -111,8 +138,8 @@ export default function Dashboard({ deal, me, role = 'owner', preview, onJump, o
             className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-paper px-2.5 py-1.5 text-xs font-medium text-ink transition hover:bg-warm-soft"
           >
             <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center rounded-full bg-ink px-2 py-0.5 text-[11px] font-semibold text-white">1A Seller financing</span>
-              <span className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-ink">1B Bridge</span>
+              <span className="inline-flex items-center rounded-full bg-ink px-2 py-0.5 text-[11px] font-semibold text-white">1A Bridge</span>
+              <span className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-ink">1B Seller financing</span>
             </span>
             <span className="shrink-0 text-[11px] text-ink-soft">Compare →</span>
           </a>

@@ -9,7 +9,7 @@ const num = (v, d = 0) => (v !== undefined && v !== null && v !== '' && Number.i
 const signed = (v) => (v >= 0 ? `+${money(v)}` : money(v));
 const signedCents = (v) => (v >= 0 ? `+${moneyCents(v)}` : moneyCents(v));
 
-// Like-for-like 1A (Seller financing) vs 1B (Bridge loan) comparison over the hold through refinance.
+// Like-for-like 1A (Bridge loan) vs 1B (Seller financing) comparison over the hold through refinance.
 // Enforces one common LTV, one common contingency-used amount, one canonical operating NOI ledger,
 // and draw-based bridge interest. Never compares mismatched LTVs.
 export function compareSellerVsBridge({
@@ -171,7 +171,7 @@ export function compareSellerVsBridge({
       `Like-for-like ${horizonMonths}-month comparison at ${refiLtv}% LTV (${money(refiLoan)} takeout, ${money(netRefiProceeds)} net after ${money(refiFees)} refi fees).`,
       contLabel,
       `Shared canonical ${horizonMonths}-month NOI: ${moneyCents(selected.noiTotal)} (expenses ${moneyCents(selected.expensesTotal)}).`,
-      `Interest saved (1A vs 1B): ${signedCents(selected.diff.interestSaved)} (${moneyCents(selected.bridge.totalInterest)} bridge − ${moneyCents(selected.seller.totalInterest)} seller).`,
+      `Interest saved (1B Seller vs 1A Bridge): ${signedCents(selected.diff.interestSaved)} (${moneyCents(selected.bridge.totalInterest)} bridge − ${moneyCents(selected.seller.totalInterest)} seller).`,
       `Acquisition fee savings: ${signedCents(selected.diff.feeSaved)} (${moneyCents(selected.bridge.acquisitionFees)} bridge closing/processing/points − ${moneyCents(selected.seller.acquisitionFees)} seller closing).`,
       `Cash check: ${signedCents(selected.diff.holdCashDiff)} hold cash + ${signedCents(selected.diff.refiCashDiff)} equal-spend refi cash = ${signedCents(selected.diff.advantageTotalCash)}.`,
       `Bridge draw timing sensitivity (month-end draws): ${signedCents(selected.diff.monthEndAdvantageTotalCash)}.`,
@@ -180,7 +180,7 @@ export function compareSellerVsBridge({
         : null,
     ].filter(Boolean),
     seller: [
-      `1A Seller financing · ${refiLtv}% LTV · ${contLabel}`,
+      `1B Seller financing · ${refiLtv}% LTV · ${contLabel}`,
       `${horizonMonths}-month owner cash during hold: ${moneyCents(selected.seller.holdCash)}${!selected.seller.renoFromSeller ? ` (after ${moneyCents(selected.seller.buyerFundedRepairs)} buyer-funded repairs + ${moneyCents(selected.seller.buyerUpfrontClosing)} closing)` : ''}`,
       `Cash out at refinance: ${moneyCents(selected.seller.refiCash)} (${moneyCents(netRefiProceeds)} net − ${moneyCents(selected.seller.payoff)} payoff)`,
       `Payoff breakdown: ${moneyCents(selected.seller.remainingPurchasePrincipal)} purchase balance + ${moneyCents(selected.seller.renoPrincipal)} reno note + ${moneyCents(selected.seller.deferredTotal)} deferred (${moneyCents(selected.seller.deferredBills)} bills, ${moneyCents(selected.seller.deferredPurchaseInterest)} purchase int, ${moneyCents(selected.seller.deferredRenoInterest)} reno int).`,
@@ -188,7 +188,7 @@ export function compareSellerVsBridge({
       `Total ${horizonMonths}-month cash (hold + refi): ${moneyCents(selected.seller.totalCash)}.`,
     ],
     bridge: [
-      `1B Bridge loan · ${refiLtv}% LTV · ${contLabel}`,
+      `1A Bridge loan · ${refiLtv}% LTV · ${contLabel}`,
       `Commitment: ${moneyCents(selected.bridge.commitment)} · Actual advanced principal: ${moneyCents(selected.bridge.actualAdvancedPrincipal)} (${moneyCents(selected.bridge.undrawnCommitment)} undrawn contingency excluded from payoff).`,
       `Draw-based interest (${selected.bridge.timingBasis === 'beginning_of_month' ? 'beginning-of-month draws' : 'initial balance'}): ${moneyCents(selected.bridge.totalInterest)} total (${moneyCents(selected.bridge.deferredInterest)} deferred + ${moneyCents(selected.bridge.paidInterest)} paid during hold; month-end timing ${moneyCents(selected.bridge.monthEndTotalInterest)}).`,
       `Acquisition fees: ${moneyCents(selected.bridge.acquisitionFees)} (${moneyCents(selected.bridge.closing)} closing + ${moneyCents(selected.bridge.processing)} processing + ${moneyCents(selected.bridge.points)} points on full commitment).`,
@@ -198,9 +198,9 @@ export function compareSellerVsBridge({
     ],
     refiGap: [
       `At the same ${refiLtv}% LTV (${money(netRefiProceeds)} net refi proceeds):`,
-      `1A Seller refi cash: ${moneyCents(selected.seller.refiCash)}`,
-      `1B Bridge refi cash (full ${moneyCents(selected.bridge.commitment)} commitment payoff ${moneyCents(selected.bridge.fullCommitmentPayoff)}): ${moneyCents(selected.bridge.commitmentRefiCash)} → gap ${signedCents(selected.diff.commitmentRefiGap)}.`,
-      `1B Bridge refi cash (equal-spend ${moneyCents(selected.bridge.actualAdvancedPrincipal)} draws payoff ${moneyCents(selected.bridge.payoff)}): ${moneyCents(selected.bridge.refiCash)} → refi-only diff ${signedCents(selected.diff.refiCashDiff)}.`,
+      `1A Bridge refi cash (equal-spend ${moneyCents(selected.bridge.actualAdvancedPrincipal)} draws payoff ${moneyCents(selected.bridge.payoff)}): ${moneyCents(selected.bridge.refiCash)}.`,
+      `1A Bridge refi cash (full ${moneyCents(selected.bridge.commitment)} commitment payoff ${moneyCents(selected.bridge.fullCommitmentPayoff)}): ${moneyCents(selected.bridge.commitmentRefiCash)} → gap ${signedCents(selected.diff.commitmentRefiGap)}.`,
+      `1B Seller refi cash: ${moneyCents(selected.seller.refiCash)} → refi-only diff ${signedCents(selected.diff.refiCashDiff)}.`,
       'Refi cash alone omits hold-period cash flow and never compares different LTVs (such as 80% vs 75%).',
     ],
   };

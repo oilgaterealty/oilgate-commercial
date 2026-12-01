@@ -95,7 +95,7 @@ const CHARLOTTE_BASE = {
   valueCapRate: 9,
   purchasePrice: 275000,
   askPrice: 375000,
-  ourOffer: 325000,
+  ourOffer: 275000,
   bridgeClosing: 5500,
   bridgeRate: 10,
   bridgePointsPct: 1,
@@ -127,35 +127,14 @@ function buildFixtureData() {
   const baseWithVal = { ...CHARLOTTE_BASE, value: opexCalc.value };
 
   const offer1A = {
-    id: '22222222-2222-4222-8222-222222222221',
+    id: '22222222-2222-4222-8222-222222222222',
     deal_id: DEAL_ID,
-    structure: 'wrap',
-    name: '1A: Seller financing',
+    structure: 'cash',
+    name: '1A: Bridge (lender) loan',
     is_lead: true,
     sort: 1,
     share_realtor: true,
     share_reviewer: true,
-    share_lender: true,
-    inputs: {
-      price: 325000,
-      note: 275000,
-      rate: 6.5,
-      amortYears: 25,
-      billsFromRent: true,
-      renoFromSeller: true,
-      renoRate: 8,
-      closing: 4500,
-    },
-  };
-  const offer1B = {
-    id: '22222222-2222-4222-8222-222222222222',
-    deal_id: DEAL_ID,
-    structure: 'cash',
-    name: '1B: Bridge (lender) loan',
-    is_lead: false,
-    sort: 2,
-    share_realtor: false,
-    share_reviewer: false,
     share_lender: true,
     inputs: {
       price: 275000,
@@ -165,12 +144,34 @@ function buildFixtureData() {
       closingPct: 2,
     },
   };
+  const offer1B = {
+    id: '22222222-2222-4222-8222-222222222221',
+    deal_id: DEAL_ID,
+    structure: 'wrap',
+    name: '1B: Seller financing',
+    is_lead: false,
+    sort: 2,
+    share_realtor: false,
+    share_reviewer: false,
+    share_lender: false,
+    inputs: {
+      price: 275000,
+      note: 275000,
+      rate: 6.5,
+      amortYears: 25,
+      billsFromRent: true,
+      renoFromSeller: true,
+      renoRate: 8,
+      closing: 4500,
+    },
+  };
 
-  const guide = buildLeadGuide(baseWithVal, CHARLOTTE_PLAN, offer1A, []);
-  const sellerSummary1A = offerSellerSummary(offer1A, baseWithVal, CHARLOTTE_PLAN, [], true);
-  offer1A.seller_summary = { ...sellerSummary1A, guide };
-  offer1B.seller_summary = {
-    ...offerSellerSummary(offer1B, baseWithVal, CHARLOTTE_PLAN, [], true),
+  const guide = buildLeadGuide(baseWithVal, CHARLOTTE_PLAN, offer1B, []);
+  const sellerSummary1B = offerSellerSummary(offer1B, baseWithVal, CHARLOTTE_PLAN, [], true);
+  offer1B.seller_summary = { ...sellerSummary1B, cleanBuyoutPrice: 275000, guide };
+  offer1A.seller_summary = {
+    ...offerSellerSummary(offer1A, baseWithVal, CHARLOTTE_PLAN, [], true),
+    cleanBuyoutPrice: 275000,
     guide,
   };
 
@@ -752,13 +753,17 @@ async function main() {
             const link = sheet.getByRole('link', { name: label, exact: true });
             if (!(await link.isVisible()) || !(await link.getAttribute('href')).endsWith(suffix) || await link.getAttribute('target') !== '_blank' || await link.getAttribute('rel') !== 'noopener noreferrer') failures.push({ view: t.label, check: 'sheet-external-link', detail: label });
           }
-          for (const label of ['Plan 1A', 'Plan 1B', 'Rent Comps']) {
+          const expectedSheetTabs = t.role === 'owner' ? ['Plan 1A', 'Plan 1B', 'Rent Comps'] : ['Plan 1A', 'Rent Comps'];
+          if (t.role !== 'owner' && (await sheet.getByRole('tab', { name: 'Plan 1B', exact: true }).count()) !== 0) {
+            failures.push({ view: t.label, check: 'non-owner-hides-plan-1b', detail: 'Plan 1B tab visible to non-owner' });
+          }
+          for (const label of expectedSheetTabs) {
             await sheet.getByRole('tab', { name: label, exact: true }).click();
             if (await sheet.getByRole('tab', { name: label, exact: true }).getAttribute('aria-selected') !== 'true') failures.push({ view: t.label, check: 'sheet-subtab', detail: label });
             const text = await sheet.innerText();
             if (label !== 'Rent Comps' && (!text.includes('Operating expenses · 14 lines') || !text.includes('Unit 10') || !text.includes('Buyer realtor fee') || !text.includes('$10,000'))) failures.push({ view: t.label, check: 'sheet-content', detail: label });
             if (label !== 'Rent Comps') {
-              const expected = buildProformaSheetData({ base: fixture.base, plan: t.role === 'owner' ? CHARLOTTE_PLAN : null, offer: fixture.offers[0], bridgeOffer: fixture.offers[1], guide: fixture.guide, role: t.role });
+              const expected = buildProformaSheetData({ base: fixture.base, plan: t.role === 'owner' ? CHARLOTTE_PLAN : null, offer: fixture.offers.find((o) => o.structure === 'wrap'), bridgeOffer: fixture.offers.find((o) => o.structure !== 'wrap'), guide: fixture.guide, role: t.role });
               const key = label === 'Plan 1A' ? 'plan1A' : 'plan1B';
               const summary = sheet.getByRole('table', { name: 'Key returns & refi summary', exact: true });
               for (const [name, value] of [

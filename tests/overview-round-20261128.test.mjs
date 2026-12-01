@@ -129,15 +129,15 @@ test('Overview round: Reviewer, Realtor, and Lender fill Overview cleanly with c
     React.createElement(OverviewCompareCard, {
       compare: {
         v: { cashIn: 'Cash in', bring: (t) => `Bring ${t}` },
-        plan1A: { badge: 'Plan 1A', buyerCashIn: 0, sellerPayoff: 418823, cashOutAtRefi: 207062, lines: [] },
-        plan1B: { badge: 'Plan 1B', ratePct: 10, pointsPct: 1, bridgeFees: 11116, bridgePayoff: 417652, cashOutAtRefi: 208234, lines: [] },
+        plan1A: { badge: 'Plan 1A', ratePct: 10, pointsPct: 1, bridgeFees: 11116, bridgePayoff: 417652, cashOutAtRefi: 208234, lines: [] },
+        plan1B: { badge: 'Plan 1B', buyerCashIn: 0, sellerPayoff: 418823, cashOutAtRefi: 207062, lines: [] },
       },
       offerHref: '#offers',
     }),
     React.createElement(OverviewCollapsibleCard, { title: 'Operating numbers', summaryText: '$76,906/yr', dataAttr: 'operating' }, React.createElement('div', null, 'Body')),
     React.createElement(OverviewPlanStepsCard, { steps: [{ title: 'Close & secure' }, { title: 'Renovate' }] }),
   ));
-  assert.match(html, /1A Seller financing · 1B Bridge/);
+  assert.match(html, /1A Bridge · 1B Seller financing/);
   assert.match(html, /aria-expanded="false"/);
   assert.match(html, /Plan steps/);
   assert.doesNotMatch(html, /<p\b|<small\b|<caption\b/);

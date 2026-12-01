@@ -43,6 +43,6 @@ export function buildProformaSheetData(input = {}) {
   const bridge = snapshot.bridgePkg;
   const bridgeFees = bridge.closing + bridge.processing + bridge.points + bridge.drawFeesTotal;
   return { snapshot, withContingency, units, rent, calc, egi, expenseRatio: egi > 0 && calc ? calc.totalExpensesAnnual / egi * 100 : null, expenses: calc ? expenseFields.map(([label, key]) => ({ label, annual: calc[key] })) : [], repairs, bridgeFees,
-    cashAtClosing: { '1a': snapshot.ledger1A.buyerFundedRepairs + snapshot.ledger1A.buyerUpfrontClosing + Math.max(0, Number(input.offer?.inputs?.buyerCash) || 0) + snapshot.realtorFee.closing, '1b': bridge.downPayment + snapshot.realtorFee.closing },
+    cashAtClosing: { '1a': bridge.downPayment + snapshot.realtorFee.closing, '1b': snapshot.ledger1A.buyerFundedRepairs + snapshot.ledger1A.buyerUpfrontClosing + Math.max(0, Number(input.offer?.inputs?.buyerCash) || 0) + snapshot.realtorFee.closing },
   };
 }

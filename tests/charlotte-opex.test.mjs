@@ -23,6 +23,7 @@ import {
 } from '../src/lib/dealmath.js';
 import { computeOpex } from '../src/lib/opex.js';
 import * as opexLib from '../src/lib/opex.js';
+import { buildDealSnapshot } from '../src/lib/dealSnapshot.js';
 import * as glossaryLib from '../src/lib/glossary.js';
 import { buildLeadGuide, overallRepairBudget } from '../src/lib/dealplan.js';
 import { defaultMarketRent, effectiveMarketRange, operatingBreakdownFor, rangeSummary, rangeValue, whatIfGrid, whatIfViews } from '../src/lib/rangeValue.js';
@@ -41,6 +42,7 @@ function loadJsx(file, mocks) {
     if (spec === 'react') return React;
     if (spec === 'react/jsx-runtime') return jsxRuntime;
     if (spec === '../components/ProformaSheetView.jsx') return { __esModule: true, default: () => null };
+    if (spec === '../lib/dealSnapshot.js') return { buildDealSnapshot };
     if (spec in mocks) return mocks[spec];
     return require(spec);
   };

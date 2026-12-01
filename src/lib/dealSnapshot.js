@@ -66,7 +66,8 @@ export function simulateSellerNoteHold({
   };
   const x = offer?.inputs && typeof offer.inputs === 'object' ? offer.inputs : {};
   const isWrap = !offer?.structure || offer.structure === 'wrap';
-  const purchaseOriginal = Math.max(0, num(x.note, num(plan?.sellerLoanBalance, num(commonBase.purchasePrice, 0))));
+  const posVal = (...vals) => { for (const v of vals) { const n = num(v, 0); if (n > 0) return n; } return 0; };
+  const purchaseOriginal = posVal(commonBase.purchasePrice, x.note, x.price, plan?.sellerLoanBalance);
   const purchaseRate = Math.max(0, num(x.rate, 0));
   const purchaseAmortYears = Math.max(0, num(x.amortYears, 0));
   const billsFromRent = Boolean(x.billsFromRent);
@@ -484,7 +485,7 @@ export function buildDealSnapshot({
     contingencyUsed,
   });
 
-  const bridgeInputs = bridgeOffer?.inputs || {};
+  const bridgeInputs = bridgeOffer?.inputs || (offer && offer.structure && offer.structure !== 'wrap' ? offer.inputs : null) || {};
   const contingencyTotal = ledger1A.contingencyTotal;
   const usedCont = ledger1A.contingencyUsed;
   const rawDraws = guide?.holdSchedule?.monthlyWorkDraws;
@@ -656,17 +657,35 @@ export function buildDealSnapshot({
     thresholds,
     plan1A: {
       key: '1a',
-      title: 'Plan 1A: Seller financing',
+      kind: 'bridge',
+      title: 'Plan 1A: Bridge (lender) loan',
+      verdict: verdict1B,
+      rows: built1B.rows,
+      metrics: built1B.metrics,
+    },
+    plan1B: {
+      key: '1b',
+      kind: 'seller',
+      title: 'Plan 1B: Seller financing',
       verdict: verdict1A,
       rows: built1A.rows,
       metrics: built1A.metrics,
     },
-    plan1B: {
-      key: '1b',
-      title: 'Plan 1B: Bridge (lender) loan',
+    bridgePlan: {
+      key: '1a',
+      kind: 'bridge',
+      title: 'Plan 1A: Bridge (lender) loan',
       verdict: verdict1B,
       rows: built1B.rows,
       metrics: built1B.metrics,
+    },
+    sellerPlan: {
+      key: '1b',
+      kind: 'seller',
+      title: 'Plan 1B: Seller financing',
+      verdict: verdict1A,
+      rows: built1A.rows,
+      metrics: built1A.metrics,
     },
   };
 }

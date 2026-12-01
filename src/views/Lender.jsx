@@ -943,7 +943,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
             {offers === null ? <Empty>Loading…</Empty> : !plan ? <Card><Empty>{buyerName()} will share the plan here.</Empty></Card> : (
               <>
                 {lenderCompare?.snapshot && (
-                  <DealSnapshotCard snapshot={lenderCompare.snapshot} />
+                  <DealSnapshotCard snapshot={lenderCompare.snapshot} bridgeOnly />
                 )}
                 {lenderLens === 'private' ? (
                   <Card data-plan="private">
@@ -1066,7 +1066,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                     </div>
                   </Card>
                 ) : (
-                  <Card data-plan="1b">
+                  <Card data-plan="1a">
                     <CardTitle
                       aside={
                         <span className="rounded-full bg-ink px-2.5 py-0.5 text-xs font-medium text-white">
