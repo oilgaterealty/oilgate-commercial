@@ -94,7 +94,7 @@ export function NativeProformaSheet({ base, plan, offer, bridgeOffer, guide, com
               const keys = tabs.map(([k]) => k);
               const next = e.key === 'Home' ? 0 : e.key === 'End' ? keys.length - 1 : e.key === 'ArrowRight' ? (keys.indexOf(tab) + 1) % keys.length : e.key === 'ArrowLeft' ? (keys.indexOf(tab) + keys.length - 1) % keys.length : null;
               if (next !== null) { e.preventDefault(); setTab(keys[next]); document.getElementById(`${id}-${keys[next]}`)?.focus(); }
-            }} className={`min-h-[44px] rounded-full border px-2 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${tab === key ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:bg-paper'}`}>{label}</button>
+            }} className={`min-h-[44px] rounded-full border px-2 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${tab === key ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:bg-paper'}`}><span className="capitalize">{label}</span></button>
         ))}
       </div>
       <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`} tabIndex={0} className="min-w-0 space-y-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink">

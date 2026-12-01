@@ -13,7 +13,7 @@ test('seller page: short cover with PhotoViewer, no intro line, 3 focused tabs',
   assert.doesNotMatch(s, /c\.intro/);
   assert.doesNotMatch(s, /Photos from our visit/);
   assert.match(s, /<JumpNav/);
-  assert.match(s, /\['offer', 'The offer'\],\s*\['loan', 'Your loan'\],\s*\['deal-room', 'Deal room'\]/);
+  assert.match(s, /\['offer', 'The Offer'\],\s*\['loan', 'Your Loan'\],\s*\['deal-room', 'Deal Room'\]/);
   const p = src('src/components/Photos.jsx');
   assert.match(p, /compact \? 'h-20 w-full object-cover sm:h-24'/);
 });

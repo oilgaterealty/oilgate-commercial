@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { sellerAsIsNow } from '../src/lib/dealplan.js';
+
+const base = {
+  rent: 1000, units: 10, valueCapRate: 9, emptyUnitUtilMo: 0,
+  opex: {
+    vacancyPct: 5, wifiAnnual: 1140, taxesAnnual: 13544, camerasAnnual: 200, mgmtHelpAnnual: 1200,
+    snowLawnAnnual: 3000, turnoverAnnual: 1800, insuranceAnnual: 6500, repairsMaintPct: 8, waterBillBackPct: 75,
+    pestControlAnnual: 2400, wifiRentAddPerUnit: 30, legalAccountingAnnual: 1200, reservesPerUnitAnnual: 450,
+    waterSewerTrashAnnual: 12000, rentalRegPerUnitAnnual: 15, commonAreaUtilitiesAnnual: 1800,
+  },
+};
+
+test('as-is value: $0 empty, and the literal (negative) value with one unit rented', () => {
+  const r = sellerAsIsNow(base, {});
+  assert.equal(r.valueEmpty, 0);
+  // 1 unit at $1,030 less 5% vacancy + water bill-back − full building costs = −$33,731/yr ÷ 9%.
+  assert.equal(r.valueOneUnit, -374787);
+  assert.ok(r.valueLines.some((l) => /Unit 9/.test(l)));
+});
+
+test('monthly loss is the empty building’s own bills, not our plan extras', () => {
+  const r = sellerAsIsNow(base, {});
+  // taxes 13,544 + insurance 6,500 + common utilities 1,800 + snow/lawn 3,000 + registration 150 = 24,994/yr.
+  assert.equal(r.monthlyLoss, 2083);
+  assert.ok(!r.lossLines.some((l) => /Wi-Fi|camera|management/i.test(l)));
+});
+
+test('no rent or no operating costs: nothing is made up', () => {
+  assert.equal(sellerAsIsNow({ ...base, rent: 0 }, {}), null);
+  assert.equal(sellerAsIsNow({ rent: 1000 }, {}), null);
+});
+
+test('seller offer card shows price "(or whatever you owe)", worth today and red monthly loss, and drops the old tiles', () => {
+  const src = readFileSync(new URL('../src/views/Seller.jsx', import.meta.url), 'utf8');
+  assert.match(src, /\(or whatever you owe\)/);
+  assert.match(src, /What it’s worth today/);
+  assert.match(src, /You’re losing each month/);
+  assert.match(src, /border-red-300 bg-red-50/);
+  for (const gone of ['Parcels & tenants', 'current occupants', 'Seller note held by you', "label: 'Existing Fahey loan'"]) {
+    assert.ok(!src.includes(gone), gone);
+  }
+  assert.match(src, /'asIsNow'/);
+  const sql = readFileSync(new URL('../supabase/migrations/0053_seller_as_is_now.sql', import.meta.url), 'utf8');
+  assert.match(sql, /'asIsNow'/);
+});

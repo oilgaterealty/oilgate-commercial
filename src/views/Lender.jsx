@@ -248,10 +248,10 @@ function PrivateReturnCard({ pkg, totalFunds = null }) {
 
 const SECTIONS = [
   ['overview', 'Overview'],
-  ['terms', 'Your terms'],
-  ['plan', 'The plan'],
+  ['terms', 'Your Terms'],
+  ['plan', 'The Plan'],
   ['sheet', 'Sheet'],
-  ['deal-room', 'Deal room'],
+  ['deal-room', 'Deal Room'],
 ];
 
 const PANEL_ALIASES = {
@@ -617,7 +617,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                   active ? 'bg-ink text-white shadow-sm' : 'text-ink-soft hover:text-ink'
                 }`}
               >
-                {item.label}
+                <span className="capitalize">{item.label}</span>
               </button>
             );
           })}

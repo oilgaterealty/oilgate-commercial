@@ -221,7 +221,7 @@ try {
 
   // 1. SELLER
   const { page: seller } = await pageFor('seller');
-  await expect(seller.getByRole('button', { name: 'Table view', exact: true })).toBeVisible();
+  await expect(seller.getByRole('button', { name: 'Table View', exact: true })).toBeVisible();
   await expect(seller.getByRole('columnheader', { name: /Option [ABC]/ })).toHaveCount(3);
   for (const hidden of ['Walkthrough', 'Tenants', 'Comps', 'Strategy ideas', 'QA Private Strategy']) {
     await expect(seller.getByText(hidden, { exact: false })).toHaveCount(0);
@@ -235,7 +235,7 @@ try {
   await expect(seller.getByPlaceholder('Write a message')).toHaveValue('');
   await seller.getByLabel('Upload files', { exact: true }).setInputFiles({ name: 'qa-seller.txt', mimeType: 'text/plain', buffer: Buffer.from('QA seller upload') });
   await expect(seller.getByText('1 file uploaded.', { exact: true })).toBeVisible();
-  await seller.getByRole('button', { name: 'Card view', exact: true }).click();
+  await seller.getByRole('button', { name: 'Card View', exact: true }).click();
   await seller.getByRole('button', { name: 'This one looks good', exact: true }).first().click();
   await expect(seller.getByText('Your pick', { exact: true })).toBeVisible();
   expect(await seller.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -450,7 +450,7 @@ try {
 
   // Realtor other tabs: Offers, Photos, Messages, Files, Seller activity
   await realtor.getByRole('link', { name: 'Offers', exact: true }).click();
-  await expect(realtor.getByRole('button', { name: 'Table view', exact: true })).toBeVisible();
+  await expect(realtor.getByRole('button', { name: 'Table View', exact: true })).toBeVisible();
   await realtor.getByRole('link', { name: 'Photos', exact: true }).click();
   await realtor.getByRole('link', { name: 'Messages', exact: true }).click();
   await realtor.getByRole('button', { name: /LaVante/ }).first().click();
@@ -490,7 +490,7 @@ try {
   for (const hidden of ['Walkthrough', 'Tenants', 'Comps', 'Strategy ideas']) {
     await expect(lender.getByRole('link', { name: hidden, exact: true })).toHaveCount(0);
   }
-  await expect(lender.getByText('The plan', { exact: true }).first()).toBeVisible();
+  await expect(lender.getByText('The Plan', { exact: true }).first()).toBeVisible();
   await lender.getByRole('button', { name: 'Randomize', exact: true }).click();
   await lender.getByRole('tab', { name: 'Traditional', exact: true }).click();
   await lender.getByLabel('Maximum LTV', { exact: true }).fill('QA 70%');

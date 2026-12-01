@@ -55,7 +55,7 @@ test('realtor overview: short phone-first overview with cover, lead offer, units
 test('lender page: no unit-by-unit table, identical views merge, terms before the plan, no buyer net in shared tables', async () => {
   const { mergeViews } = await import('../src/components/RentValue.jsx').catch(() => ({}));
   const lender = read('src/views/Lender.jsx');
-  assert.ok(lender.indexOf("['terms', 'Your terms']") < lender.indexOf("['plan', 'The plan']"));
+  assert.ok(lender.indexOf("['terms', 'Your Terms']") < lender.indexOf("['plan', 'The Plan']"));
   assert.ok(lender.indexOf('id="sec-terms"') < lender.indexOf('id="sec-plan"'));
   assert.match(read('src/components/UnitsRentedGuide.jsx'), /\{!shared && <th scope="col" className="px-3 py-2\.5">\{v\.youNet\}<\/th>\}/);
   assert.match(read('src/components/RentValue.jsx'), /export function mergeViews/);

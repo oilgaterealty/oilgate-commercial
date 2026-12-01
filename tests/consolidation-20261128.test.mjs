@@ -47,26 +47,26 @@ const SHELL_MOCK = {
 
 test('Section 1: consolidated tab lists match brief for every role and keep JumpNav highlighting Overview when InPagePanel opens', () => {
   const owner = read('src/views/Owner.jsx');
-  assert.match(owner, /\['overview', 'Overview'\],\s*\['offers', 'Offers'\],\s*\['walkthrough', 'Walkthrough'\],\s*\['tenants', 'Tenants'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Deal room'\]/);
+  assert.match(owner, /\['overview', 'Overview'\],\s*\['offers', 'Offers'\],\s*\['walkthrough', 'Walkthrough'\],\s*\['tenants', 'Tenants'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Deal Room'\]/);
   assert.doesNotMatch(owner, /\['plans', 'Plans'\]/);
   assert.match(owner, /const active = panel \? 'overview' :/);
 
   const realtor = read('src/views/Realtor.jsx');
-  assert.match(realtor, /const SECTIONS = \[\s*\['overview', 'Overview'\],\s*\['offers', 'The offer'\],\s*\['walkthrough', 'Walkthrough'\],\s*\['deal-room', 'Deal room'\],\s*\];/);
+  assert.match(realtor, /const SECTIONS = \[\s*\['overview', 'Overview'\],\s*\['offers', 'The Offer'\],\s*\['walkthrough', 'Walkthrough'\],\s*\['deal-room', 'Deal Room'\],\s*\];/);
   assert.match(realtor, /const navActive = panel \? 'overview' : activeSection;/);
 
   const lender = read('src/views/Lender.jsx');
-  assert.match(lender, /const SECTIONS = \[\s*\['overview', 'Overview'\],\s*\['terms', 'Your terms'\],\s*\['plan', 'The plan'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Deal room'\],\s*\];/);
+  assert.match(lender, /const SECTIONS = \[\s*\['overview', 'Overview'\],\s*\['terms', 'Your Terms'\],\s*\['plan', 'The Plan'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Deal Room'\],\s*\];/);
   assert.doesNotMatch(lender, /\['what-if'|id="sec-what-if"|LenderWhatIf/);
   assert.match(lender, /const navActive = panel \? 'overview' : activeSection;/);
 
   const reviewer = read('src/views/Reviewer.jsx');
-  assert.match(reviewer, /\['overview', 'Overview'\],\s*\['offers', 'The offer'\],\s*\['comps', 'Comps'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Deal room'\]/);
+  assert.match(reviewer, /\['overview', 'Overview'\],\s*\['offers', 'The Offer'\],\s*\['comps', 'Comps'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Deal Room'\]/);
   assert.match(reviewer, /\['overview', 'Overview'\]/);
   assert.match(reviewer, /const navActive = panel \? 'overview' : activeSection;/);
 
   const seller = read('src/views/Seller.jsx');
-  assert.match(seller, /\['offer', 'The offer'\],\s*\['loan', 'Your loan'\],\s*\['deal-room', 'Deal room'\]/);
+  assert.match(seller, /\['offer', 'The Offer'\],\s*\['loan', 'Your Loan'\],\s*\['deal-room', 'Deal Room'\]/);
 
   const dealRoom = read('src/views/DealRoom.jsx');
   assert.match(dealRoom, /data-settings-gear="true"/);

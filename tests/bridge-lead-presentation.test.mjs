@@ -6,9 +6,9 @@ test('Seller.jsx presents Clean Buyout upfront, Buyer-paid 3% commission, collap
   const src = readFileSync('src/views/Seller.jsx', 'utf8');
   assert.match(src, /The offer: Clean Buyout/);
   assert.match(src, /Buyer covers the 3% realtor commission — you pay \$0/);
-  assert.match(src, /Alt offer: Seller financing/);
+  assert.match(src, /Alt Offer: Seller Financing/);
   assert.match(src, /data-alt-seller-financing-toggle/);
-  assert.match(src, /\['seller-financing', 'Alt offer', 0, 'gold-ring'\]/);
+  assert.match(src, /\['seller-financing', 'Alt Offer', 0, 'gold-text'\]/);
   assert.doesNotMatch(src, /\bbridge\b|Plan 1B|\b1B\b|\byour pay\b|realtorFee|buyer agent fee/i);
 });
 

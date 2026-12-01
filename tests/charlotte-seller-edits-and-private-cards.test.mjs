@@ -55,7 +55,7 @@ test('Seller.jsx and Realtor.jsx remove 8-of-10 vacancy copy and use 9-or-10 vac
   assert.match(realtorSrc, /9–10\s+vacant\s+turned\s+rent-ready/);
 });
 
-test('JumpNav renders Alt offer as a less-round gold-ring tab with compact mobile padding', () => {
+test('JumpNav renders Alt Offer as a normal pill with gold text that fills blue when picked', () => {
   const { JumpNav } = loadJsx('src/components/Shell.jsx', {
     '../lib/people.js': { buyerTag: () => 'Buyer', sellerTag: () => 'Seller', viewingRole: () => 'seller' },
     '../lib/supabase.js': { supabase: {} },
@@ -66,10 +66,10 @@ test('JumpNav renders Alt offer as a less-round gold-ring tab with compact mobil
 
   const html = renderToStaticMarkup(React.createElement(JumpNav, {
     sections: [
-      ['offer', 'The offer', 0],
-      ['loan', 'Your loan', 0],
-      ['deal-room', 'Deal room', 2],
-      ['seller-financing', 'Alt offer', 0, 'gold-ring'],
+      ['offer', 'The Offer', 0],
+      ['loan', 'Your Loan', 0],
+      ['deal-room', 'Deal Room', 2],
+      ['seller-financing', 'Alt Offer', 0, 'gold-text'],
     ],
     active: 'offer',
     onJump: () => {},
@@ -78,13 +78,28 @@ test('JumpNav renders Alt offer as a less-round gold-ring tab with compact mobil
   }));
 
   assert.match(html, /data-nav-key="seller-financing"/);
-  assert.match(html, /data-nav-variant="gold-ring"/);
-  assert.match(html, />Alt offer</);
+  assert.match(html, /data-nav-variant="gold-text"/);
+  assert.match(html, />Alt Offer</);
   assert.doesNotMatch(html, /Alternative:\s*Seller/);
   const goldTag = html.match(/<a[^>]*data-nav-key="seller-financing"[^>]*>/)?.[0] || '';
-  assert.match(goldTag, /\brounded-lg\b/);
-  assert.doesNotMatch(goldTag, /\brounded-full\b/);
-  assert.match(goldTag, /\bbg-transparent\b/);
+  const plainTag = html.match(/<a[^>]*data-nav-key="loan"[^>]*>/)?.[0] || '';
+  // Same pill shape and border as the other tabs; only the text is gold. No gold ring or outline.
+  assert.match(goldTag, /\brounded-full\b/);
+  assert.match(goldTag, /\bborder-line\b/);
+  assert.match(goldTag, /\btext-amber-600\b/);
+  assert.doesNotMatch(goldTag, /border-amber|ring-amber|ring-2|bg-transparent/);
+  assert.match(plainTag, /\bborder-line\b/);
+
+  const picked = renderToStaticMarkup(React.createElement(JumpNav, {
+    sections: [['offer', 'The Offer', 0], ['seller-financing', 'Alt offer', 0, 'gold-text']],
+    active: 'seller-financing', onJump: () => {}, base: '#/d/charlotte', preview: false,
+  }));
+  const pickedTag = picked.match(/<a[^>]*data-nav-key="seller-financing"[^>]*>/)?.[0] || '';
+  // Picked: same blue (ink) fill as every other tab, gold text kept.
+  assert.match(pickedTag, /\bbg-ink\b/);
+  assert.match(pickedTag, /\btext-amber-300\b/);
+  // Tab pills title-case their labels (CSS capitalize) even if a source label is lowercase.
+  assert.match(pickedTag, /\bcapitalize\b/);
 });
 
 test('ExecutionPlanCard sanitizes legacy Step 2 copy, keeps $2,750 eviction budget on Unit 3, and expands/collapses Step 2', () => {

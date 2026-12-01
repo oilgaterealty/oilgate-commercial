@@ -1066,9 +1066,9 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
       {model.error && <p role="alert" className="text-sm text-red-700">{model.error}</p>}
       {!owner && <SendWhatIf deal={deal} me={me} role={role} preview={preview} model={model} />}
       <div className="flex flex-wrap items-center gap-2" aria-label="Offer layout">
-        {owner && <Button kind={view === 'table' ? 'primary' : 'secondary'} onClick={() => setView('table')} aria-pressed={view === 'table'}>Table view</Button>}
-        <Button kind={view === 'cards' ? 'primary' : 'secondary'} onClick={() => setView('cards')} aria-pressed={view === 'cards'}>{owner ? 'Card view' : 'Lead offer'}</Button>
-        <Button kind={showEdit ? 'primary' : 'secondary'} onClick={() => setView('edit')} aria-pressed={showEdit}>{owner ? 'Edit terms' : 'Try different terms'}</Button>
+        {owner && <Button kind={view === 'table' ? 'primary' : 'secondary'} onClick={() => setView('table')} aria-pressed={view === 'table'}>Table View</Button>}
+        <Button kind={view === 'cards' ? 'primary' : 'secondary'} onClick={() => setView('cards')} aria-pressed={view === 'cards'}>{owner ? 'Card View' : 'Lead Offer'}</Button>
+        <Button kind={showEdit ? 'primary' : 'secondary'} onClick={() => setView('edit')} aria-pressed={showEdit}>{owner ? 'Edit Terms' : 'Try Different Terms'}</Button>
         {owner && sortedOffers.length > 0 && (
           <label className="flex min-h-[40px] items-center gap-2 rounded-full border border-ink bg-white py-1 pl-4 pr-1 text-sm font-semibold">
             Lead offer

@@ -19,7 +19,7 @@ export const LENDER_PROGRAMS = {
 const LENDER_BOARD_LABELS = {
   ...LENDER_PROGRAMS,
   both: { label: 'Bridge & DSCR' },
-  hard: { label: 'Hard money' },
+  hard: { label: 'Hard Money' },
   traditional: { label: 'Traditional' },
 };
 
@@ -832,7 +832,7 @@ export default function LenderTerms({
                       active ? 'bg-ink text-white' : 'text-ink-soft hover:text-ink'
                     }`}
                   >
-                    {x.label}
+                    <span className="capitalize">{x.label}</span>
                   </button>
                 );
               })}

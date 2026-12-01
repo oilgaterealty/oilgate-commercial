@@ -215,7 +215,7 @@ export function DealRoomPanel({ tabs = [], active, onSelect, children }) {
                 isActive ? 'bg-ink text-white shadow-sm' : 'text-ink-soft hover:text-ink'
               }`}
             >
-              <span>{t.label}</span>
+              <span className="capitalize">{t.label}</span>
               {badge > 0 && (
                 <span className={`inline-flex min-w-[18px] items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
                   isActive ? 'bg-warm text-ink' : 'bg-ink text-white'
@@ -227,7 +227,7 @@ export function DealRoomPanel({ tabs = [], active, onSelect, children }) {
           );
         })}
       </div>
-      <div role="tabpanel" aria-label={tabs.find((t) => t.key === active)?.label || 'Deal room'}>
+      <div role="tabpanel" aria-label={tabs.find((t) => t.key === active)?.label || 'Deal Room'}>
         {children}
       </div>
     </div>

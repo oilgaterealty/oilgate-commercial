@@ -133,9 +133,9 @@ const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
 
 const SECTIONS = [
   ['overview', 'Overview'],
-  ['offers', 'The offer'],
+  ['offers', 'The Offer'],
   ['walkthrough', 'Walkthrough'],
-  ['deal-room', 'Deal room'],
+  ['deal-room', 'Deal Room'],
 ];
 
 const PANEL_ALIASES = {

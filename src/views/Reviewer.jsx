@@ -269,10 +269,10 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
     ? [['overview', 'Overview']]
     : [
         ['overview', 'Overview'],
-        ['offers', 'The offer'],
+        ['offers', 'The Offer'],
         ['comps', 'Comps'],
         ['sheet', 'Sheet'],
-        ['deal-room', 'Deal room'],
+        ['deal-room', 'Deal Room'],
       ];
   const basePath = preview ? `#/d/${deal.slug}/view/${role}` : `#/d/${deal.slug}`;
   const { activeSection, jumpTo: scrollJumpTo } = useSectionScroll(tab, sections, {

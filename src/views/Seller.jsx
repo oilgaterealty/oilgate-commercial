@@ -20,16 +20,16 @@ const LEVELS = [
 ];
 
 const SECTIONS = [
-  ['offer', 'The offer'],
-  ['loan', 'Your loan'],
-  ['deal-room', 'Deal room'],
-  ['seller-financing', 'Alt offer', 0, 'gold-ring'],
+  ['offer', 'The Offer'],
+  ['loan', 'Your Loan'],
+  ['deal-room', 'Deal Room'],
+  ['seller-financing', 'Alt Offer', 0, 'gold-text'],
 ];
 
 const SAFE_SELLER_SUMMARY_KEYS = new Set([
   'version', 'locked', 'title', 'intro', 'sellerTable', 'sellerCoveredAt',
   'refiLine', 'terms', 'steps', 'stepBudgets', 'laundryItems', 'paperworkItems',
-  'billsFromRent', 'renoFromSeller', 'cleanBuyoutPrice',
+  'billsFromRent', 'renoFromSeller', 'cleanBuyoutPrice', 'asIsNow',
 ]);
 
 export function pickSafeSellerSummary(raw) {
@@ -42,9 +42,21 @@ export function pickSafeSellerSummary(raw) {
 }
 
 
+const signed = (v) => (v < 0 ? '−$' : '$') + Math.round(Math.abs(v)).toLocaleString('en-US');
+
+// Only plain numbers and short text lines reach the seller page.
+function safeAsIsNow(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const valueOneUnit = +raw.valueOneUnit;
+  const monthlyLoss = +raw.monthlyLoss;
+  if (!Number.isFinite(valueOneUnit) || !Number.isFinite(monthlyLoss)) return null;
+  const lines = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string').slice(0, 8) : []);
+  return { valueOneUnit, monthlyLoss, valueLines: lines(raw.valueLines), lossLines: lines(raw.lossLines) };
+}
+
 const fmtPrice = (v) => (Number.isFinite(+v) && +v > 0 ? '$' + Math.round(+v).toLocaleString('en-US') : '$275,000');
 
-function CleanBuyoutCard({ price, preview, onAsk }) {
+export function CleanBuyoutCard({ price, asIsNow, preview, onAsk }) {
   const [asking, setAsking] = useState(false);
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
@@ -59,14 +71,14 @@ function CleanBuyoutCard({ price, preview, onAsk }) {
       if (!err) { setQuestion(''); setAsking(false); }
     } finally { setBusy(false); }
   };
+  const now = safeAsIsNow(asIsNow);
   const terms = [
-    { label: 'Purchase price', primary: fmtPrice(price), detail: 'Pays off your remaining Fahey Bank note in full — clean walk-away' },
-    { label: 'Existing Fahey loan', primary: 'Paid off 1st', detail: 'Whatever is left on your note is wired off directly through title' },
-    { label: 'Seller note held by you', primary: '$0 seller note', detail: 'No seller financing and no 2nd-position exposure' },
-    { label: 'Realtor commission', primary: 'Buyer pays 3%', detail: 'You pay $0 out of pocket at closing' },
-    { label: 'Repairs & code items', primary: '$0 from you', detail: 'Strict as-is sale — no repair credits or holdbacks' },
-    { label: 'Parcels & tenants', primary: '10 units as-is', detail: 'Both parcels (6801234 & 6807893) + current occupants' },
-  ];
+    { key: 'price', label: 'Purchase price', primary: fmtPrice(price), aside: '(or whatever you owe)', detail: 'Pays off your Fahey Bank note in full at closing — clean walk-away' },
+    now && { key: 'worth', label: 'What it’s worth today', primary: `$0 to ${signed(now.valueOneUnit)}`, detail: `$0 empty. ${signed(now.valueOneUnit)} if 1 unit is rented, because rent can’t cover the building’s costs. We don’t know if Unit 9 is paying rent.`, lines: now.valueLines },
+    now && { key: 'loss', label: 'You’re losing each month', primary: `−${signed(now.monthlyLoss)}/mo`, detail: 'If Unit 9 isn’t paying: taxes, insurance, utilities, snow & lawn and city registration, before your loan payment.', lines: now.lossLines, bleed: true },
+    { key: 'commission', label: 'Realtor commission', primary: 'Buyer pays 3%', detail: 'You pay $0 out of pocket at closing' },
+    { key: 'repairs', label: 'Repairs & code items', primary: '$0 from you', detail: 'Strict as-is sale — no repair credits or holdbacks' },
+  ].filter(Boolean);
   const reasons = [
     ['Whatever is left on your Fahey Bank note is paid off in full at closing', 'Your remaining first-mortgage balance is satisfied directly through the title company on closing day so you walk away completely clean with zero mortgage debt and zero second-position risk.'],
     ['True net walk-away ($0 commission, $0 repairs, $0 note held)', 'Buyer covers the 3% realtor commission and takes both parcels strictly as-is, with no pre-closing work, inspection re-trades, or escrow holdbacks.'],
@@ -79,12 +91,27 @@ function CleanBuyoutCard({ price, preview, onAsk }) {
         <CardTitle center>The offer: Clean Buyout</CardTitle>
         <div className="space-y-3">
           <dl data-offer-terms className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
-            {terms.map((t) => (
-              <div key={t.label} className="rounded-xl border border-line bg-paper/80 p-3.5 text-left sm:p-4">
-                <dt className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft">{t.label}</dt>
-                <dd className="mt-1.5 text-ink">
-                  <span className="block font-display text-lg font-bold leading-tight tabular-nums sm:text-xl">{t.primary}</span>
-                  <span className="mt-0.5 block text-xs leading-snug text-ink-soft">{t.detail}</span>
+            {terms.map((t, i) => (
+              <div
+                key={t.key}
+                data-offer-term={t.key}
+                className={`rounded-xl border p-3.5 text-left sm:p-4 ${t.bleed ? 'border-red-300 bg-red-50' : 'border-line bg-paper/80'} ${terms.length % 2 === 1 && i === terms.length - 1 ? 'col-span-2 sm:col-span-1' : ''}`}
+              >
+                <dt className={`text-[11px] font-semibold uppercase tracking-wider ${t.bleed ? 'text-red-700' : 'text-ink-soft'}`}>{t.label}</dt>
+                <dd className={`mt-1.5 ${t.bleed ? 'text-red-700' : 'text-ink'}`}>
+                  <span className="block font-display text-lg font-bold leading-tight tabular-nums sm:text-xl">
+                    {t.primary}
+                    {t.aside && <span className="ml-1 align-middle font-sans text-xs font-semibold text-ink-soft sm:text-sm">{t.aside}</span>}
+                  </span>
+                  <span className={`mt-0.5 block text-xs leading-snug ${t.bleed ? 'text-red-800' : 'text-ink-soft'}`}>{t.detail}</span>
+                  {t.lines?.length > 0 && (
+                    <details className="mt-1.5 text-xs">
+                      <summary className={`cursor-pointer font-semibold ${t.bleed ? 'text-red-800' : 'text-ink'}`}>See the math</summary>
+                      <ul className={`mt-1 space-y-0.5 leading-snug ${t.bleed ? 'text-red-800' : 'text-ink-soft'}`}>
+                        {t.lines.map((l) => <li key={l}>{l}</li>)}
+                      </ul>
+                    </details>
+                  )}
                 </dd>
               </div>
             ))}
@@ -126,7 +153,7 @@ function CleanBuyoutCard({ price, preview, onAsk }) {
   );
 }
 
-function AsIsRealityCard({ onOpenAlternative }) {
+export function AsIsRealityCard({ onOpenAlternative }) {
   const realities = [
     ['9 or 10 vacant units continue draining monthly expenses', 'With 9 of 10 or 10 of 10 apartments sitting unrented (and no way to assume income is coming in — Unit 9 is the only unit that might possibly produce any rent, which is unknown), property taxes, commercial multi-peril insurance, common and vacant-unit utilities, snow and lawn care, and City of Akron rental registrations continue coming out of pocket every month.'],
     ['Possible Unit 3 & Unit 10 evictions plus renovations remain ahead', 'Handling possible evictions in Unit 3 and Unit 10, contractor schedules, code items, and funding make-ready work across 9 or 10 empty units stays on your shoulders before regular market rent can start coming in — without assuming Unit 9 is occupied or must be vacated.'],
@@ -143,7 +170,7 @@ function AsIsRealityCard({ onOpenAlternative }) {
           </li>
         ))}
       </ul>
-      <div className="mt-4 rounded-2xl border border-amber-300/80 bg-paper/60 p-3.5 sm:p-4">
+      <div className="mt-4 rounded-2xl border border-line bg-paper/60 p-3.5 sm:p-4">
         <p className="text-sm leading-relaxed text-ink">
           If instead of breaking even on your mortgage payoff at closing, you want to start earning monthly income on it over the next 8–12 months before full payoff, view the seller-financed structure:
         </p>
@@ -153,9 +180,9 @@ function AsIsRealityCard({ onOpenAlternative }) {
             data-alt-seller-financing-toggle
             data-alt-seller-financing-cta
             onClick={onOpenAlternative}
-            className="inline-flex min-h-[40px] items-center justify-center rounded-lg border-2 border-amber-500 bg-transparent px-4 py-2 text-sm font-semibold text-ink transition hover:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-400/60"
+            className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-amber-600 transition hover:border-ink hover:text-amber-700 active:border-ink active:bg-ink active:text-amber-300"
           >
-            Alt offer: Seller financing →
+            Alt Offer: Seller Financing →
           </button>
         </div>
       </div>
@@ -290,7 +317,7 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
       <section id="sec-offer" data-section="offer" className="scroll-mt-20 space-y-3">
         <Cover items={gallery.items} compact flatGrid open={photoViewerOpen} onOpenChange={setPhotoViewerOpen} />
 
-        <CleanBuyoutCard price={cleanBuyoutPrice} preview={preview} onAsk={(q) => sendToOwner(deal, me, 'seller', q, 'Offer question')} />
+        <CleanBuyoutCard price={cleanBuyoutPrice} asIsNow={rawSummary?.asIsNow} preview={preview} onAsk={(q) => sendToOwner(deal, me, 'seller', q, 'Offer question')} />
 
         <ExecutionPlanCard content={c} summary={summary || rawSummary} sellerOnly cleanBuyout />
 
@@ -344,7 +371,7 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
             onAsk={(q) => sendToOwner(deal, me, 'seller', q, 'Offer question')}
           />
         ) : (
-          <Card><CardTitle>Alt offer: Seller financing</CardTitle><Empty>Seller financing terms are being updated.</Empty></Card>
+          <Card><CardTitle>Alt Offer: Seller Financing</CardTitle><Empty>Seller financing terms are being updated.</Empty></Card>
         )}
 
         <SellerProtectionsCard content={c} defaultOpen />

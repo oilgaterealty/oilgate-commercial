@@ -106,15 +106,11 @@ export function JumpNav({ sections, active, onJump, base, preview }) {
         className="nav-tabs flex w-full max-w-full flex-nowrap items-center gap-1 overflow-x-auto sm:gap-1.5"
       >
         {sections.map(([k, label, badge, variant]) => {
-          const isGoldRing = variant === 'gold-ring';
-          const pillStyle = isGoldRing
-            ? (active === k
-                ? 'border-2 border-amber-500 bg-transparent font-semibold text-ink ring-2 ring-amber-400/50'
-                : 'border-2 border-amber-500 bg-transparent text-ink hover:border-amber-600')
-            : (active === k
-                ? 'border border-ink bg-ink text-white'
-                : 'border border-line bg-white text-ink-soft hover:border-ink hover:text-ink');
-          const shapeClass = isGoldRing ? 'rounded-lg' : 'rounded-full';
+          // Alt offer tab: same pill and same blue fill when picked as every other tab; only its text is gold.
+          const isGoldText = variant === 'gold-text';
+          const pillStyle = active === k
+            ? `border border-ink bg-ink ${isGoldText ? 'font-semibold text-amber-300' : 'text-white'}`
+            : `border border-line bg-white ${isGoldText ? 'font-semibold text-amber-600 hover:border-ink hover:text-amber-700' : 'text-ink-soft hover:border-ink hover:text-ink'}`;
           return (
             <a
               key={k}
@@ -126,12 +122,12 @@ export function JumpNav({ sections, active, onJump, base, preview }) {
                 onJump(k, base);
               }}
               aria-current={active === k ? 'location' : undefined}
-              className={`inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap ${shapeClass} px-2 py-1 text-[11px] font-medium transition sm:gap-1.5 sm:px-3 sm:text-sm ${pillStyle}`}
+              className={`inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 capitalize py-1 text-[11px] font-medium transition sm:gap-1.5 sm:px-3 sm:text-sm ${pillStyle}`}
             >
               <span>{label}</span>
               {badge > 0 && (
                 <span className={`inline-flex min-w-[16px] items-center justify-center rounded-full px-1.5 py-0.2 text-[10px] font-semibold tabular-nums ${
-                  active === k && !isGoldRing ? 'bg-warm text-ink' : 'bg-ink text-white'
+                  active === k ? 'bg-warm text-ink' : 'bg-ink text-white'
                 }`}>
                   {badge}
                 </span>

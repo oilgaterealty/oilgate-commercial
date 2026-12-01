@@ -199,9 +199,9 @@ test('contingency counts in the seller renovation note only if used', () => {
 test('seller page uses 3 focused tabs (The offer, Your loan, Deal room) with Cover PhotoViewer, DealRoomPanel, and Photos exports PhotoGrid', () => {
   const src = readFileSync(join(root, 'src/views/Seller.jsx'), 'utf8');
   assert.match(src, /<JumpNav/);
-  assert.match(src, /'The offer'/);
-  assert.match(src, /'Your loan'/);
-  assert.match(src, /'Deal room'/);
+  assert.match(src, /'The Offer'/);
+  assert.match(src, /'Your Loan'/);
+  assert.match(src, /'Deal Room'/);
   assert.doesNotMatch(src, /role="tab"[^>]*>Photos/);
   assert.match(src, /<Cover items=\{gallery\.items\} compact flatGrid open=\{photoViewerOpen\} onOpenChange=\{setPhotoViewerOpen\} \/>/);
   assert.match(src, /<DealRoomPanel/);

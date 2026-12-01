@@ -2247,8 +2247,61 @@ export function buildLeadGuide(baseIn = {}, planIn = {}, offerIn = {}, _comps = 
   };
 }
 
+const signedMoney = (v) => (v < 0 ? '−$' : '$') + Math.round(Math.abs(v)).toLocaleString('en-US');
+
+// What the building is literally worth to the seller today, from the deal's own numbers.
+// Empty, it earns nothing, so it is worth $0. With one unit rented (we don't know if Unit 9
+// pays), value = yearly NOI ÷ cap rate, shown as-is even when negative. Monthly loss is the
+// bills an empty building still costs its owner, before their own loan payment.
+export function sellerAsIsNow(baseIn = {}, planIn = {}) {
+  const opex = resolveOpex(baseIn, planIn);
+  if (!opex) return null;
+  const units = Math.max(1, Math.round(num(baseIn?.units, 10)));
+  const rent = Math.max(0, num(baseIn?.rent, 0));
+  if (!(rent > 0)) return null;
+  const capRate = resolveCapRate(baseIn?.valueCapRate ?? opex.capRate);
+  // As-is there are no laundry machines yet, so laundry is left out.
+  const one = computeOpex({ opex, laundry: null, units, rentedUnits: 1, grossRentMonthly: rent, applyVacancy: true, capRate });
+  if (!one) return null;
+  const valueOneUnit = Math.round(one.noiAnnual / (capRate / 100));
+  const unitRentMo = rent + Math.max(0, num(opex.wifiRentAddPerUnit, 0));
+  const emptyUtilAnnual = units * Math.max(0, num(baseIn?.emptyUnitUtilMo, 0)) * 12;
+  const bills = [
+    ['Property taxes', opex.taxesAnnual],
+    ['Insurance', opex.insuranceAnnual],
+    ['Common-area utilities', opex.commonAreaUtilitiesAnnual + emptyUtilAnnual],
+    ['Snow and lawn', opex.snowLawnAnnual],
+    ['City rental registration', units * opex.rentalRegPerUnitAnnual],
+  ].filter(([, a]) => a > 0);
+  const lossAnnual = bills.reduce((s, [, a]) => s + a, 0);
+  const monthlyLoss = Math.round(lossAnnual / 12);
+  return {
+    valueEmpty: 0,
+    valueOneUnit,
+    oneUnitRentMo: Math.round(unitRentMo),
+    capRate,
+    valueLines: [
+      `Empty: no rent, so the building is worth $0.`,
+      `1 unit rented at ${signedMoney(unitRentMo)}/mo: ${signedMoney(one.noiAnnual)}/yr after the building's costs ÷ ${capRate}% = ${signedMoney(valueOneUnit)}.`,
+      'We don’t know if Unit 9 is paying rent.',
+    ],
+    monthlyLoss,
+    lossLines: [
+      ...bills.map(([label, a]) => `${label}: ${signedMoney(a / 12)}/mo`),
+      'Before your Fahey Bank loan payment and water.',
+    ],
+  };
+}
+
+export function buildSellerSummary(offer, result, opts = {}) {
+  const summary = buildSellerSummaryCore(offer, result, opts);
+  if (!summary) return summary;
+  const asIsNow = sellerAsIsNow({ ...(result?.operating?.b || {}), ...(opts.base || {}) }, result?.plan || {});
+  return asIsNow ? { ...summary, asIsNow } : summary;
+}
+
 // Build plain-English seller_summary JSONB (owner-only; never embeds option letters, buyer returns, or upside).
-export function buildSellerSummary(offer, result, { base = {}, comps = [] } = {}) {
+function buildSellerSummaryCore(offer, result, { base = {}, comps = [] } = {}) {
   const x = result.inputs;
   const b = result.operating.b;
   const plan = result.plan;
