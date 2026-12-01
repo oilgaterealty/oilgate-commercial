@@ -9,7 +9,8 @@ import { appendLensToHash, normalizeLenderLens } from '../lib/lenderLens.js';
 
 const Owner = import.meta.env.VITE_SITE_KIND === 'public' || import.meta.env.VITE_SITE_KIND === 'seller' ? null : lazy(() => import('./Owner.jsx'));
 const Realtor = import.meta.env.VITE_SITE_KIND === 'seller' ? null : lazy(() => import('./Realtor.jsx'));
-const Seller = import.meta.env.VITE_SITE_KIND === 'public' ? null : lazy(() => import('./Seller.jsx'));
+// The public build includes the seller page too, so the realtor can open the seller's view (read-only).
+const Seller = lazy(() => import('./Seller.jsx'));
 const Lender = import.meta.env.VITE_SITE_KIND === 'seller' ? null : lazy(() => import('./Lender.jsx'));
 const Reviewer = import.meta.env.VITE_SITE_KIND === 'seller' ? null : lazy(() => import('./Reviewer.jsx'));
 
@@ -24,7 +25,7 @@ function Page({ role, ...p }) {
   return null;
 }
 
-function PreviewFrame({ slug, sub, children }) {
+function PreviewFrame({ slug, sub, children, others = PREVIEWABLE, exitLabel = 'Exit' }) {
   const bannerRef = useRef(null);
   const [bannerHeight, setBannerHeight] = useState(0);
 
@@ -57,8 +58,8 @@ function PreviewFrame({ slug, sub, children }) {
       >
         <span className="w-full sm:w-auto">Seeing it as the {roleLabel[sub].toLowerCase()}. Nothing can be sent from here.</span>
         <nav aria-label="Preview roles" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-          {PREVIEWABLE.filter((r) => r !== sub).map((r) => <a key={r} href={`#/d/${slug}/view/${r}`} className="shrink-0 underline-offset-2 text-white/90 hover:underline">{roleLabel[r]}</a>)}
-          <a href={`#/d/${slug}`} className="shrink-0 rounded-full bg-white px-3 py-0.5 font-medium text-ink">Exit</a>
+          {others.filter((r) => r !== sub).map((r) => <a key={r} href={`#/d/${slug}/view/${r}`} className="shrink-0 underline-offset-2 text-white/90 hover:underline">{roleLabel[r]}</a>)}
+          <a href={`#/d/${slug}`} className="shrink-0 rounded-full bg-white px-3 py-0.5 font-medium text-ink">{exitLabel}</a>
         </nav>
       </div>
       {children}
@@ -100,7 +101,7 @@ export default function DealRoom({ slug, tab, sub, session, urlLens = '' }) {
   );
 
   // Names follow who is looking: the seller (and "See as seller") never gets the buyer's name.
-  setDealNames(state.deal, viewing && state.role === 'owner' && PREVIEWABLE.includes(sub) ? sub : state.role);
+  setDealNames(state.deal, viewing && ((state.role === 'owner' && PREVIEWABLE.includes(sub)) || (state.role === 'realtor' && sub === 'seller')) ? sub : state.role);
   const me = {
     uid: session.user.id,
     email: session.user.email.toLowerCase(),
@@ -128,10 +129,12 @@ export default function DealRoom({ slug, tab, sub, session, urlLens = '' }) {
   }
 
   // Full-screen "see as" for the owner: the exact page that role gets, with nothing sendable.
-  if (viewing && state.role === 'owner' && PREVIEWABLE.includes(sub)) {
+  // The realtor can also open the seller's view the same read-only way.
+  const realtorSeesSeller = viewing && state.role === 'realtor' && sub === 'seller';
+  if (viewing && ((state.role === 'owner' && PREVIEWABLE.includes(sub)) || realtorSeesSeller)) {
     const innerTab = (window.location.hash.split('/')[5] || '').split('?')[0];
     return (
-      <PreviewFrame slug={slug} sub={sub}>
+      <PreviewFrame slug={slug} sub={sub} others={realtorSeesSeller ? [] : PREVIEWABLE} exitLabel={realtorSeesSeller ? 'Back to my page' : 'Exit'}>
         <Shell head={<PropertyHead deal={state.deal} role={sub} />} wide={sub === 'seller'}>
           <Suspense fallback={<Empty>Loading…</Empty>}>
             <Page role={sub} deal={state.deal} me={{ email: '__preview__', name: 'Preview', company: '' }} preview tab={innerTab} initialLens={cleanUrlLens || 'bridge'} urlLens={cleanUrlLens} liveSummary={sub === 'seller' ? liveSellerSummary : null} />

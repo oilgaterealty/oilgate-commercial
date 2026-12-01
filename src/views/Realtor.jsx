@@ -174,7 +174,10 @@ function RealtorOverview({ deal, me, preview, root, onJump, onOpenPanel, offerSt
       <Card className="!p-3 sm:!p-4">
         <div className="mb-2 flex flex-nowrap items-center justify-between gap-2">
           <h2 className="font-display text-lg font-semibold sm:text-xl">Overview</h2>
-          <a href={`${root}/offers`} onClick={(e) => { e.preventDefault(); onJump('offers', root); }} className="inline-flex min-h-[32px] shrink-0 items-center whitespace-nowrap text-xs font-medium underline underline-offset-2 sm:text-sm">Open the offer</a>
+          <div className="flex shrink-0 items-center gap-3">
+            <a href={`#/d/${deal.slug}/view/seller`} data-realtor-seller-view className="inline-flex min-h-[32px] shrink-0 items-center whitespace-nowrap rounded-full border border-line bg-white px-3 text-xs font-medium text-ink transition hover:border-ink sm:text-sm">See the seller’s view</a>
+            <a href={`${root}/offers`} onClick={(e) => { e.preventDefault(); onJump('offers', root); }} className="inline-flex min-h-[32px] shrink-0 items-center whitespace-nowrap text-xs font-medium underline underline-offset-2 sm:text-sm">Open the offer</a>
+          </div>
         </div>
         <dl data-realtor-kpis className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
           <div data-realtor-kpi="buyers-plan" className="rounded-xl bg-ink p-2 text-white sm:p-2.5">

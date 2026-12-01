@@ -85,7 +85,17 @@ test('5. owner shows as Buyer; the seller never sees the buyer name; "not named 
   for (const f of ['src/views/LenderTerms.jsx', 'src/views/Seller.jsx', 'src/views/Tenants.jsx']) {
     assert.doesNotMatch(src(f), /Sent privately to the owner|Send terms to owner|Sent to the owner|to the owner\./, f);
   }
-  assert.match(src('src/views/DealRoom.jsx'), /setDealNames\(state\.deal, viewing && state\.role === 'owner' && PREVIEWABLE\.includes\(sub\) \? sub : state\.role\)/);
+  // Owner previews, and the realtor's read-only seller view, use the viewed role's names (the seller never sees the buyer name).
+  assert.match(src('src/views/DealRoom.jsx'), /setDealNames\(state\.deal, viewing && \(\(state\.role === 'owner' && PREVIEWABLE\.includes\(sub\)\) \|\| \(state\.role === 'realtor' && sub === 'seller'\)\) \? sub : state\.role\)/);
+});
+
+test('realtor can open the seller view read-only, with a way back', () => {
+  const d = src('src/views/DealRoom.jsx');
+  assert.match(d, /const realtorSeesSeller = viewing && state\.role === 'realtor' && sub === 'seller';/);
+  assert.match(d, /exitLabel=\{realtorSeesSeller \? 'Back to my page' : 'Exit'\}/);
+  assert.match(d, /others=\{realtorSeesSeller \? \[\] : PREVIEWABLE\}/);
+  assert.match(d, /me=\{\{ email: '__preview__'/);
+  assert.match(src('src/views/Realtor.jsx'), /href=\{`#\/d\/\$\{deal\.slug\}\/view\/seller`\} data-realtor-seller-view/);
 });
 
 test('6. reviewer/viewer documents are read only; realtor activity shows only seller activity', () => {
