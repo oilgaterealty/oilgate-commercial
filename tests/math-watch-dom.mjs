@@ -877,7 +877,8 @@ async function main() {
           const checkGrid = (sel) => page.locator(sel).evaluateAll((els) => els.map((el) => ({ ok: (el.innerText || '').trim().length > 4 && [el, ...el.querySelectorAll('dt, dd, button')].every((n) => getComputedStyle(n).textAlign === 'left') && el.scrollWidth <= el.clientWidth })));
           const cGrid = await checkGrid('[data-section="offer"] [data-offer-terms] > div');
           const sfGrid = await checkGrid('[data-section="seller-financing"] [data-offer-terms] > div');
-          if (cGrid.length !== 6 || sfGrid.length !== 6 || [...cGrid, ...sfGrid].some((x) => !x.ok)) failures.push({ view: t.label, check: 'six-aligned-offer-tiles', detail: JSON.stringify({ viewport, c: cGrid.length, sf: sfGrid.length }) });
+          // Clean buyout: price, worth today, monthly loss, commission, repairs (5). Seller financing keeps 6.
+          if (cGrid.length !== 5 || sfGrid.length !== 6 || [...cGrid, ...sfGrid].some((x) => !x.ok)) failures.push({ view: t.label, check: 'aligned-offer-tiles', detail: JSON.stringify({ viewport, c: cGrid.length, sf: sfGrid.length }) });
           const pMain = await page.locator('[data-section="offer"]').getByText('Your protections', { exact: false }).count();
           const pSf = await page.locator('[data-section="seller-financing"]').getByText('Your protections', { exact: false }).count();
           const hold = await page.locator('[data-alt-seller-financing-cta]').count();
