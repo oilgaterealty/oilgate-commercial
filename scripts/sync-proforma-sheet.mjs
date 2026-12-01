@@ -17,11 +17,11 @@ async function main() {
     const { rows: deals } = await client.query("select id, slug, title from public.commercial_deals where slug = 'charlotte' limit 1");
     if (!deals.length) return;
     const deal = deals[0];
-    const { rows: models } = await client.query('select base, comps from public.commercial_models where deal_id = $1 limit 1', [deal.id]);
+    const { rows: models } = await client.query('select base from public.commercial_models where deal_id = $1 limit 1', [deal.id]);
+    const { rows: comps } = await client.query('select * from public.commercial_comps where deal_id = $1 order by created_at asc', [deal.id]);
     const { rows: offers } = await client.query('select * from public.commercial_offers where deal_id = $1 order by sort asc', [deal.id]);
     const { rows: settings } = await client.query("select value from public.commercial_settings where key = 'deal_plan:charlotte' limit 1");
     const base = models[0]?.base || {};
-    const comps = models[0]?.comps || [];
     const plan = settings[0]?.value ? JSON.parse(settings[0].value) : null;
     const wrapOffer = offers.find((o) => o.structure === 'wrap') || offers[0] || null;
     const bridgeOffer = offers.find((o) => o.structure !== 'wrap') || null;
@@ -29,7 +29,7 @@ async function main() {
     const data = buildProformaSheetData({ base, plan, offer: wrapOffer, bridgeOffer, guide, comps, role: 'owner' });
     const payload = {
       sheetId: SHEET_ID,
-      tabs: ['Mobile Summary', 'Plan 1A — Bridge Loan', 'Plan 1B — Seller Financing', 'Rent Comp Analysis', 'Deal Inputs'],
+      tabs: ['Mobile Summary', 'Plan 1A \u2014 Bridge Loan', 'Plan 1B \u2014 Seller Financing', 'Rent Comp Analysis', 'Deal Inputs'],
       trackingSince: base.trackingSince || '2026-04-01',
       syncedAt: new Date().toISOString(),
       purchasePrice: data.snapshot.ledger1A.purchaseOriginal,

@@ -31,7 +31,7 @@ function parseMoney(str) {
   if (!str) return null;
   const m = String(str).replace(/,/g, '').match(/([−-]?\s*\$\s*\d+(?:\.\d+)?)/);
   if (!m) return null;
-  const neg = /^[−-]/.test(m[1].trim());
+  const neg = /^[\u2212-]/.test(m[1].trim());
   const num = Number(m[1].replace(/[^0-9.]/g, ''));
   return Number.isFinite(num) ? (neg ? -num : num) : null;
 }
@@ -78,12 +78,17 @@ if (process.env.SUPABASE_ACCESS_TOKEN) {
 
 const { data: deal } = await admin.from('commercial_deals').select('*').eq('slug', 'charlotte').single();
 assert.ok(deal, 'Charlotte deal missing');
-const [{ data: modelRow }, { data: offers }, { data: planRow }, { data: paySel }] = await Promise.all([
-  admin.from('commercial_models').select('base, comps').eq('deal_id', deal.id).maybeSingle(),
+const must = (res, label) => { if (res.error) throw new Error(`${label}: ${res.error.message}`); return res.data; };
+const [mRes, oRes, pRes, sRes] = await Promise.all([
+  admin.from('commercial_models').select('base').eq('deal_id', deal.id).maybeSingle(),
   admin.from('commercial_offers').select('*').eq('deal_id', deal.id).order('sort', { ascending: true }),
   admin.from('commercial_settings').select('value').eq('key', 'deal_plan:charlotte').maybeSingle(),
   admin.from('commercial_realtor_pay_selections').select('*').eq('deal_id', deal.id).maybeSingle(),
 ]);
+const modelRow = must(mRes, 'commercial_models');
+const offers = must(oRes, 'commercial_offers');
+const planRow = must(pRes, 'commercial_settings');
+const paySel = must(sRes, 'commercial_realtor_pay_selections');
 const base = modelRow?.base || {};
 const plan = planRow?.value ? JSON.parse(planRow.value) : null;
 const wrapOffer = (offers || []).find((o) => o.structure === 'wrap') || null;
@@ -200,7 +205,7 @@ try {
       else if (/^NOI$/i.test(p.label)) domMetrics.push({ view: v.label, metric: 'annual_noi', value: val, raw: p.value });
       else if (/^(Repairs|Repair budget)$/i.test(p.label)) domMetrics.push({ view: v.label, metric: 'repair_budget', value: val, raw: p.value });
       else if (/^(Takeout loan|Refinance takeout)/i.test(p.label)) domMetrics.push({ view: v.label, metric: 'takeout_loan', value: val, raw: p.value });
-      else if (/^(Our offer|Purchase price|Purchase note|Buyer’s plans|Buyer's plans)$/i.test(p.label)) domMetrics.push({ view: v.label, metric: 'purchase_price', value: val, raw: p.value });
+      else if (/^(Our offer|Purchase price|Purchase note|Buyer[\u2019']s plans)$/i.test(p.label)) domMetrics.push({ view: v.label, metric: 'purchase_price', value: val, raw: p.value });
       else if (/^(Cash out at refi|Cash out at refinance|Plan 1A cash out at refinance|1A cash out at refinance)$/i.test(p.label) && !is1B) domMetrics.push({ view: v.label, metric: 'cash_out_at_refi', value: val, raw: p.value });
       else if (/^(Best cash flow|Left over each month after every bill)$/i.test(p.label) && !is1B) domMetrics.push({ view: v.label, metric: 'monthly_cash_flow', value: val, raw: p.value });
     }
