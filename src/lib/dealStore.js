@@ -402,7 +402,8 @@ export async function loadDealStore(deal, { owner = false, onlyShared = undefine
         const nextSummary = lib.offerSellerSummary(target, entry.base, loadedPlan, entry.comps, forceRebuild);
         if (nextSummary && JSON.stringify(nextSummary) !== JSON.stringify(target.seller_summary)) {
           entry.offers = entry.offers.map((x) => (x.id === target.id ? { ...x, seller_summary: nextSummary } : x));
-          void client.from('commercial_offers').update({ seller_summary: nextSummary, updated_at: new Date().toISOString() }).eq('id', target.id);
+          // Supabase queries only run once awaited/then'd; a bare `void` never sent this save.
+          Promise.resolve(client.from('commercial_offers').update({ seller_summary: nextSummary, updated_at: new Date().toISOString() }).eq('id', target.id)).catch(() => {});
         }
       }
     }
