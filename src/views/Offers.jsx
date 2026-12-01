@@ -1090,12 +1090,12 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
       {!owner && offers.length > 0 && (view === 'cards' || view === 'table') && (
         <div className="space-y-5">
           {sharedCompare?.snapshot && (
-            <DealSnapshotCard snapshot={sharedCompare.snapshot} />
+            <DealSnapshotCard snapshot={sharedCompare.snapshot} bridgeOnly />
           )}
           {sharedCompare && (
             <section className="space-y-3" data-offer-section="purchase-financing-terms">
               <h3 className="font-display text-lg font-semibold text-ink">1. Purchase &amp; financing terms</h3>
-              <SharedPlanCards compare={sharedCompare} />
+              <SharedPlanCards compare={sharedCompare} bridgeOnly />
             </section>
           )}
           <section className="space-y-3 max-w-2xl" data-offer-section="the-plan">

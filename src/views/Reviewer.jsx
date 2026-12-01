@@ -403,7 +403,7 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
                       <dd className="mt-0.5 font-display text-sm font-semibold leading-tight tabular-nums sm:text-base">
                         {base.askPrice ? money(+base.askPrice) : '—'}
                       </dd>
-                      <dd className="mt-0.5 truncate text-[11px] leading-tight text-white/80">1A Seller financing · 1B Bridge</dd>
+                      <dd className="mt-0.5 truncate text-[11px] leading-tight text-white/80">Plan 1A · Bridge loan</dd>
                     </div>
                     <div className="rounded-xl bg-paper p-2 sm:p-2.5">
                       <dt className="truncate text-[11px] leading-tight text-ink-soft">Units</dt>
@@ -464,7 +464,7 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
                 </Card>
 
                 {revCompare && (
-                  <OverviewCompareCard compare={revCompare} offerHref={`${root}/offers`} offerLabel="Open the offer" onOpenOffers={() => jumpTo('offers', root)} />
+                  <OverviewCompareCard compare={revCompare} bridgeOnly offerHref={`${root}/offers`} offerLabel="Open the offer" onOpenOffers={() => jumpTo('offers', root)} />
                 )}
                 {activeGuide?.costSummary ? (
                   <CostSummary summary={activeGuide.costSummary} />

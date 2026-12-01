@@ -8,7 +8,7 @@ function formatCashOut(amount, compare) {
   return typeof compare?.v?.bring === 'function' ? compare.v.bring(absText) : `−${absText}`;
 }
 
-export function OverviewCompareCard({ compare, offerHref = '#offers', offerLabel = 'Open the offer', onOpenOffers }) {
+export function OverviewCompareCard({ compare, offerHref = '#offers', offerLabel = 'Open the offer', onOpenOffers, bridgeOnly = false }) {
   const a = compare?.plan1A;
   const b = compare?.plan1B;
   if (!a || !b) return null;
@@ -23,7 +23,7 @@ export function OverviewCompareCard({ compare, offerHref = '#offers', offerLabel
   return (
     <Card data-overview-card="compare" className="!p-3 sm:!p-4">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="font-display text-base font-semibold text-ink sm:text-lg">1A Seller financing · 1B Bridge</h3>
+        <h3 className="font-display text-base font-semibold text-ink sm:text-lg">{bridgeOnly ? 'Plan 1A · Bridge loan' : '1A Seller financing · 1B Bridge'}</h3>
         {offerHref && (
           <a
             href={offerHref}
@@ -40,8 +40,8 @@ export function OverviewCompareCard({ compare, offerHref = '#offers', offerLabel
         )}
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-2">
-        <div className="rounded-xl border border-ink bg-paper p-2.5">
+      <div className={`grid gap-2 ${bridgeOnly ? '' : 'sm:grid-cols-2'}`}>
+        {!bridgeOnly && (<div className="rounded-xl border border-ink bg-paper p-2.5">
           <div className="flex items-baseline justify-between gap-2 border-b border-line pb-1.5">
             <span className="font-display text-sm font-semibold text-ink">{a.badge || 'Plan 1A'}</span>
             <span className="text-[11px] font-medium text-ink-soft">{a.breakEvenText || 'Seller financing'}</span>
@@ -66,9 +66,11 @@ export function OverviewCompareCard({ compare, offerHref = '#offers', offerLabel
           </dl>
         </div>
 
-        <div className="rounded-xl border border-line bg-paper p-2.5">
+        )}
+
+        <div className={`rounded-xl border ${bridgeOnly ? 'border-ink' : 'border-line'} bg-paper p-2.5`}>
           <div className="flex items-baseline justify-between gap-2 border-b border-line pb-1.5">
-            <span className="font-display text-sm font-semibold text-ink">{b.badge || 'Plan 1B'}</span>
+            <span className="font-display text-sm font-semibold text-ink">{bridgeOnly ? 'Plan 1A · Bridge loan' : (b.badge || 'Plan 1B')}</span>
             <span className="text-[11px] font-medium text-ink-soft">{b.ratePct}% IO · {b.pointsPct} pts</span>
           </div>
           <dl className="mt-2 space-y-1 text-xs sm:text-sm tabular-nums">

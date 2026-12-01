@@ -72,7 +72,7 @@ test('Overview round: standard abbreviations with tap overlays, compact tile gri
   assert.match(revOverview, /abbrLines\('Cap'\)/);
   assert.doesNotMatch(reviewer, /QuickOpinion|data-quick-opinion/);
   assert.match(revOverview, /<CostSummary/);
-  assert.match(revOverview, /1A Seller financing · 1B Bridge/);
+  assert.match(revOverview, /Plan 1A · Bridge loan/);
   assert.match(revOverview, /Tenant all-in cost/);
 
   const realtor = read('src/views/Realtor.jsx');

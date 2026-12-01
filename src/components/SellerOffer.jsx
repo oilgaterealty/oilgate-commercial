@@ -107,12 +107,13 @@ export function InviteSeller({ deal, preview, inline = false, onInvited }) {
 }
 
 // The one offer the seller sees, with its steps. Shown to the seller and the realtor. No buyer numbers.
-export default function SellerOffer({ deal, preview, onAsk, canInvite = false, offerState = null, role = 'seller', sellerOnly = role === 'seller' }) {
+export default function SellerOffer({ deal, preview, onAsk, canInvite = false, offerState = null, role = 'seller', sellerOnly = role === 'seller', hideSellerFinancing = false }) {
   const fetched = useSellerOffer(deal);
   const { loaded, row, summary } = offerState || fetched;
   if (!loaded) return null;
   const c = deal.seller_content || {};
   const invite = canInvite ? <InviteSeller deal={deal} preview={preview} /> : null;
+  if (hideSellerFinancing) return invite ? <div className="space-y-5">{invite}</div> : null;
   if (!summary) return <div className="space-y-5"><Card><CardTitle>The offer</CardTitle><Empty>No offer yet.</Empty></Card><SellerProtectionsCard content={c} role={role} />{invite}</div>;
   return (
     <div className="space-y-5">

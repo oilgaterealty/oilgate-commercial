@@ -46,6 +46,7 @@ export function RealtorPayCard({ base = {}, purchasePrice = 0, selection = null,
         <h2 className="font-display text-2xl font-bold tracking-tight">Your pay</h2>
         <p className="font-display text-2xl font-bold tracking-tight text-good sm:text-3xl">Up to {money(dealId ? 16000 : leaseUp.combinedMax)} total</p>
       </div>
+      <div data-realtor-commission-callout className="mt-2.5 inline-flex items-center rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-900">Buyer covers your commission · Seller pays $0</div>
       <h3 className="mt-3 text-base font-bold">Acquisition pay <span className="font-normal">(choose one)</span></h3>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div className="rounded-xl border border-good/40 bg-white p-4">
@@ -162,7 +163,7 @@ function RealtorOverview({ deal, me, preview, root, onJump, onOpenPanel, offerSt
           <div className="rounded-xl bg-ink p-2 text-white sm:p-2.5">
             <dt className="truncate text-[11px] leading-tight text-warm">Buyer’s plans</dt>
             <dd className="mt-0.5 truncate font-display text-sm font-semibold leading-tight sm:text-base">{leadHeadline}</dd>
-            <dd className="mt-0.5 truncate text-[11px] leading-tight text-white/80">1A Seller financing (lead) · 1B Bridge</dd>
+            <dd className="mt-0.5 truncate text-[11px] leading-tight text-white/80">Plan 1A · Bridge loan (clean buyout)</dd>
           </div>
           <div className="rounded-xl bg-paper p-2 sm:p-2.5">
             <dt className="truncate text-[11px] leading-tight text-ink-soft">Seller’s offer</dt>
@@ -191,7 +192,7 @@ function RealtorOverview({ deal, me, preview, root, onJump, onOpenPanel, offerSt
         </dl>
       </Card>
       {sharedCompare && (
-        <OverviewCompareCard compare={sharedCompare} offerHref={`${root}/offers`} offerLabel="Open the offer" onOpenOffers={() => onJump('offers', root)} />
+        <OverviewCompareCard compare={sharedCompare} bridgeOnly offerHref={`${root}/offers`} offerLabel="Open the offer" onOpenOffers={() => onJump('offers', root)} />
       )}
       {summary?.guide?.costSummary ? (
         <OverviewCollapsibleCard title="Repair budget" summaryText={shownRehab} dataAttr="repair">
@@ -366,15 +367,15 @@ export default function Realtor({ deal, me, member, preview = false, tab }) {
                 <SendWhatIf deal={deal} me={me} role="realtor" preview={preview} model={{ ...model, base: effectiveBase }} />
               )}
               {sharedCompare?.snapshot && (
-                <DealSnapshotCard snapshot={sharedCompare.snapshot} />
+                <DealSnapshotCard snapshot={sharedCompare.snapshot} bridgeOnly />
               )}
               {sharedCompare && (
                 <div className="space-y-3" data-realtor-plans="1a-1b">
-                  <h2 className="font-display text-xl font-semibold text-ink">Buyer’s plans: 1A &amp; 1B</h2>
-                  <SharedPlanCards compare={sharedCompare} showRefiBlock />
+                  <h2 className="font-display text-xl font-semibold text-ink">Buyer’s plan: Plan 1A (Bridge loan)</h2>
+                  <SharedPlanCards compare={sharedCompare} showRefiBlock bridgeOnly />
                 </div>
               )}
-              <SellerOffer deal={deal} preview={preview} canInvite role="realtor" sellerOnly={false} offerState={offerState} onAsk={(q) => sendToOwner(deal, me, 'realtor', q, 'Offer question')} />
+              <SellerOffer deal={deal} preview={preview} canInvite role="realtor" sellerOnly={false} hideSellerFinancing offerState={offerState} onAsk={(q) => sendToOwner(deal, me, 'realtor', q, 'Offer question')} />
               <Card>
                 <button
                   type="button"

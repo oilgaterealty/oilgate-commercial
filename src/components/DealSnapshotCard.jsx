@@ -69,8 +69,17 @@ function SnapshotPlanColumn({ plan, badgeText, borderCls }) {
 // One-glance Deal Snapshot (1A vs 1B) for Owner, Reviewer, Realtor, and Lender.
 // Results-only: inputs live in each role's numbers/terms panel.
 // Never imported by Seller views. No visible subtext; formulas & abbreviations open in overlays.
-export default function DealSnapshotCard({ snapshot }) {
+export default function DealSnapshotCard({ snapshot, bridgeOnly = false }) {
   if (!snapshot?.plan1A || !snapshot?.plan1B) return null;
+  if (bridgeOnly) {
+    const bridgeAs1A = { ...snapshot.plan1B, key: '1a', title: String(snapshot.plan1B.title || 'Plan 1A: Bridge loan').replace(/Plan\s*1B/i, 'Plan 1A') };
+    return (
+      <section data-deal-snapshot data-deal-snapshot-mode="bridge-only" className="space-y-3 rounded-3xl border border-line bg-white p-3.5 sm:p-4">
+        <div data-snapshot-header className="flex items-center justify-between gap-2"><h3 className="font-display text-lg font-semibold text-ink sm:text-xl">Deal snapshot</h3></div>
+        <div className="grid items-start gap-4"><SnapshotPlanColumn plan={bridgeAs1A} badgeText="Lead" borderCls="border-emerald-300" /></div>
+      </section>
+    );
+  }
 
   return (
     <section data-deal-snapshot className="space-y-3 rounded-3xl border border-line bg-white p-3.5 sm:p-4">

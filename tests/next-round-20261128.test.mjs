@@ -343,7 +343,7 @@ test('6 & 7. Reviewer & Realtor: like-for-like 1A + 1B stacked cards, no QuickOp
   const revSrc = read('src/views/Reviewer.jsx');
   assert.doesNotMatch(revSrc, /QuickOpinion|data-quick-opinion/);
   assert.match(revSrc, /<CostSummary/);
-  assert.match(revSrc, /1A Seller financing · 1B Bridge/);
+  assert.match(revSrc, /Plan 1A · Bridge loan/);
   assert.match(revSrc, /Tenant all-in cost/);
 
   const offersSrc = read('src/views/Offers.jsx');
@@ -388,7 +388,7 @@ test('6 & 7. Reviewer & Realtor: like-for-like 1A + 1B stacked cards, no QuickOp
 
   // Realtor overview & offer view include both 1A and 1B and respect third-person voice
   const realSrc = read('src/views/Realtor.jsx');
-  assert.match(realSrc, /1A Seller financing \(lead\) · 1B Bridge/);
-  assert.match(realSrc, /<SharedPlanCards compare=\{sharedCompare\} showRefiBlock \/>/);
+  assert.match(realSrc, /Plan 1A · Bridge loan \(clean buyout\)/);
+  assert.match(realSrc, /<SharedPlanCards compare=\{sharedCompare\} showRefiBlock bridgeOnly \/>/);
   assert.match(realSrc, /role="realtor" sellerOnly=\{false\}/);
 });

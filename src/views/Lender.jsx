@@ -1070,7 +1070,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                     <CardTitle
                       aside={
                         <span className="rounded-full bg-ink px-2.5 py-0.5 text-xs font-medium text-white">
-                          Plan 1B · {pkg.ltcPct}% LTC · {pkg.downPayment > 0 ? `${money(pkg.downPayment)} down` : '$0 down'}
+                          Plan 1A · {pkg.ltcPct}% LTC · {pkg.downPayment > 0 ? `${money(pkg.downPayment)} down` : '$0 down'}
                         </span>
                       }
                     >

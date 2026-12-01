@@ -114,7 +114,7 @@ test('Dashboard Deal at a glance shows 1A Seller financing before 1B Bridge with
 test('Lender.jsx and dealplan.js label the Bridge loan plan as Plan 1B (no stale 1A)', () => {
   const lender = read('src/views/Lender.jsx');
   assert.match(lender, /data-plan="1b"/);
-  assert.match(lender, /Plan 1B ·/);
+  assert.match(lender, /Plan 1A ·/);
   assert.doesNotMatch(lender, /data-plan="1a"/);
 
   const dealplan = read('src/lib/dealplan.js');

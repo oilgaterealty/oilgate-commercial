@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
-import { Card, CardTitle, Empty, JumpNav, useSectionScroll } from '../components/Shell.jsx';
+import { Button, Card, CardTitle, Empty, JumpNav, useSectionScroll } from '../components/Shell.jsx';
 import Messages, { sendToOwner, useSellerMessagesTo } from '../components/Messages.jsx';
 import { useUploads, Uploader, FileList } from '../components/Files.jsx';
 import { Cover, useDealGallery } from '../components/Photos.jsx';
@@ -40,6 +40,67 @@ export function pickSafeSellerSummary(raw) {
   return Object.keys(out).length ? out : null;
 }
 
+
+function CleanBuyoutCard({ preview, onAsk }) {
+  const [asking, setAsking] = useState(false);
+  const [question, setQuestion] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState('');
+  const sendQuestion = async (e) => {
+    e.preventDefault();
+    if (!onAsk || !question.trim() || preview || busy) return;
+    setBusy(true);
+    try {
+      const err = await onAsk(question.trim());
+      setSent(err ? 'Could not send. Please try again.' : "Sent. You'll see our answer in Messages below.");
+      if (!err) { setQuestion(''); setAsking(false); }
+    } finally { setBusy(false); }
+  };
+  const terms = [
+    { label: 'Purchase price', primary: '$275,000', detail: 'Paid in full at closing — clean walk-away' },
+    { label: 'Property', primary: '10 units', detail: 'Both parcels (6801234 & 6807893)' },
+    { label: 'Realtor commission', primary: 'Buyer pays 3%', detail: 'You pay $0 out of pocket' },
+    { label: 'Repairs & financing', primary: '$0 from you', detail: 'Buyer handles all financing, repairs & leasing' },
+  ];
+  return (
+    <Card data-clean-buyout className="border-2 border-ink !p-3 sm:!p-4">
+      <CardTitle center>The offer: Clean Buyout</CardTitle>
+      <div className="space-y-3">
+        <dl data-offer-terms className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+          {terms.map((t) => (
+            <div key={t.label} className="rounded-xl border border-line bg-paper/80 p-3.5 text-left sm:p-4">
+              <dt className="text-[11px] font-semibold uppercase tracking-wider text-ink-soft">{t.label}</dt>
+              <dd className="mt-1.5 text-ink">
+                <span className="block font-display text-lg font-bold leading-tight tabular-nums sm:text-xl">{t.primary}</span>
+                <span className="mt-0.5 block text-xs leading-snug text-ink-soft">{t.detail}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3 text-center text-sm font-medium text-emerald-950" data-seller-commission-callout>
+          Buyer covers the 3% realtor commission — you pay $0. No seller financing, no carrying a note, and no out-of-pocket repairs.
+        </div>
+      </div>
+      {onAsk && (
+        <div className="mt-5 space-y-3 border-t border-line pt-4">
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" kind="secondary" disabled={preview} onClick={() => setAsking((o) => !o)}>
+              {asking ? 'Close question' : 'Ask a question about this offer'}
+            </Button>
+          </div>
+          {asking && (
+            <form onSubmit={sendQuestion} className="space-y-2">
+              <textarea rows={3} maxLength={4000} aria-label="Your question about the offer" placeholder="Ask anything about how this clean buyout works..." value={question} onChange={(e) => setQuestion(e.target.value)} className="w-full rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-ink" />
+              <Button type="submit" disabled={busy || !question.trim()}>{busy ? 'Sending...' : 'Send question'}</Button>
+            </form>
+          )}
+          {sent && <p role="status" className="text-sm text-ink">{sent}</p>}
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
   const c = deal.seller_content || {};
   const root = preview ? `#/d/${deal.slug}/view/seller` : `#/d/${deal.slug}`;
@@ -49,6 +110,7 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
   const [sellerOffer, setSellerOffer] = useState(null);
   const [photoViewerOpen, setPhotoViewerOpen] = useState(null);
   const [dealRoomTab, setDealRoomTab] = useState(tab === 'messages' ? 'messages' : 'documents');
+  const [altSellerFinancingOpen, setAltSellerFinancingOpen] = useState(false);
   const sellerTo = useSellerMessagesTo(deal);
 
   const gallery = useDealGallery(deal, 'seller', preview, { includeWalkthrough: true, includeVideos: true, externalRows: rows });
@@ -162,19 +224,30 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
       <section id="sec-offer" data-section="offer" className="scroll-mt-20 space-y-3">
         <Cover items={gallery.items} compact flatGrid open={photoViewerOpen} onOpenChange={setPhotoViewerOpen} />
 
-        <LeadOfferCard
-          deal={deal}
-          content={c}
-          summary={summary}
-          preview={preview}
-          sellerOnly
-          coveredLabel={coveredLabelOf(sellerOffer?.structure)}
-          onAsk={(q) => sendToOwner(deal, me, 'seller', q, 'Offer question')}
-        />
+        <CleanBuyoutCard preview={preview} onAsk={(q) => sendToOwner(deal, me, 'seller', q, 'Offer question')} />
 
-        <SellerProtectionsCard content={c} defaultOpen />
-
-        <ExecutionPlanCard content={c} summary={summary} sellerOnly />
+        <Card className="!p-3 sm:!p-4">
+          <button
+            type="button"
+            aria-expanded={altSellerFinancingOpen}
+            data-alt-seller-financing-toggle
+            onClick={() => setAltSellerFinancingOpen((o) => !o)}
+            className="flex min-h-[44px] w-full items-center justify-between gap-3 text-left"
+          >
+            <div>
+              <span className="block font-display text-base font-semibold text-ink sm:text-lg">Alternative: Seller Financing</span>
+              <span className="block text-xs text-ink-soft">Optional seller-financed structure — tap to {altSellerFinancingOpen ? 'hide' : 'view'}</span>
+            </div>
+            <span aria-hidden="true" className="shrink-0 text-sm font-semibold text-ink-soft">{altSellerFinancingOpen ? 'Hide' : 'Show'}</span>
+          </button>
+          {altSellerFinancingOpen && (
+            <div className="mt-4 space-y-3 border-t border-line pt-4" data-alt-seller-financing-body>
+              <LeadOfferCard deal={deal} content={c} summary={summary} preview={preview} sellerOnly coveredLabel={coveredLabelOf(sellerOffer?.structure)} onAsk={(q) => sendToOwner(deal, me, 'seller', q, 'Offer question')} />
+              <SellerProtectionsCard content={c} defaultOpen />
+              <ExecutionPlanCard content={c} summary={summary} sellerOnly />
+            </div>
+          )}
+        </Card>
       </section>
 
       <section id="sec-loan" data-section="loan" className="scroll-mt-20 space-y-4">
