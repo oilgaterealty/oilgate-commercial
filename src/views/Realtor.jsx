@@ -195,7 +195,7 @@ function RealtorOverview({ deal, me, preview, root, onJump, onOpenPanel, offerSt
           <div data-realtor-kpi="units-to-lease" className="rounded-xl bg-paper p-2 sm:p-2.5">
             <dt className="truncate text-[11px] leading-tight text-ink-soft">Post-rehab leasing</dt>
             <dd className="mt-0.5 font-display text-sm font-semibold leading-tight tabular-nums sm:text-base">10 units</dd>
-            <dd className="mt-0.5 truncate text-[11px] leading-tight text-ink-soft">8 vacant turned rent-ready</dd>
+            <dd className="mt-0.5 truncate text-[11px] leading-tight text-ink-soft">9–10 vacant turned rent-ready</dd>
           </div>
           <div data-realtor-kpi="repair-budget" className="rounded-xl bg-paper p-2 sm:p-2.5">
             <dt className="truncate text-[11px] leading-tight text-ink-soft">Repair budget</dt>

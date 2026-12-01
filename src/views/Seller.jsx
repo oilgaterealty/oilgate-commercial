@@ -23,7 +23,7 @@ const SECTIONS = [
   ['offer', 'The offer'],
   ['loan', 'Your loan'],
   ['deal-room', 'Deal room'],
-  ['seller-financing', 'Alternative: Seller Financing', 0, 'gold-ring'],
+  ['seller-financing', 'Alt offer', 0, 'gold-ring'],
 ];
 
 const SAFE_SELLER_SUMMARY_KEYS = new Set([
@@ -71,7 +71,7 @@ function CleanBuyoutCard({ price, preview, onAsk }) {
     ['Whatever is left on your Fahey Bank note is paid off in full at closing', 'Your remaining first-mortgage balance is satisfied directly through the title company on closing day so you walk away completely clean with zero mortgage debt and zero second-position risk.'],
     ['True net walk-away ($0 commission, $0 repairs, $0 note held)', 'Buyer covers the 3% realtor commission and takes both parcels strictly as-is, with no pre-closing work, inspection re-trades, or escrow holdbacks.'],
     ['Structured to close on a mostly vacant 10-unit building', 'Conventional bank buyers at higher paper prices stall when banks demand stabilized occupancy, seller financing in second position, or pre-closing repairs. Our commercial acquisition funds are built specifically for vacant value-add buildings as-is.'],
-    ['Immediate relief from monthly holding costs & tenant turnover', 'At closing, buyer assumes 100% of taxes, insurance, utilities, city registrations, Unit 3 & Unit 9 transitions, and all renovation work across the 8 vacant units.'],
+    ['Immediate relief from monthly holding costs & possible evictions', 'At closing, buyer assumes 100% of taxes, insurance, utilities, city registrations, possible evictions in Unit 3 and Unit 10, and all renovation work across the vacant building (9 of 10 or 10 of 10 units vacant — unknown whether Unit 9 brings in any income).'],
   ];
   return (
     <div className="space-y-3">
@@ -128,8 +128,8 @@ function CleanBuyoutCard({ price, preview, onAsk }) {
 
 function AsIsRealityCard({ onOpenAlternative }) {
   const realities = [
-    ['8 vacant units continue draining monthly expenses', 'While 8 of 10 apartments sit unrented, property taxes, commercial multi-peril insurance, common and vacant-unit utilities, snow and lawn care, and City of Akron rental registrations continue coming out of pocket every month.'],
-    ['Unit 3 & Unit 9 turnover plus 8-unit renovations remain ahead', 'Managing occupant transitions, contractor schedules, code items, and funding make-ready work across 8 empty units stays on your shoulders before regular market rent can start coming in.'],
+    ['9 or 10 vacant units continue draining monthly expenses', 'With 9 of 10 or 10 of 10 apartments sitting unrented (and no way to assume income is coming in — Unit 9 is the only unit that might possibly produce any rent, which is unknown), property taxes, commercial multi-peril insurance, common and vacant-unit utilities, snow and lawn care, and City of Akron rental registrations continue coming out of pocket every month.'],
+    ['Possible Unit 3 & Unit 10 evictions plus renovations remain ahead', 'Handling possible evictions in Unit 3 and Unit 10, contractor schedules, code items, and funding make-ready work across 9 or 10 empty units stays on your shoulders before regular market rent can start coming in — without assuming Unit 9 is occupied or must be vacated.'],
     ['Conventional bank contracts keep stalling on occupancy', 'Traditional commercial banks require stabilized 80–90% occupancy before funding — or ask you to hold a risky second-position note behind their bank — leaving the building tied up for months without a close.'],
   ];
   return (
@@ -153,9 +153,9 @@ function AsIsRealityCard({ onOpenAlternative }) {
             data-alt-seller-financing-toggle
             data-alt-seller-financing-cta
             onClick={onOpenAlternative}
-            className="inline-flex min-h-[40px] items-center justify-center rounded-full border-2 border-amber-500 bg-transparent px-4 py-2 text-sm font-semibold text-ink transition hover:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-400/60"
+            className="inline-flex min-h-[40px] items-center justify-center rounded-lg border-2 border-amber-500 bg-transparent px-4 py-2 text-sm font-semibold text-ink transition hover:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-400/60"
           >
-            Alternative: Seller Financing →
+            Alt offer: Seller financing →
           </button>
         </div>
       </div>
@@ -344,7 +344,7 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
             onAsk={(q) => sendToOwner(deal, me, 'seller', q, 'Offer question')}
           />
         ) : (
-          <Card><CardTitle>Alternative: Seller Financing</CardTitle><Empty>Seller financing terms are being updated.</Empty></Card>
+          <Card><CardTitle>Alt offer: Seller financing</CardTitle><Empty>Seller financing terms are being updated.</Empty></Card>
         )}
 
         <SellerProtectionsCard content={c} defaultOpen />

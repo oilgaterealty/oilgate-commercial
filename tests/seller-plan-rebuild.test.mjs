@@ -176,7 +176,7 @@ test('ExecutionPlanCard prefers content.execution_steps over summary.steps on se
     'Week 2',
     'First tenant moves in',
     'Weeks 2-3',
-    'Units 3 and 9 empty',
+    'First tenant moves in; possible Unit 3 &amp; Unit 10 evictions',
     'Weeks 2 onward',
     'Bigger units, then building systems',
     'As each unit finishes',

@@ -185,6 +185,25 @@ export function classifyExecutionStep(step = {}) {
   return match(title) || match(body);
 }
 
+export function sanitizeLegacyPlanStep(step = {}, budgets = null) {
+  const key = String(step?.key || '').trim();
+  const title = String(step?.title || '').trim();
+  const detail = String(step?.detail || '').trim();
+  const isLegacyStep2 = key === 'weeks2_3_empty_and_first'
+    || /units?\s*3\s*(and|&)\s*9\s*empty/i.test(title)
+    || /Unit\s*9\s*moves\s*out/i.test(detail);
+  if (!isLegacyStep2) return step;
+  const evictionAmt = Number.isFinite(+budgets?.eviction) && +budgets.eviction > 0 ? +budgets.eviction : 0;
+  const nextDetail = evictionAmt > 0
+    ? `First tenant moves in Week 2 (Week 3 hard deadline). Buyer handles possible evictions in Unit 3 and Unit 10 after closing — the existing ${fmtDollars(evictionAmt)} Week 1 eviction budget stays on Unit 3 as entered (not retargeted to Unit 10, and no second eviction budget is added; Unit 10 status is confirmed on site first). Unit 9 is not assumed occupied or required to move out — 9 of 10 or 10 of 10 units sit vacant, with Unit 9 only possibly rented (unknown).`
+    : 'First tenant moves in Week 2 (Week 3 hard deadline). Buyer handles possible evictions in Unit 3 and Unit 10 after closing (Unit 10 status is confirmed on site first). Unit 9 is not assumed occupied or required to move out — 9 of 10 or 10 of 10 units sit vacant, with Unit 9 only possibly rented (unknown).';
+  return {
+    ...step,
+    title: 'First tenant moves in; possible Unit 3 & Unit 10 evictions',
+    detail: nextDetail,
+  };
+}
+
 export function normalizeExecutionSteps(content = {}, planOrBudgets = null) {
   const budgets = resolveStepBudgets(planOrBudgets);
   if (Array.isArray(content?.execution_steps)) {
@@ -227,8 +246,7 @@ export function normalizeExecutionSteps(content = {}, planOrBudgets = null) {
             .filter(Boolean);
           const rawAmount = budgetKey && budgets ? budgets[budgetKey] : null;
           const amount = Number.isFinite(rawAmount) && rawAmount > 0 ? rawAmount : null;
-          const hadContent = Boolean(rawDetail || items.length || week || amount);
-          return {
+          const sanitized = sanitizeLegacyPlanStep({
             key: String(step?.key || `step-${i}`),
             week,
             title,
@@ -237,6 +255,10 @@ export function normalizeExecutionSteps(content = {}, planOrBudgets = null) {
             amount,
             items,
             structured: true,
+          }, budgets);
+          const hadContent = Boolean(sanitized.detail || items.length || week || amount);
+          return {
+            ...sanitized,
             _hadContent: hadContent,
           };
         }
@@ -605,16 +627,24 @@ export function ExecutionPlanCard({ content, summary, sellerOnly = false, lender
         overlay: [],
       }))
     : hasSummarySteps
-      ? summary.steps.map((s, i) => ({
-          key: `sum-${i}`,
-          week: String(s?.week || '').trim(),
-          title: translateSellerCopy(String(s?.title || '').trim(), activeRole),
-          detail: translateSellerCopy(String(s?.detail || '').trim(), activeRole),
-          amount: Number.isFinite(+s?.amount) && +s.amount > 0 ? +s.amount : null,
-          overlay: toLines(s?.overlay).map((line) => translateSellerCopy(line, activeRole)),
-          items: [],
-          structured: false,
-        })).filter((s) => s.title)
+      ? summary.steps.map((s, i) => {
+          const sanitized = sanitizeLegacyPlanStep({
+            key: String(s?.key || `sum-${i}`),
+            week: String(s?.week || '').trim(),
+            title: String(s?.title || '').trim(),
+            detail: String(s?.detail || '').trim(),
+          }, budgets);
+          return {
+            key: sanitized.key,
+            week: sanitized.week,
+            title: translateSellerCopy(sanitized.title, activeRole),
+            detail: translateSellerCopy(sanitized.detail, activeRole),
+            amount: Number.isFinite(+s?.amount) && +s.amount > 0 ? +s.amount : null,
+            overlay: toLines(s?.overlay).map((line) => translateSellerCopy(line, activeRole)),
+            items: [],
+            structured: false,
+          };
+        }).filter((s) => s.title)
       : normalizeExecutionSteps(content, budgetSource).map((s) => ({
           ...s,
           title: translateSellerCopy(s.title, activeRole),
@@ -645,6 +675,8 @@ export function ExecutionPlanCard({ content, summary, sellerOnly = false, lender
           const renoWeek2Note = (/week\s*2/i.test(s.week) || /renovat/i.test(s.title)) && !(s.amount > 0) && budgets && (budgets.eviction + budgets.units) > 0
             ? `Uses the ${fmtDollars(budgets.eviction + budgets.units)} eviction (${fmtDollars(budgets.eviction)}) & unit renovation (${fmtDollars(budgets.units)}) budget.`
             : '';
+          const hasDetail = Boolean(s.detail || renoWeek2Note);
+          const canExpand = hasItems || (s.structured && hasDetail);
           const costBadge = s.amount > 0 ? `Cost: ${fmtDollars(s.amount)}` : '';
           return (
             <li key={s.key} className="flex gap-3">
@@ -652,7 +684,7 @@ export function ExecutionPlanCard({ content, summary, sellerOnly = false, lender
                 {i + 1}
               </span>
               <div className="min-w-0 flex-1">
-                {hasItems ? (
+                {canExpand ? (
                   <button
                     type="button"
                     aria-expanded={isStepOpen}
@@ -682,8 +714,8 @@ export function ExecutionPlanCard({ content, summary, sellerOnly = false, lender
                     <h3 className="text-base font-semibold leading-snug text-ink">{s.title}</h3>
                   </>
                 )}
-                {(s.detail || renoWeek2Note) && (
-                  <div className="mt-0.5 text-sm leading-relaxed text-ink">
+                {hasDetail && (!s.structured || isStepOpen) && (
+                  <div className={s.structured ? 'mt-1.5 rounded-xl bg-paper px-3 py-2 text-sm leading-relaxed text-ink' : 'mt-0.5 text-sm leading-relaxed text-ink'}>
                     {s.overlay.length > 0 && OverlayTrigger
                       ? <OverlayTrigger lines={s.overlay}>{s.detail}</OverlayTrigger>
                       : s.detail}

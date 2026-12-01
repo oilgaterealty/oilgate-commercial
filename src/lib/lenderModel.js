@@ -119,6 +119,183 @@ export function computePrivateReturn(amount, ratePct) {
   };
 }
 
+export const PRIVATE_FUNDING_OPTIONS = [
+  'purchase_and_rehab',
+  'purchase_only',
+  'rehab_only',
+];
+
+export function buildPrivateFundingOptions({
+  purchase = 0,
+  repairs = 0,
+  closing = 0,
+  privateRate = LENDER_DEFAULTS.privateRate,
+  privatePointsPct = LENDER_DEFAULTS.privatePointsPct,
+  minParticipation = LENDER_DEFAULTS.privateMinParticipation,
+  guide = null,
+} = {}) {
+  const p = Math.max(0, num(purchase, 0));
+  const r = Math.max(0, num(repairs, 0));
+  const c = Math.max(0, num(closing, 0));
+  const rate = Math.max(0, num(privateRate, LENDER_DEFAULTS.privateRate));
+  const ptsRate = Math.max(0, num(privatePointsPct, 0)) / 100;
+  const minShare = Math.max(0, num(minParticipation, LENDER_DEFAULTS.privateMinParticipation));
+  const calcTotal = (baseFunds) => (ptsRate > 0 && ptsRate < 1 ? baseFunds / (1 - ptsRate) : baseFunds);
+  const repairLines = guide?.costSummary?.lines?.length
+    ? guide.costSummary.lines.map((l) => l.label).filter(Boolean)
+    : ['Unit-by-unit rehab budget.'];
+
+  const makeInterestRow = (totalFunds, monthlyInterest) => {
+    const minMonthly = (minShare * rate) / 100 / 12;
+    return {
+      key: 'interest',
+      label: `Interest (${rate}% a year)`,
+      value: monthlyInterest,
+      display: `${moneyCents(monthlyInterest)}/mo`,
+      emphasis: 'accent',
+      overlay: [
+        `${money(totalFunds)} × ${rate}% ÷ 12 = ${moneyCents(monthlyInterest)}/mo across the pool (${moneyCents(minMonthly)}/mo per ${money(minShare)} share).`,
+        'First payment after month 1. Paid monthly, interest-only.',
+      ],
+    };
+  };
+
+  const fullBase = p + r + c;
+  const fullTotal = calcTotal(fullBase);
+  const fullMonthly = (fullTotal * rate) / 100 / 12;
+
+  const purchaseBase = p + c;
+  const purchaseTotal = calcTotal(purchaseBase);
+  const purchaseMonthly = (purchaseTotal * rate) / 100 / 12;
+
+  const rehabBase = r;
+  const rehabTotal = calcTotal(rehabBase);
+  const rehabMonthly = (rehabTotal * rate) / 100 / 12;
+
+  return [
+    {
+      key: 'purchase_and_rehab',
+      label: 'Purchase + rehab',
+      summary: 'The whole thing',
+      baseFunds: fullBase,
+      totalFunds: fullTotal,
+      monthlyInterest: fullMonthly,
+      bridgeNote: '',
+      fundsRows: [
+        {
+          key: 'purchase',
+          label: 'Purchase',
+          value: p,
+          display: money(p),
+          overlay: ['Seller payoff at closing.'],
+        },
+        {
+          key: 'repairsClosing',
+          label: 'Repairs & closing',
+          value: r + c,
+          display: money(r + c),
+          overlay: [`${money(r)} repairs + ${money(c)} title/closing = ${money(r + c)}.`],
+          items: [
+            {
+              key: 'repairs',
+              label: 'Repairs',
+              value: r,
+              display: money(r),
+              overlay: repairLines,
+            },
+            {
+              key: 'closing',
+              label: 'Title / closing',
+              value: c,
+              display: money(c),
+              overlay: ['Title, recording, and closing costs.'],
+            },
+          ],
+        },
+        {
+          key: 'total',
+          label: 'Total funds needed',
+          value: fullTotal,
+          display: money(fullTotal),
+          emphasis: 'total',
+          overlay: [
+            `${money(p)} purchase + ${money(r)} repairs + ${money(c)} title/closing = ${money(fullTotal)}.`,
+            'No extra upfront fees.',
+          ],
+        },
+        makeInterestRow(fullTotal, fullMonthly),
+      ],
+    },
+    {
+      key: 'purchase_only',
+      label: 'Purchase only',
+      summary: 'Just the purchase',
+      baseFunds: purchaseBase,
+      totalFunds: purchaseTotal,
+      monthlyInterest: purchaseMonthly,
+      bridgeNote: '',
+      fundsRows: [
+        {
+          key: 'purchase',
+          label: 'Purchase',
+          value: p,
+          display: money(p),
+          overlay: ['Seller payoff at closing.'],
+        },
+        {
+          key: 'closing',
+          label: 'Title / closing',
+          value: c,
+          display: money(c),
+          overlay: ['Title, recording, and closing costs.'],
+        },
+        {
+          key: 'total',
+          label: 'Total funds needed',
+          value: purchaseTotal,
+          display: money(purchaseTotal),
+          emphasis: 'total',
+          overlay: [
+            `${money(p)} purchase + ${money(c)} title/closing = ${money(purchaseTotal)}.`,
+            'Purchase only.',
+          ],
+        },
+        makeInterestRow(purchaseTotal, purchaseMonthly),
+      ],
+    },
+    {
+      key: 'rehab_only',
+      label: 'Rehab only',
+      summary: 'Just the rehab',
+      baseFunds: rehabBase,
+      totalFunds: rehabTotal,
+      monthlyInterest: rehabMonthly,
+      bridgeNote: 'The purchase would be the bridge.',
+      fundsRows: [
+        {
+          key: 'repairs',
+          label: 'Repairs',
+          value: r,
+          display: money(r),
+          overlay: repairLines,
+        },
+        {
+          key: 'total',
+          label: 'Total funds needed',
+          value: rehabTotal,
+          display: money(rehabTotal),
+          emphasis: 'total',
+          overlay: [
+            `${money(r)} repairs = ${money(rehabTotal)}.`,
+            'The purchase would be the bridge.',
+          ],
+        },
+        makeInterestRow(rehabTotal, rehabMonthly),
+      ],
+    },
+  ];
+}
+
 const firstText = (...vals) => {
   for (const v of vals) {
     if (typeof v === 'string' && v.trim()) return v.trim();
@@ -675,63 +852,16 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
     },
   ];
 
-  const repairsClosing = repairs + closing;
-  const privateFundsRows = [
-    {
-      key: 'purchase',
-      label: 'Purchase',
-      value: purchase,
-      display: money(purchase),
-      overlay: ['Seller payoff at closing.'],
-    },
-    {
-      key: 'repairsClosing',
-      label: 'Repairs & closing',
-      value: repairsClosing,
-      display: money(repairsClosing),
-      overlay: [`${money(repairs)} repairs + ${money(closing)} title/closing = ${money(repairsClosing)}.`],
-      items: [
-        {
-          key: 'repairs',
-          label: 'Repairs',
-          value: repairs,
-          display: money(repairs),
-          overlay: guide?.costSummary?.lines?.length
-            ? guide.costSummary.lines.map((l) => l.label).filter(Boolean)
-            : ['Unit-by-unit rehab budget.'],
-        },
-        {
-          key: 'closing',
-          label: 'Title / closing',
-          value: closing,
-          display: money(closing),
-          overlay: ['Title, recording, and closing costs.'],
-        },
-      ],
-    },
-    {
-      key: 'total',
-      label: 'Total funds needed',
-      value: privateTotalFunds,
-      display: money(privateTotalFunds),
-      emphasis: 'total',
-      overlay: [
-        `${money(purchase)} purchase + ${money(repairs)} repairs + ${money(closing)} title/closing = ${money(privateTotalFunds)}.`,
-        'No extra upfront fees.',
-      ],
-    },
-    {
-      key: 'interest',
-      label: `Interest (${privateRate}% a year)`,
-      value: privateMonthlyInterest,
-      display: `${moneyCents(privateMonthlyInterest)}/mo`,
-      emphasis: 'accent',
-      overlay: [
-        `${money(privateTotalFunds)} × ${privateRate}% ÷ 12 = ${moneyCents(privateMonthlyInterest)}/mo across the pool (${moneyCents(privateMinMonthlyReturn)}/mo per ${money(minParticipation)} share).`,
-        'First payment after month 1. Paid monthly, interest-only.',
-      ],
-    },
-  ];
+  const privateOptions = buildPrivateFundingOptions({
+    purchase,
+    repairs,
+    closing,
+    privateRate,
+    privatePointsPct,
+    minParticipation,
+    guide,
+  });
+  const privateFundsRows = privateOptions[0].fundsRows;
 
   const participantCap = minParticipation > 0 && privateTotalFunds > 0 ? Math.max(1, Math.floor(privateTotalFunds / minParticipation)) : 1;
   const privatePoolRows = [
@@ -1026,6 +1156,7 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
       participantCap,
     },
     privateFundsRows,
+    privateOptions,
     privatePoolRows,
     dscrLoanRows,
     refiCheck: {

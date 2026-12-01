@@ -114,6 +114,7 @@ export function JumpNav({ sections, active, onJump, base, preview }) {
             : (active === k
                 ? 'border border-ink bg-ink text-white'
                 : 'border border-line bg-white text-ink-soft hover:border-ink hover:text-ink');
+          const shapeClass = isGoldRing ? 'rounded-lg' : 'rounded-full';
           return (
             <a
               key={k}
@@ -125,7 +126,7 @@ export function JumpNav({ sections, active, onJump, base, preview }) {
                 onJump(k, base);
               }}
               aria-current={active === k ? 'location' : undefined}
-              className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium transition sm:px-3 sm:text-sm ${pillStyle}`}
+              className={`inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap ${shapeClass} px-2 py-1 text-[11px] font-medium transition sm:gap-1.5 sm:px-3 sm:text-sm ${pillStyle}`}
             >
               <span>{label}</span>
               {badge > 0 && (

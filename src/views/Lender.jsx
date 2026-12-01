@@ -118,9 +118,10 @@ function LedgerRows({ rows }) {
   );
 }
 
-function PrivateReturnCard({ pkg }) {
+function PrivateReturnCard({ pkg, totalFunds = null }) {
   const min = Math.max(1000, pkg.minParticipation || 20000);
-  const max = Math.max(min, Math.round(pkg.privatePool.totalFunds || min));
+  const resolvedFunds = Number.isFinite(+totalFunds) && +totalFunds > 0 ? +totalFunds : pkg.privatePool.totalFunds;
+  const max = Math.max(min, Math.round(resolvedFunds || min));
   const ratePct = pkg.privatePool.ratePct;
   const [amount, setAmount] = useState(min);
   const [open, setOpen] = useState(false);
@@ -284,6 +285,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
     photos: 'overview',
   });
   const [lenderLens, setLenderLens] = useState(() => (LENDER_LENSES[initialLens] ? initialLens : 'bridge'));
+  const [privateOption, setPrivateOption] = useState('purchase_and_rehab');
   const [rows] = useUploads(deal);
   const gallery = useDealGallery(deal, 'lender', preview, { externalRows: rows });
   const visible = preview ? seenBy('lender', rows) : rows || [];
@@ -485,15 +487,21 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
   const activeMgmtFeePct = localMgmtFeePct !== null ? localMgmtFeePct : (lenderCompare?.snapshot?.mgmtFeePct ?? savedMgmtFeePct);
   const fallbackRent = !isRentValue(effectiveGuide?.rentValue) ? buildFallbackRentValue(activeBase, pkg) : null;
 
+  const privateOptions = Array.isArray(pkg.privateOptions) ? pkg.privateOptions : [];
+  const activePrivateOption = privateOptions.find((o) => o.key === privateOption) || privateOptions[0] || null;
+  const activePrivateTotalFunds = activePrivateOption?.totalFunds ?? pkg.privatePool.totalFunds;
+  const activePrivateMonthlyInterest = activePrivateOption?.monthlyInterest ?? pkg.privatePool.monthlyInterest;
+  const activePrivateFundsRows = activePrivateOption?.fundsRows || pkg.privateFundsRows;
+
   const heroFigure = lenderLens === 'dscr'
     ? money(pkg.refiCheck.newLoan)
     : lenderLens === 'private'
-      ? money(pkg.privatePool.totalFunds)
+      ? money(activePrivateTotalFunds)
       : money(pkg.totalLoan);
   const heroOverlay = lenderLens === 'dscr'
     ? pkg.dscrLoanRows.find((r) => r.key === 'loan')?.overlay || []
     : lenderLens === 'private'
-      ? pkg.privateFundsRows.find((r) => r.key === 'total')?.overlay || []
+      ? activePrivateFundsRows.find((r) => r.key === 'total')?.overlay || []
       : pkg.loanAskRows.find((r) => r.key === 'total')?.overlay || [];
 
   const bridgePlanSteps = [
@@ -529,14 +537,14 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
     {
       num: 1,
       title: 'Pool closes',
-      value: money(pkg.privatePool.totalFunds),
+      value: money(activePrivateTotalFunds),
       overlay: pkg.steps[0]?.overlay || [],
     },
     {
       num: 2,
       title: 'First payment after month 1',
-      value: `${pkg.privatePool.ratePct}% a year · ${fmtCents(pkg.privatePool.monthlyInterest)}/mo`,
-      overlay: pkg.privateFundsRows.find((r) => r.key === 'interest')?.overlay || [],
+      value: `${pkg.privatePool.ratePct}% a year · ${fmtCents(activePrivateMonthlyInterest)}/mo`,
+      overlay: activePrivateFundsRows.find((r) => r.key === 'interest')?.overlay || [],
     },
     {
       num: 3,
@@ -748,41 +756,81 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
 
                 {/* 2. Tab-specific two-card breakdown */}
                 {lenderLens === 'private' ? (
-                  <div className="grid gap-3 lg:grid-cols-2">
-                    <Card data-wb="loan-ask" className="!p-3 sm:!p-4">
-                      <CardTitle
-                        aside={
-                          <a
-                            href={`${root}/terms`}
-                            onClick={(ev) => { ev.preventDefault(); jumpTo('terms', root); }}
-                            className="inline-flex min-h-[36px] items-center text-sm font-medium text-ink underline underline-offset-4 hover:text-ink-soft"
-                          >
-                            Counter in Your terms
-                          </a>
-                        }
-                      >
-                        Total funds needed
-                      </CardTitle>
-                      <div data-wb="loan-ask-body">
-                        <LedgerRows rows={pkg.privateFundsRows} />
+                  <>
+                    {privateOptions.length > 0 && (
+                      <div data-wb="private-options">
+                        <Card className="!p-3 sm:!p-4">
+                          <div className="mb-2.5 text-sm font-medium text-ink">
+                            Private lenders can fund the whole purchase plus rehab, just the purchase, or just the rehab.
+                          </div>
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="group" aria-label="Private funding options">
+                            {privateOptions.map((opt) => {
+                              const selected = activePrivateOption?.key === opt.key;
+                              return (
+                                <button
+                                  key={opt.key}
+                                  type="button"
+                                  aria-pressed={selected}
+                                  data-private-option={opt.key}
+                                  onClick={() => setPrivateOption(opt.key)}
+                                  className={`flex flex-col items-start rounded-xl border p-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink ${
+                                    selected
+                                      ? 'border-2 border-ink bg-ink text-white shadow-sm'
+                                      : 'border-line bg-paper text-ink hover:border-ink'
+                                  }`}
+                                >
+                                  <span className="text-sm font-semibold leading-snug">{opt.label}</span>
+                                  <span className="mt-1 font-display text-lg font-bold leading-tight tabular-nums">{money(opt.totalFunds)}</span>
+                                  <span className={`mt-0.5 text-xs ${selected ? 'text-white/80' : 'text-ink-soft'}`}>{opt.summary}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {activePrivateOption?.bridgeNote && (
+                            <div data-private-rehab-bridge-note className="mt-2.5 rounded-xl border border-amber-300 bg-amber-50/80 px-3 py-2 text-xs font-medium text-ink">
+                              {activePrivateOption.bridgeNote}
+                            </div>
+                          )}
+                        </Card>
                       </div>
-                    </Card>
+                    )}
 
-                    <Card data-wb="private-pool" className="!p-3 sm:!p-4">
-                      <CardTitle
-                        aside={
-                          <OverlayTrigger lines={pkg.privatePoolRows.find((r) => r.key === 'rateAndMin')?.overlay || []} className="text-sm font-medium text-ink-soft">
-                            {money(pkg.minParticipation)} min
-                          </OverlayTrigger>
-                        }
-                      >
-                        Private pool
-                      </CardTitle>
-                      <div data-wb="private-pool-body">
-                        <LedgerRows rows={pkg.privatePoolRows} />
-                      </div>
-                    </Card>
-                  </div>
+                    <div className="grid gap-3 lg:grid-cols-2">
+                      <Card data-wb="loan-ask" className="!p-3 sm:!p-4">
+                        <CardTitle
+                          aside={
+                            <a
+                              href={`${root}/terms`}
+                              onClick={(ev) => { ev.preventDefault(); jumpTo('terms', root); }}
+                              className="inline-flex min-h-[36px] items-center text-sm font-medium text-ink underline underline-offset-4 hover:text-ink-soft"
+                            >
+                              Counter in Your terms
+                            </a>
+                          }
+                        >
+                          Total funds needed
+                        </CardTitle>
+                        <div data-wb="loan-ask-body">
+                          <LedgerRows rows={activePrivateFundsRows} />
+                        </div>
+                      </Card>
+
+                      <Card data-wb="private-pool" className="!p-3 sm:!p-4">
+                        <CardTitle
+                          aside={
+                            <OverlayTrigger lines={pkg.privatePoolRows.find((r) => r.key === 'rateAndMin')?.overlay || []} className="text-sm font-medium text-ink-soft">
+                              {money(pkg.minParticipation)} min
+                            </OverlayTrigger>
+                          }
+                        >
+                          Private pool
+                        </CardTitle>
+                        <div data-wb="private-pool-body">
+                          <LedgerRows rows={pkg.privatePoolRows} />
+                        </div>
+                      </Card>
+                    </div>
+                  </>
                 ) : lenderLens === 'dscr' ? (
                   <div className="grid gap-3 lg:grid-cols-2">
                     <Card data-wb="dscr-ask" className="!p-3 sm:!p-4">
@@ -858,7 +906,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                 )}
 
                 {/* 3b. Private lender return slider (Private tab only; collapsed by default) */}
-                {lenderLens === 'private' && <PrivateReturnCard pkg={pkg} />}
+                {lenderLens === 'private' && <PrivateReturnCard pkg={pkg} totalFunds={activePrivateTotalFunds} />}
 
                 {/* 3c. Private lender protections (Private tab only; collapsed by default) */}
                 {lenderLens === 'private' && protections.length > 0 && (
@@ -958,9 +1006,9 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                     </CardTitle>
 
                     <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                      <Stat label="Total funds needed" value={money(pkg.privatePool.totalFunds)} overlay={pkg.privateFundsRows.find((r) => r.key === 'total')?.overlay} />
+                      <Stat label="Total funds needed" value={money(activePrivateTotalFunds)} overlay={activePrivateFundsRows.find((r) => r.key === 'total')?.overlay} />
                       <Stat label="Repair budget" value={money(pkg.repairs)} overlay={guideCostSummary?.headingOverlay} />
-                      <Stat label="Interest rate" value={`${pkg.privatePool.ratePct}% a year`} overlay={pkg.privateFundsRows.find((r) => r.key === 'interest')?.overlay} />
+                      <Stat label="Interest rate" value={`${pkg.privatePool.ratePct}% a year`} overlay={activePrivateFundsRows.find((r) => r.key === 'interest')?.overlay} />
                       <Stat label="Minimum share" value={money(pkg.minParticipation)} overlay={pkg.privatePoolRows.find((r) => r.key === 'minParticipation')?.overlay} />
                     </dl>
 
