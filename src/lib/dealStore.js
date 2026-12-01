@@ -1,5 +1,12 @@
 import { supabase } from './supabase.js';
 
+// Value by comps uses the owner's picks (the deal's chosen comps); every comp counts until the owner picks.
+function pickChosenComps(comps, picks) {
+  const ids = new Set((Array.isArray(picks) ? picks : []).filter((x) => x?.picker_role === 'owner').map((x) => x.comp_id));
+  return ids.size ? comps.filter((c) => ids.has(c.id)) : comps;
+}
+
+
 const pickCanonicalObj = (...items) => items.find((x) => x && typeof x === 'object' && Object.keys(x).length > 0) || null;
 
 // Owner-only dynamic import so public and seller builds never bundle dealplan or deal_plan data.
@@ -327,8 +334,12 @@ export async function loadDealStore(deal, { owner = false, onlyShared = undefine
       ? getPlanLib().then(async (lib) => (lib ? { lib, plan: await lib.fetchPlan(client, deal.slug) } : { lib: null, plan: null }))
       : Promise.resolve({ lib: cachedPlanLib, plan: null });
 
+    // Value by comps uses the owner's chosen comps (their picks); every comp counts until they pick.
     const compsPromise = owner
-      ? client.from('commercial_comps').select('units,sale_price').eq('deal_id', deal.id)
+      ? Promise.all([
+          client.from('commercial_comps').select('id,units,sale_price').eq('deal_id', deal.id),
+          client.from('commercial_comp_picks').select('comp_id,picker_role').eq('deal_id', deal.id),
+        ]).then(([c, p]) => (Array.isArray(c?.data) ? { data: pickChosenComps(c.data, p?.data) } : c))
       : Promise.resolve({ data: [] });
 
     const [offersRes, modelRes, planRes, compsRes] = await Promise.all([

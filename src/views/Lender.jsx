@@ -29,6 +29,8 @@ import { seenBy } from '../lib/visibility.js';
 import LenderTerms from './LenderTerms.jsx';
 import ProformaSheetView from '../components/ProformaSheetView.jsx';
 
+const Comps = lazy(() => import('./Comps.jsx'));
+
 const fmtCents = moneyCents || money;
 const CityRecords = lazy(() => import('./CityRecords.jsx'));
 
@@ -250,6 +252,7 @@ const SECTIONS = [
   ['overview', 'Overview'],
   ['terms', 'Your Terms'],
   ['plan', 'The Plan'],
+  ['comps', 'Comps'],
   ['sheet', 'Sheet'],
   ['deal-room', 'Deal Room'],
 ];
@@ -780,8 +783,10 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                                   }`}
                                 >
                                   <span className="text-sm font-semibold leading-snug">{opt.label}</span>
-                                  <span className="mt-1 font-display text-lg font-bold leading-tight tabular-nums">{money(opt.totalFunds)}</span>
-                                  <span className={`mt-0.5 text-xs ${selected ? 'text-white/80' : 'text-ink-soft'}`}>{opt.summary}</span>
+                                  <span className="mt-1 font-display text-lg font-bold leading-tight tabular-nums">{money(opt.headline ?? opt.totalFunds)}</span>
+                                  <span className={`mt-0.5 text-xs ${selected ? 'text-white/80' : 'text-ink-soft'}`}>
+                                    {opt.summary}{opt.closingExtra > 0 ? ` · + ${money(opt.closingExtra)} title/closing` : ''}
+                                  </span>
                                 </button>
                               );
                             })}
@@ -1194,6 +1199,14 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
               </>
             )}
           </section>
+          <section id="sec-comps" data-section="comps" className="scroll-mt-20">
+            {activeSection === 'comps' && (
+              <Suspense fallback={<Card><Empty>Loading…</Empty></Card>}>
+                <Comps deal={deal} me={me} role="lender" preview={preview} />
+              </Suspense>
+            )}
+          </section>
+
           <section id="sec-sheet" data-section="sheet" className="min-w-0 scroll-mt-20">
             <ProformaSheetView deal={deal} role="lender" preview={preview} base={activeBase} guide={guide} />
           </section>

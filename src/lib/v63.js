@@ -86,6 +86,16 @@ export function pickers(picks, myUid, roleName = (r) => r) {
   return out;
 }
 
+// The deal's chosen comps are the owner's picks. Until the owner picks any, every comp counts.
+export function ownerPickIds(picks) {
+  return new Set((picks || []).filter((p) => p?.picker_role === 'owner').map((p) => p.comp_id));
+}
+export function chosenComps(comps, picks) {
+  const ids = ownerPickIds(picks);
+  if (!ids.size) return comps || [];
+  return (comps || []).filter((c) => ids.has(c.id));
+}
+
 // The comps one view uses: everything, or only the comps one person picked.
 export function compsForView(comps, picks, view) {
   if (!view || view === 'all') return comps || [];

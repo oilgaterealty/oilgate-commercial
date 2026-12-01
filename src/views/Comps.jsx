@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase.js';
 import { CAP_RATES, arvEstimate, compWhatIfMessage, pricePerUnit, unitCount, v5Access, validComp } from '../lib/leaseUp.js';
 import { money, operating } from '../lib/dealmath.js';
 import { roleLabel } from '../lib/format.js';
-import { COMP_SORTS, checkedLabel, compSource, compsForView, latestCompDate, milesLabel, nextCompSort, perUnitOf, pickers, picksByComp, soldLabel, sortComps, yearOf } from '../lib/v63.js';
+import { COMP_SORTS, checkedLabel, compSource, compsForView, latestCompDate, milesLabel, nextCompSort, ownerPickIds, perUnitOf, picksByComp, soldLabel, sortComps, yearOf } from '../lib/v63.js';
 import { Button, Card, CardTitle, Empty, Field, InfoTip, OverlayTrigger, GlossaryText as _GlossaryText } from '../components/Shell.jsx';
 import { sendToOwner } from '../components/Messages.jsx';
 
@@ -32,7 +32,7 @@ const PHONE_COMPS = 5;
 export default function Comps({ deal, me, role, preview }) {
   const access = v5Access(role);
   const owner = access.saveComps && !preview;
-  const canPick = ['owner', 'realtor', 'reviewer'].includes(role) && !preview && Boolean(me?.uid);
+  const canPick = ['owner', 'realtor', 'reviewer', 'lender'].includes(role) && !preview && Boolean(me?.uid);
   const [base, setBase] = useState(null);
   const [savedComps, setSavedComps] = useState(null);
   const [savedCap, setSavedCap] = useState(9);
@@ -42,7 +42,7 @@ export default function Comps({ deal, me, role, preview }) {
   const [draft, setDraft] = useState(BLANK);
   const [picks, setPicks] = useState([]);
   const [previewPicks, setPreviewPicks] = useState([]);
-  const [view, setView] = useState('all'); // 'all' or a picker's uid; only changes what this screen shows
+  const [view, setView] = useState(null); // null = automatic; 'chosen', 'all' or a picker's uid; only changes what this screen shows
   const [phoneAll, setPhoneAll] = useState(false); // phone list shows the first few comps until asked for all
   const [addOpen, setAddOpen] = useState(false);
   const [loadErr, setLoadErr] = useState('');
@@ -62,7 +62,7 @@ export default function Comps({ deal, me, role, preview }) {
       supabase.from('commercial_models').select('base').eq('deal_id', deal.id).maybeSingle(),
       supabase.from('commercial_comps').select('*').eq('deal_id', deal.id).order('created_at'),
       supabase.from('commercial_comp_settings').select('cap_rate').eq('deal_id', deal.id).maybeSingle(),
-      canPick ? supabase.from('commercial_comp_picks').select('*').eq('deal_id', deal.id) : Promise.resolve({ data: [] }),
+      (canPick || preview) ? supabase.from('commercial_comp_picks').select('*').eq('deal_id', deal.id) : Promise.resolve({ data: [] }),
     ]).then(([m, c, s, p]) => {
       if (!live) return;
       setBase(m.data?.base || {});
@@ -85,20 +85,38 @@ export default function Comps({ deal, me, role, preview }) {
   const selectable = allComps.filter((c) => !c.local);
   const canSelectRows = canPick || Boolean(preview);
   const myUid = canPick ? me.uid : '__preview__';
-  const effectivePicks = canPick ? picks : previewPicks.map((id) => ({ comp_id: id, picker_uid: '__preview__', picker_role: role, picker_name: 'You' }));
-  const people = canSelectRows ? pickers(effectivePicks, myUid, (r) => roleLabel[r] || r) : [];
-  const viewOn = people.some((p) => p.uid === view) ? view : 'all';
+  const isOwnerView = role === 'owner' && !preview;
+  // The owner's picks are the deal's chosen comps. Everyone starts from them and can pick their own.
+  const chosenIds = ownerPickIds(picks);
+  const hasChosen = chosenIds.size > 0;
+  const chosenPicks = [...chosenIds].map((id) => ({ comp_id: id, picker_uid: 'chosen' }));
+  const ownPicks = canPick ? picks.filter((p) => p.picker_uid === myUid) : previewPicks.map((id) => ({ comp_id: id, picker_uid: myUid }));
+  // A member who hasn't picked yet is shown the chosen comps as their picks.
+  const inheriting = !isOwnerView && hasChosen && ownPicks.length === 0;
+  const othersPicks = isOwnerView ? picks.filter((p) => p.picker_uid !== myUid) : [];
+  const effectivePicks = [...chosenPicks, ...ownPicks, ...othersPicks];
+  const people = [];
+  if (hasChosen) people.push({ uid: 'chosen', label: 'Chosen comps' });
+  if (!isOwnerView && canSelectRows && ownPicks.length > 0) people.push({ uid: myUid, label: 'My picks' });
+  for (const p of othersPicks) {
+    if (p.picker_role === 'owner' || people.some((o) => o.uid === p.picker_uid)) continue;
+    people.push({ uid: p.picker_uid, label: (p.picker_name || '').trim() || roleLabel[p.picker_role] || p.picker_role || 'Someone' });
+  }
+  const autoView = !isOwnerView && ownPicks.length > 0 ? myUid : (hasChosen ? 'chosen' : 'all');
+  const viewOn = view && (view === 'all' || people.some((p) => p.uid === view)) ? view : autoView;
   const viewComps = compsForView(allComps, effectivePicks, viewOn);
   const inView = (c) => viewOn === 'all' || viewComps.includes(c);
   const calc = arvEstimate(viewComps, units, noi, cap);
   const valueFor = (uid) => arvEstimate(compsForView(allComps, effectivePicks, uid), units, noi, cap).market;
+  const viewName = viewOn === 'chosen' ? 'chosen comps' : viewOn === myUid ? 'my picks' : viewOn === 'all' ? 'all comps' : `${people.find((p) => p.uid === viewOn)?.label || 'their'} picks`;
   const canAdd = validComp(draft);
   const dirty = !owner && (localComps.length > 0 || cap !== savedCap);
   const autoPerUnit = perUnitOf(draft.sale_price, draft.units);
   const autoYear = yearOf(draft.sale_date);
-  const myPick = (c) => (canPick
+  const ownPick = (c) => (canPick
     ? picks.find((p) => p.comp_id === c.id && p.picker_uid === me?.uid)
     : previewPicks.includes(c.id));
+  const myPick = (c) => (inheriting ? chosenIds.has(c.id) : ownPick(c));
   const selectedCount = selectable.filter((c) => Boolean(myPick(c))).length;
   const pickedBy = picksByComp(picks.filter((p) => p.picker_uid !== me?.uid), (r) => roleLabel[r] || r);
 
@@ -169,17 +187,31 @@ export default function Comps({ deal, me, role, preview }) {
   const togglePick = async (c) => {
     if (!canSelectRows || c.local || pending) return;
     if (!canPick) {
-      setPreviewPicks((prev) => (prev.includes(c.id) ? prev.filter((id) => id !== c.id) : [...prev, c.id]));
+      setPreviewPicks((prev) => {
+        const startFrom = inheriting ? [...chosenIds] : prev;
+        return startFrom.includes(c.id) ? startFrom.filter((id) => id !== c.id) : [...startFrom, c.id];
+      });
+      setView(null);
       return;
     }
     setPending(true);
     try {
-      const mine = myPick(c);
-      const { error } = mine
-        ? await supabase.from('commercial_comp_picks').delete().eq('id', mine.id)
-        : await supabase.from('commercial_comp_picks').insert({ deal_id: deal.id, comp_id: c.id, picker_uid: me.uid, picker_role: role, picker_name: me.name || '' });
-      setStatus(error ? 'Your selection did not save. Try again.' : mine ? 'Deselected.' : 'Selected.');
-      if (!error) setRefresh((n) => n + 1);
+      let error;
+      if (inheriting) {
+        // First change: start from the chosen comps, then apply this tap, saved as this member's own picks.
+        const ids = chosenIds.has(c.id) ? [...chosenIds].filter((id) => id !== c.id) : [...chosenIds, c.id];
+        const validIds = ids.filter((id) => selectable.some((x) => x.id === id));
+        ({ error } = validIds.length
+          ? await supabase.from('commercial_comp_picks').insert(validIds.map((id) => ({ deal_id: deal.id, comp_id: id, picker_uid: me.uid, picker_role: role, picker_name: me.name || '' })))
+          : { error: null });
+      } else {
+        const mine = ownPick(c);
+        ({ error } = mine
+          ? await supabase.from('commercial_comp_picks').delete().eq('id', mine.id)
+          : await supabase.from('commercial_comp_picks').insert({ deal_id: deal.id, comp_id: c.id, picker_uid: me.uid, picker_role: role, picker_name: me.name || '' }));
+      }
+      setStatus(error ? 'Your selection did not save. Try again.' : myPick(c) ? 'Deselected.' : 'Selected.');
+      if (!error) { setView(null); setRefresh((n) => n + 1); }
     } finally {
       setPending(false);
     }
@@ -187,7 +219,7 @@ export default function Comps({ deal, me, role, preview }) {
 
   const selectAllPicks = async () => {
     if (!canSelectRows || pending || !selectable.length) return;
-    const missing = selectable.filter((c) => !myPick(c));
+    const missing = selectable.filter((c) => !ownPick(c));
     if (!canPick) {
       setPreviewPicks(selectable.map((c) => c.id));
       return;
@@ -206,6 +238,10 @@ export default function Comps({ deal, me, role, preview }) {
 
   const clearAllPicks = async () => {
     if (!canSelectRows || pending) return;
+    if (inheriting) {
+      setStatus('These are the chosen comps. Untick any of them to make your own picks.');
+      return;
+    }
     if (!canPick) {
       setPreviewPicks([]);
       return;
@@ -286,7 +322,7 @@ export default function Comps({ deal, me, role, preview }) {
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-2xl bg-ink p-5 text-white">
-            <p className="text-xs uppercase tracking-[0.16em] text-warm">Value by comps</p>
+            <p className="text-xs uppercase tracking-[0.16em] text-warm">Value by {viewName}</p>
             <p className="mt-1 font-display text-3xl font-semibold sm:text-4xl">
               <OverlayTrigger label="How value by comps is figured" lines={[calc.avg !== null ? `${money(calc.avg)} average per unit × ${units} units` : viewOn === 'all' ? `Add comps below to value ${units} units` : 'No picks yet. Tap Pick on the comps you trust.']}>{money(calc.market)}</OverlayTrigger>
             </p>
@@ -299,11 +335,11 @@ export default function Comps({ deal, me, role, preview }) {
           </div>
         </div>
 
-        {people.length > 0 && (
+        {(people.length > 0 || hasChosen) && (
           <div className="mt-4">
-            <p className="mb-1 text-sm font-medium">Value by comps uses</p>
+            <p className="mb-1 text-sm font-medium">Value uses</p>
             <div className="flex flex-wrap gap-2" role="group" aria-label="Whose comps the value uses">
-              {[{ uid: 'all', label: 'All comps' }, ...people].map((o) => {
+              {[...people, { uid: 'all', label: 'All comps' }].map((o) => {
                 const val = o.uid === 'all' ? null : valueFor(o.uid);
                 return (
                   <button key={o.uid} type="button" aria-pressed={viewOn === o.uid} onClick={() => setView(o.uid)}

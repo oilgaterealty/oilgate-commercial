@@ -130,7 +130,7 @@ test('v5 tenant leads and walkthrough are readable by owner and realtor only', (
   }
 });
 
-test('v5 comps tab and tables are hidden from lender, seller and viewer', () => {
+test('v5 comps tab and tables are hidden from seller and viewer; lender reads them from 0054', () => {
   const v5 = readFileSync(new URL('../supabase/migrations/0009_v5_leaseup.sql', import.meta.url), 'utf8');
   for (const table of ['commercial_comps', 'commercial_comp_settings']) {
     const pols = [...v5.matchAll(new RegExp(`create policy [^;]+ on public\\.${table}[\\s\\S]*?;`, 'gi'))].map((m) => m[0]).join('\n');
@@ -139,10 +139,19 @@ test('v5 comps tab and tables are hidden from lender, seller and viewer', () => 
     assert.match(pols, /'reviewer'/, table);
     assert.doesNotMatch(pols, /'lender'|'seller'|'viewer'/, table);
   }
-  for (const f of ['views/Lender.jsx', 'views/Seller.jsx']) {
-    const s = readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
-    assert.doesNotMatch(s, /Comps|commercial_comps|commercial_comp_settings/, f);
+  const m54 = readFileSync(new URL('../supabase/migrations/0054_comps_chosen_and_lender.sql', import.meta.url), 'utf8');
+  for (const table of ['commercial_comps', 'commercial_comp_settings']) {
+    const pols = [...m54.matchAll(new RegExp(`create policy [^;]+ on public\\.${table}[\\s\\S]*?;`, 'gi'))].map((m) => m[0]).join('\n');
+    assert.match(pols, /'lender'/, table);
+    assert.doesNotMatch(pols, /'seller'|'viewer'|'guest'/, table);
   }
+  // Team members see only the owner's picks (the chosen comps), never each other's.
+  assert.match(m54, /picker_role = 'owner' and public\.commercial_member_role\(deal_id\) in \('realtor','reviewer','lender'\)/);
+  const seller = readFileSync(new URL('../src/views/Seller.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(seller, /Comps|commercial_comps|commercial_comp_settings/);
+  const lenderSrc = readFileSync(new URL('../src/views/Lender.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(lenderSrc, /commercial_comps|commercial_comp_settings/);
+  assert.match(lenderSrc, /<Comps deal=\{deal\} me=\{me\} role="lender"/);
   const rev = readFileSync(new URL('../src/views/Reviewer.jsx', import.meta.url), 'utf8');
   // Reviewer gets Overview, The offer (collapsed Rent & value), Comps; viewer gets Overview only; Ideas removed.
   assert.match(rev, /const sections = viewer\s*\?\s*\[\['overview', 'Overview'\]\]\s*:\s*\[\s*\['overview', 'Overview'\],\s*\['offers', 'The Offer'\],\s*\['comps', 'Comps'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Deal Room'\],?\s*\];/);

@@ -20,6 +20,13 @@ import { plain } from '../lib/plain.js';
 import { breakEvenCount } from '../lib/occupancy.js';
 import { SITE_KIND, canAccessDealPlan } from '../lib/site.js';
 
+// Value by comps uses the owner's picks (the deal's chosen comps); every comp counts until the owner picks.
+function pickChosenComps(comps, picks) {
+  const ids = new Set((Array.isArray(picks) ? picks : []).filter((x) => x?.picker_role === 'owner').map((x) => x.comp_id));
+  return ids.size ? comps.filter((c) => ids.has(c.id)) : comps;
+}
+
+
 // Owner-only dynamic import so public and seller builds never bundle dealplan or deal_plan data.
 const loadPlanLib =
   import.meta.env.VITE_SITE_KIND === 'public' || import.meta.env.VITE_SITE_KIND === 'seller'
@@ -610,8 +617,11 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
   useEffect(() => {
     let alive = true;
     if (!canComps || owner) return () => { alive = false; };
-    supabase.from('commercial_comps').select('units,sale_price').eq('deal_id', deal.id).then(({ data }) => {
-      if (alive && data) setFetchedComps(data);
+    Promise.all([
+      supabase.from('commercial_comps').select('id,units,sale_price').eq('deal_id', deal.id),
+      supabase.from('commercial_comp_picks').select('comp_id,picker_role').eq('deal_id', deal.id),
+    ]).then(([{ data }, picksRes]) => {
+      if (alive && data) setFetchedComps(pickChosenComps(data, picksRes?.data));
     });
     return () => { alive = false; };
   }, [deal.id, canComps, owner]);

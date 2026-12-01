@@ -27,7 +27,7 @@ export function v5Access(role) {
   return {
     walkthrough: owner || realtor,
     tenants: owner || realtor,
-    comps: owner || realtor || reviewer,
+    comps: owner || realtor || reviewer || role === 'lender',
     strategy: owner,
     // v8: strategy ideas are private per author (realtor or reviewer) + owner.
     ideas: owner || realtor || reviewer,

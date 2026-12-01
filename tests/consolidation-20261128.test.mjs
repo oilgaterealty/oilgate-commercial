@@ -56,7 +56,7 @@ test('Section 1: consolidated tab lists match brief for every role and keep Jump
   assert.match(realtor, /const navActive = panel \? 'overview' : activeSection;/);
 
   const lender = read('src/views/Lender.jsx');
-  assert.match(lender, /const SECTIONS = \[\s*\['overview', 'Overview'\],\s*\['terms', 'Your Terms'\],\s*\['plan', 'The Plan'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Deal Room'\],\s*\];/);
+  assert.match(lender, /const SECTIONS = \[\s*\['overview', 'Overview'\],\s*\['terms', 'Your Terms'\],\s*\['plan', 'The Plan'\],\s*\['comps', 'Comps'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Deal Room'\],\s*\];/);
   assert.doesNotMatch(lender, /\['what-if'|id="sec-what-if"|LenderWhatIf/);
   assert.match(lender, /const navActive = panel \? 'overview' : activeSection;/);
 

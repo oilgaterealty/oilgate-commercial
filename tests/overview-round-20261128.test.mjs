@@ -28,7 +28,7 @@ test('Overview round: final tab lists and Deal room tab replace OverviewActionBu
   assert.doesNotMatch(seller, /c\.headline|CityRecords|city-records|Comps/);
 
   const lender = read('src/views/Lender.jsx');
-  assert.match(lender, /\['overview', 'Overview'\],\s*\['terms', 'Your Terms'\],\s*\['plan', 'The Plan'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Deal Room'\]/);
+  assert.match(lender, /\['overview', 'Overview'\],\s*\['terms', 'Your Terms'\],\s*\['plan', 'The Plan'\],\s*\['comps', 'Comps'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Deal Room'\]/);
   assert.doesNotMatch(lender, /units · \{pkg\.lens\.title\}|pkg\.units/);
 
   const reviewer = read('src/views/Reviewer.jsx');

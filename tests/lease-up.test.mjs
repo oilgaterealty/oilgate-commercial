@@ -10,7 +10,9 @@ test('v5 role access matrix matches brief for every role', () => {
   assert.deepEqual(visible('owner'), ['walkthrough', 'tenants', 'comps', 'strategy']);
   assert.deepEqual(visible('realtor'), ['walkthrough', 'tenants', 'comps']);
   assert.deepEqual(visible('reviewer'), ['comps']);
-  for (const role of ['lender', 'seller', 'viewer', 'guest', 'unknown']) {
+  // Lenders get the same read-only Comps tab as reviewers (Dec 1 2026).
+  assert.deepEqual(visible('lender'), ['comps']);
+  for (const role of ['seller', 'viewer', 'guest', 'unknown']) {
     assert.deepEqual(visible(role), []);
   }
   for (const role of allRoles) {
