@@ -554,16 +554,16 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
       title: 'Close',
       figure: money(initialDrawn),
       overlay: [
-        `Funds ${money(purchase)} purchase, ${money(closing)} closing, ${money(processing)} processing, and ${money(points)} origination (${money(initialDrawn)} drawn at close).`,
+        `Funds ${money(purchase)} purchase, ${money(closing)} closing, ${money(processing)} processing, and ${money(points)} origination (${money(initialDrawn)} funded at close).`,
         '$0 cash down.',
       ],
     },
     {
       num: '02',
-      title: 'Repairs in draws',
+      title: 'Repairs',
       figure: money(repairs),
       overlay: [
-        `${money(repairs)} repair budget released in inspection draws. Interest charged only on repair money once drawn (non-Dutch).`,
+        `${money(repairs)} repair budget, released as the work is done. Interest only on repair money once it's released (non-Dutch).`,
       ],
     },
     {
@@ -666,7 +666,7 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
     },
     {
       key: 'repairs',
-      label: 'Repairs (in draws)',
+      label: 'Repairs',
       value: repairs,
       display: money(repairs),
       overlay: guide?.costSummary?.lines?.length
@@ -761,11 +761,11 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
   const bridgeTermsRows = [
     {
       key: 'rateAndDraws',
-      label: 'Rate & repair draws',
+      label: 'Rate',
       value: ratePct,
-      display: `${ratePct}% IO · ${drawFee === 0 ? '$0 draw fee' : `${money(drawFee)}/draw`}`,
+      display: `${ratePct}% IO · ${rehabMode === 'draws_dutch' ? 'Dutch' : 'non-Dutch'}`,
       overlay: [
-        `${ltcPct}% LTC (${money(totalLoan)}), ${ratePct}% ${rehabMode === 'draws_dutch' ? 'Dutch' : 'non-Dutch'} interest, ${money(fundedRepairs)} repairs (${drawFeeDisplay} draw fee).`,
+        `${ltcPct}% LTC (${money(totalLoan)}), ${ratePct}% ${rehabMode === 'draws_dutch' ? 'Dutch' : 'non-Dutch'} interest, ${money(fundedRepairs)} repairs.`,
       ],
       items: [
         {
@@ -782,22 +782,15 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
           display: `${ratePct}% IO · ${rehabMode === 'draws_dutch' ? 'Dutch' : 'non-Dutch'}`,
           overlay: [rehabMode === 'draws_dutch'
             ? 'Interest charged on the full committed balance from day 1.'
-            : 'Interest charged only on funds drawn, including repair draws as released.'],
+            : 'Interest charged only on money released, including repair money as the work is done.'],
         },
-        {
-          key: 'draws',
-          label: 'Repair draws',
-          value: fundedRepairs,
-          display: rehabMode === 'no_rehab' ? 'Not funded' : rehabMode === 'at_closing' ? 'At closing' : 'Released in draws',
-          overlay: [`${money(fundedRepairs)} repair budget.`],
-        },
-        {
+        ...(drawFee > 0 ? [{
           key: 'drawFee',
           label: 'Draw fee',
           value: drawFee,
           display: drawFeeDisplay,
-          overlay: [drawFee === 0 ? '$0 per inspection draw.' : `${drawFeeDisplay} (${drawCount} draws = ${money(drawFeesTotal)} at payoff).`],
-        },
+          overlay: [`${drawFeeDisplay} (${drawCount} draws = ${money(drawFeesTotal)} at payoff).`],
+        }] : []),
       ],
     },
     {

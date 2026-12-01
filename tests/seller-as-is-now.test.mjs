@@ -46,3 +46,18 @@ test('seller offer card shows price "(or whatever you owe)", worth today and red
   const sql = readFileSync(new URL('../supabase/migrations/0053_seller_as_is_now.sql', import.meta.url), 'utf8');
   assert.match(sql, /'asIsNow'/);
 });
+
+test('seller tiles: green for good numbers, red worth range on one line, reasons moved into See the math', () => {
+  const src = readFileSync(new URL('../src/views/Seller.jsx', import.meta.url), 'utf8');
+  assert.match(src, /key: 'price'[^\n]*tone: 'good'/);
+  assert.match(src, /key: 'worth'[^\n]*tone: 'bad', nowrap: true/);
+  assert.match(src, /Buyer pays <span className="text-emerald-700">3%<\/span>/);
+  assert.match(src, /You pay <span className="font-semibold text-emerald-700">\$0<\/span>/);
+  assert.match(src, /\{\(t\.why \|\| \[\]\)\.map/);
+  assert.doesNotMatch(src, /detail: `\$0 empty\./);
+});
+
+test('Charlotte bridge ask carries no draw fee', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/0055_charlotte_no_draw_fee.sql', import.meta.url), 'utf8');
+  assert.match(sql, /'bridgeDrawFee', 0/);
+});

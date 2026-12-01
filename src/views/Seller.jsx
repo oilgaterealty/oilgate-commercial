@@ -73,11 +73,11 @@ export function CleanBuyoutCard({ price, asIsNow, preview, onAsk }) {
   };
   const now = safeAsIsNow(asIsNow);
   const terms = [
-    { key: 'price', label: 'Purchase price', primary: fmtPrice(price), aside: '(or whatever you owe)', detail: 'Pays off your Fahey Bank note in full at closing — clean walk-away' },
-    now && { key: 'worth', label: 'What it’s worth today', primary: `$0 to ${signed(now.valueOneUnit)}`, detail: `$0 empty. ${signed(now.valueOneUnit)} if 1 unit is rented, because rent can’t cover the building’s costs. We don’t know if Unit 9 is paying rent.`, lines: now.valueLines },
-    now && { key: 'loss', label: 'You’re losing each month', primary: `−${signed(now.monthlyLoss)}/mo`, detail: 'If Unit 9 isn’t paying: taxes, insurance, utilities, snow & lawn and city registration, before your loan payment.', lines: now.lossLines, bleed: true },
-    { key: 'commission', label: 'Realtor commission', primary: 'Buyer pays 3%', detail: 'You pay $0 out of pocket at closing' },
-    { key: 'repairs', label: 'Repairs & code items', primary: '$0 from you', detail: 'Strict as-is sale — no repair credits or holdbacks' },
+    { key: 'price', label: 'Purchase price', primary: fmtPrice(price), tone: 'good', aside: '(or whatever you owe)', detail: 'Pays off your Fahey Bank note in full at closing — clean walk-away' },
+    now && { key: 'worth', label: 'What it’s worth today', primary: `$0 to ${signed(now.valueOneUnit)}`, tone: 'bad', nowrap: true, detail: 'Empty, to 1 unit rented.', why: ['Rent from 1 unit can’t cover the building’s costs, so the value goes below $0.', 'We don’t know if Unit 9 is paying rent.'], lines: now.valueLines },
+    now && { key: 'loss', label: 'You’re losing each month', primary: `−${signed(now.monthlyLoss)}/mo`, nowrap: true, detail: 'Before your loan payment.', why: ['If Unit 9 isn’t paying: taxes, insurance, utilities, snow & lawn and city registration.'], lines: now.lossLines, bleed: true },
+    { key: 'commission', label: 'Realtor commission', primary: <>Buyer pays <span className="text-emerald-700">3%</span></>, detail: <>You pay <span className="font-semibold text-emerald-700">$0</span> out of pocket at closing</> },
+    { key: 'repairs', label: 'Repairs & code items', primary: <><span className="text-emerald-700">$0</span> from you</>, detail: 'Strict as-is sale — no repair credits or holdbacks' },
   ].filter(Boolean);
   const reasons = [
     ['Whatever is left on your Fahey Bank note is paid off in full at closing', 'Your remaining first-mortgage balance is satisfied directly through the title company on closing day so you walk away completely clean with zero mortgage debt and zero second-position risk.'],
@@ -99,16 +99,17 @@ export function CleanBuyoutCard({ price, asIsNow, preview, onAsk }) {
               >
                 <dt className={`text-[11px] font-semibold uppercase tracking-wider ${t.bleed ? 'text-red-700' : 'text-ink-soft'}`}>{t.label}</dt>
                 <dd className={`mt-1.5 ${t.bleed ? 'text-red-700' : 'text-ink'}`}>
-                  <span className="block font-display text-lg font-bold leading-tight tabular-nums sm:text-xl">
+                  <span className={`block font-display font-bold leading-tight tabular-nums ${t.nowrap ? 'whitespace-nowrap text-base sm:text-xl' : 'text-lg sm:text-xl'} ${t.tone === 'good' ? 'text-emerald-700' : t.tone === 'bad' ? 'text-red-700' : ''}`}>
                     {t.primary}
                     {t.aside && <span className="ml-1 align-middle font-sans text-xs font-semibold text-ink-soft sm:text-sm">{t.aside}</span>}
                   </span>
                   <span className={`mt-0.5 block text-xs leading-snug ${t.bleed ? 'text-red-800' : 'text-ink-soft'}`}>{t.detail}</span>
-                  {t.lines?.length > 0 && (
-                    <details className="mt-1.5 text-xs">
+                  {(t.lines?.length > 0 || t.why?.length > 0) && (
+                    <details className="mt-1 text-xs">
                       <summary className={`cursor-pointer font-semibold ${t.bleed ? 'text-red-800' : 'text-ink'}`}>See the math</summary>
                       <ul className={`mt-1 space-y-0.5 leading-snug ${t.bleed ? 'text-red-800' : 'text-ink-soft'}`}>
-                        {t.lines.map((l) => <li key={l}>{l}</li>)}
+                        {(t.why || []).map((l) => <li key={l} className="font-medium">{l}</li>)}
+                        {(t.lines || []).map((l) => <li key={l}>{l}</li>)}
                       </ul>
                     </details>
                   )}

@@ -148,8 +148,9 @@ test('buildLenderPackage computes separate Bridge (non-Dutch), Private (8%), and
   assert.equal(bridgePkg.drawFee, 0);
   assert.equal(bridgePkg.drawFeeDisplay, '$0 per draw');
   const rateDraws = bridgePkg.bridgeTermsRows.find((r) => r.key === 'rateAndDraws');
-  assert.equal(rateDraws?.display, '10% IO · $0 draw fee');
-  assert.equal(rateDraws?.items?.find((i) => i.key === 'drawFee')?.display, '$0 per draw');
+  // Owner (Dec 1 2026): no draw fee anywhere on the overview or plan; a lender can still propose one in Your Terms.
+  assert.equal(rateDraws?.display, '10% IO · non-Dutch');
+  assert.equal(rateDraws?.items?.find((i) => i.key === 'drawFee'), undefined);
   assert.equal(bridgePkg.bridgeTermsRows.find((r) => r.key === 'termAndExtension')?.items?.find((i) => i.key === 'extension')?.display, '1 × 3 months at 1.25%');
   assert.equal(bridgePkg.bridgeTermsRows.find((r) => r.key === 'prepayment')?.display, 'None');
   assert.equal(bridgePkg.bridgeTermsRows.at(-1).display, 'Paid off by refinance after lease-up');
@@ -328,7 +329,8 @@ test('Lender.jsx strictly isolates Bridge, Private, and DSCR across Overview, Yo
   assert.match(bSec.overview, /\$409,944/);
   assert.match(bSec.overview, /data-ledger-group="feesRolledIn"[\s\S]*aria-expanded="false"/);
   assert.match(bSec.overview, /Fees rolled into loan/);
-  assert.match(bSec.overview, /\$0 draw fee/);
+  assert.doesNotMatch(bSec.overview, /draw fee|\/draw|in draws/i);
+  assert.match(bSec.overview, /data-wb="hero-row"/);
   assert.match(bSec.overview, /1 × 3 months at 1\.25%/);
   assert.match(bSec.overview, /Prepayment penalty/);
   assert.match(bSec.overview, /Paid off by refinance after lease-up/);

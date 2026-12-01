@@ -511,12 +511,12 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
     {
       num: 1,
       title: 'Close',
-      value: `${money(pkg.initialDrawn)} drawn · ${pkg.downPayment > 0 ? `${money(pkg.downPayment)} down` : '$0 down'}`,
+      value: `${money(pkg.initialDrawn)} at close · ${pkg.downPayment > 0 ? `${money(pkg.downPayment)} down` : '$0 down'}`,
       overlay: pkg.steps[0]?.overlay || [],
     },
     {
       num: 2,
-      title: 'Repairs in draws',
+      title: 'Repairs',
       value: money(pkg.repairs),
       overlay: guideCostSummary?.lines?.length
         ? guideCostSummary.lines.map((l) => l.label).filter(Boolean)
@@ -654,8 +654,9 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                     </div>
                   </div>
 
+                  <div data-wb="hero-row" className="mt-2.5 border-t border-white/15 pt-2.5 sm:flex sm:items-end sm:justify-between sm:gap-6">
                   {lenderLens === 'private' ? (
-                    <dl className="mt-2.5 grid grid-cols-3 gap-2 border-t border-white/15 pt-2.5 tabular-nums">
+                    <dl className="grid grid-cols-3 gap-2 tabular-nums sm:flex sm:gap-8">
                       <div>
                         <dt className="text-[11px] text-white/65">
                           Rate (<OverlayTrigger label={GLOSSARY.IO.full} lines={abbrLines('IO')} className="text-white/80 underline decoration-dotted underline-offset-2">IO</OverlayTrigger>)
@@ -684,7 +685,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                       </div>
                     </dl>
                   ) : lenderLens === 'dscr' ? (
-                    <dl className="mt-2.5 grid grid-cols-3 gap-2 border-t border-white/15 pt-2.5 tabular-nums">
+                    <dl className="grid grid-cols-3 gap-2 tabular-nums sm:flex sm:gap-8">
                       <div>
                         <dt className="text-[11px] text-white/65">
                           <OverlayTrigger label={GLOSSARY.ARV.full} lines={abbrLines('ARV')} className="text-white/80 underline decoration-dotted underline-offset-2">ARV</OverlayTrigger>
@@ -715,7 +716,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                       </div>
                     </dl>
                   ) : (
-                    <dl className="mt-2.5 grid grid-cols-3 gap-2 border-t border-white/15 pt-2.5 tabular-nums">
+                    <dl className="grid grid-cols-3 gap-2 tabular-nums sm:flex sm:gap-8">
                       <div>
                         <dt className="text-[11px] text-white/65">Cash down</dt>
                         <dd className="mt-0.5 whitespace-nowrap font-display text-sm font-semibold text-white sm:text-lg">{money(pkg.downPayment)}</dd>
@@ -739,7 +740,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                     </dl>
                   )}
 
-                  <div className="mt-2.5 flex flex-nowrap items-center gap-2 text-xs sm:text-sm">
+                  <div className="mt-2.5 flex shrink-0 flex-nowrap items-center gap-2 text-xs sm:mt-0 sm:text-sm">
                     <a
                       href={`${root}/terms`}
                       onClick={(ev) => { ev.preventDefault(); jumpTo('terms', root); }}
@@ -754,6 +755,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                     >
                       Open the plan
                     </a>
+                  </div>
                   </div>
                 </section>
 
