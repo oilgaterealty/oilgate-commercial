@@ -166,9 +166,11 @@ try {
     await page.goto(`${v.site}${v.hash}`, { waitUntil: 'domcontentloaded' });
     await page.locator(v.waitSel).first().waitFor({ state: 'visible', timeout: 30000 });
     await page.waitForTimeout(1500);
-    for (const b of await page.locator('button[data-overview-toggle], button[aria-expanded="false"]').all()) {
-      if ((await b.getAttribute('aria-expanded')) === 'false') await b.click({ timeout: 1500 }).catch(() => {});
-    }
+    await page.evaluate(() => {
+      for (const b of document.querySelectorAll('button[data-overview-toggle][aria-expanded="false"], button[aria-expanded="false"]')) {
+        if (b.offsetParent !== null) b.click();
+      }
+    });
     await page.waitForTimeout(300);
 
     const audit = await page.evaluate(() => {
