@@ -165,13 +165,31 @@ try {
     page.on('pageerror', (e) => pageErrors.push(e.message));
     await page.goto(`${v.site}${v.hash}`, { waitUntil: 'domcontentloaded' });
     await page.locator(v.waitSel).first().waitFor({ state: 'visible', timeout: 30000 });
-    await page.waitForTimeout(1500);
-    await page.evaluate(() => {
-      for (const b of document.querySelectorAll('button[data-overview-toggle][aria-expanded="false"], button[aria-expanded="false"]')) {
-        if (b.offsetParent !== null) b.click();
+    await page.waitForFunction(() => !/\bLoading\.{0,3}\b/.test(document.body.innerText || ''), { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(800);
+    for (const sel of ['[data-owner-offers-group]', '[data-opex-group] button', '[data-cost-group]', '[data-plan-timeline]', 'button:has-text("Rent & value")', 'button:has-text("Operating costs")']) {
+      const loc = page.locator(sel);
+      const n = await loc.count();
+      for (let i = 0; i < n; i++) {
+        const btn = loc.nth(i);
+        if ((await btn.isVisible().catch(() => false)) && (await btn.getAttribute('aria-expanded').catch(() => null)) === 'false') {
+          await btn.click({ timeout: 2000 }).catch(() => {});
+          await page.waitForTimeout(40);
+        }
       }
-    });
-    await page.waitForTimeout(300);
+    }
+    for (const sel of ['[data-opex-group] button', '[data-cost-group]']) {
+      const loc = page.locator(sel);
+      const n = await loc.count();
+      for (let i = 0; i < n; i++) {
+        const btn = loc.nth(i);
+        if ((await btn.isVisible().catch(() => false)) && (await btn.getAttribute('aria-expanded').catch(() => null)) === 'false') {
+          await btn.click({ timeout: 2000 }).catch(() => {});
+          await page.waitForTimeout(40);
+        }
+      }
+    }
+    await page.waitForTimeout(250);
 
     const audit = await page.evaluate(() => {
       const bodyText = document.body.innerText || '';
@@ -190,12 +208,14 @@ try {
         const box = row.closest('.rounded-2xl, .rounded-xl');
         pairs.push({ label: k[0]?.textContent?.trim() || '', value: (k[k.length - 1]?.textContent || '').replace(/\bdetails\b/gi, '').trim(), boxHead: box?.querySelector('h3, h4, span.font-display')?.textContent?.trim() || '' });
       }
-      return { bodyText, badTokens, pairs };
+      const opexS = [...document.querySelectorAll('[data-wb="opex-breakdown"]')].map((el) => ({ noi: el.querySelector('[data-opex-summary="noi"] span:last-child')?.textContent?.trim() || '', val: el.querySelector('[data-opex-summary="value"] span:last-child')?.textContent?.trim() || '' }));
+      return { bodyText, badTokens, opexS, pairs };
     });
 
     if (audit.badTokens.length) failures.push({ view: v.label, check: 'bad-tokens', detail: audit.badTokens.join(', ') });
     if (pageErrors.length) failures.push({ view: v.label, check: 'pageerror', detail: pageErrors.join('; ') });
 
+    for (const ob of audit.opexS) { const nv = parseMoney(ob.noi), av = parseMoney(ob.val); if (nv !== null) domMetrics.push({ view: v.label, metric: 'annual_noi', value: nv, raw: ob.noi }); if (av !== null) domMetrics.push({ view: v.label, metric: 'stabilized_value', value: av, raw: ob.val }); }
     for (const p of audit.pairs) {
       const is1B = /\b1B\b|Seller financing/i.test(p.boxHead || '') && !/\b1A\b|Bridge/i.test(p.boxHead || '');
       if (/^Rate & terms$/i.test(p.label) || /^Interest \(/i.test(p.label)) {
