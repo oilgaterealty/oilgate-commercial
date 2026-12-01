@@ -177,20 +177,22 @@ export function whatIfViews(data, rent) {
     }
     const gross = units * r;
     const rentMo = gross * (1 - mr.vacancyPct / 100);
-    const costsMo = v.costsMo;
-    const netYr = (rentMo - costsMo) * 12;
-    const value = capRate > 0 ? Math.max(0, netYr / (capRate / 100)) : 0;
+    const costsMo = v.costsMo ?? null;
+    const netYr = costsMo === null ? null : (rentMo - costsMo) * 12;
+    const value = netYr === null ? null : (capRate > 0 ? Math.max(0, netYr / (capRate / 100)) : 0);
     return {
       ...v,
       rentMo,
+      costsMo,
       netYr,
       value,
       rentOverlay: [
         `${units} × ${money(r)}/mo = ${money(gross)}/mo`,
         `Less ${mr.vacancyPct}% vacancy: ${money(rentMo)}/mo`,
       ],
-      netOverlay: [`(${money(rentMo)} − ${money(costsMo)}) × 12 = ${money(netYr)}/yr`],
-      valueOverlay: [`${money(netYr)}/yr ÷ ${capRate}% cap rate = ${money(value)}`],
+      costsOverlay: costsMo === null ? ['Operating costs not provided; NOI and value unavailable'] : v.costsOverlay,
+      netOverlay: [netYr === null ? 'Operating costs not provided; NOI unavailable' : `(${money(rentMo)} − ${money(costsMo)}) × 12 = ${money(netYr)}/yr`],
+      valueOverlay: [value === null ? 'Operating costs not provided; value unavailable' : `${money(netYr)}/yr ÷ ${capRate}% cap rate = ${money(value)}`],
     };
   });
 }
@@ -201,7 +203,7 @@ export function whatIfGrid(data, rent) {
   if (!mr || !Number.isFinite(baseRent)) return data?.grid;
   const units = mr.units;
   const vacancyPct = mr.vacancyPct;
-  const fullCosts = mr.costsMo;
+  const fullCosts = mr.costsMo ?? null;
   const caps = Array.isArray(data.caps) ? data.caps : [];
   const allIn = data.allIn ?? mr.allIn;
   const baseCap = resolveCapRate(data.capRate ?? mr.capRate ?? mr.opex?.capRate);
@@ -220,24 +222,24 @@ export function whatIfGrid(data, rent) {
     const rentMo = calc ? calc.effectiveRentMonthly : units * r * (1 - vacancyPct / 100);
     const rowVacPct = calc ? calc.vacancyPct : vacancyPct;
     const rowCosts = calc ? calc.totalExpensesMonthly : fullCosts;
-    const netYr = calc ? calc.noiAnnual : (rentMo - fullCosts) * 12;
+    const netYr = calc ? calc.noiAnnual : (fullCosts === null ? null : (rentMo - fullCosts) * 12);
     const wbNote = calc?.waterBillBackMonthly > 0 ? [`Water bill-back: +${money(calc.waterBillBackMonthly)}/mo`] : [];
     const laundryNote = calc?.laundry?.active ? [`Laundry net: +${money(calc.laundryNetMonthly)}/mo`] : [];
     return {
       rent: r,
       cells: caps.map((c) => {
-        const value = c > 0 ? Math.max(0, netYr / (c / 100)) : 0;
+        const value = netYr === null ? null : (c > 0 ? Math.max(0, netYr / (c / 100)) : 0);
         return {
           cap: c,
           value,
-          clears: value >= allIn,
+          clears: value !== null && value >= allIn,
           stabilized: r === clampedBase && c === baseCap,
           overlay: [
             `${calc && (calc.wifiRentAddPerUnit || 0) > 0 ? `${units} units × (${money(r)} + ${money(calc.wifiRentAddPerUnit)} Wi-Fi)/mo` : `${units} units × ${money(r)}/mo`}, less ${rowVacPct}% vacancy: ${money(rentMo)}/mo`,
             ...wbNote,
             ...laundryNote,
-            `Less costs: ${money(rowCosts)}/mo`,
-            `${money(netYr)}/yr ÷ ${c}% = ${money(value)}`,
+            rowCosts === null ? 'Operating costs not provided; NOI and value unavailable' : `Less costs: ${money(rowCosts)}/mo`,
+            netYr === null ? 'NOI and value unavailable' : `${money(netYr)}/yr ÷ ${c}% = ${money(value)}`,
             `All in: ${money(allIn)}`,
           ],
         };

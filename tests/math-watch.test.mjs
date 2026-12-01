@@ -46,6 +46,48 @@ test('range summary keeps missing costs unknown and calculates only explicit cos
   }
 });
 
+test('what-if views and grid preserve unknown costs and calculate explicit zero costs', () => {
+  for (const costFields of [{}, { costsMo: undefined }, { costsMo: null }, { costsMo: 0 }, { costsMo: 2500 }]) {
+    const data = {
+      marketRange: { units: 10, vacancyPct: 5, capRate: 10, high: 1300, ...costFields },
+      caps: [0, 8, 10],
+      allIn: 0,
+      views: ['after', 'market'].map((key) => ({ key, total: 10, ...costFields })),
+    };
+    const before = structuredClone(data);
+    const unknown = costFields.costsMo == null;
+    const summary = rangeSummary(data.marketRange, 1000);
+    for (const view of whatIfViews(data, 1000)) {
+      assert.equal(view.rentMo, 9500);
+      assert.equal(view.costsMo, summary.costsMo);
+      assert.equal(view.netYr, summary.netYr);
+      assert.equal(view.value, summary.value);
+      if (unknown) {
+        assert.match(view.costsOverlay.join(' '), /Operating costs not provided/);
+        assert.match(view.netOverlay.join(' '), /NOI unavailable/);
+        assert.match(view.valueOverlay.join(' '), /value unavailable/);
+        assert.ok(!view.netOverlay.join(' ').includes('114,000'));
+      }
+    }
+    const grid = whatIfGrid(data, 1000);
+    assert.equal(grid.length, 5);
+    for (const row of grid) {
+      const netYr = unknown ? null : (row.rent * 10 * 0.95 - costFields.costsMo) * 12;
+      for (const cell of row.cells) {
+        const expected = unknown ? null : (cell.cap > 0 ? netYr / (cell.cap / 100) : 0);
+        assert.equal(cell.value, expected);
+        assert.equal(cell.clears, !unknown);
+        if (unknown) {
+          assert.match(cell.overlay.join(' '), /Operating costs not provided; NOI and value unavailable/);
+          assert.ok(!cell.overlay.join(' ').includes('Less costs:'));
+        }
+      }
+    }
+    assert.equal(grid.find((row) => row.rent === 1000).cells.find((cell) => cell.cap === 10).value, summary.value);
+    assert.deepEqual(data, before);
+  }
+});
+
 test('stored opex cap rate survives normalization and matches valuation views and display', () => {
   const stored = { ...CHARLOTTE_OPEX, capRate: '7.5' };
   const before = structuredClone(stored);
