@@ -66,12 +66,16 @@ try {
     return page;
   };
   const realtor = await pageFor('realtor');
+  const acqA = realtor.locator('[data-realtor-acq-option="option_a_refi"]');
+  const acqB = realtor.locator('[data-realtor-acq-option="option_b_closing"]');
   const one = realtor.locator('[data-realtor-pay-option="option_1_bonus"]');
   const two = realtor.locator('[data-realtor-pay-option="option_2_split"]');
   await expect(one).toBeEnabled({ timeout: 30000 });
+  await acqB.click(); await expect(acqB).toHaveAttribute('aria-pressed', 'true');
   await two.click(); await expect(two).toHaveAttribute('aria-pressed', 'true');
   await expect(two).toBeEnabled();
-  await realtor.reload(); await expect(two).toHaveAttribute('aria-pressed', 'true');
+  await realtor.reload(); await expect(acqB).toHaveAttribute('aria-pressed', 'true'); await expect(two).toHaveAttribute('aria-pressed', 'true');
+  await acqA.click(); await expect(acqA).toHaveAttribute('aria-pressed', 'true');
   await one.click(); await expect(one).toHaveAttribute('aria-pressed', 'true'); await expect(one).toBeEnabled();
   pass('Realtor browser: select Option 2, persist across reload, switch to Option 1');
   await realtor.screenshot({ path: new URL('realtor-selected.png', folder).pathname.replace(/^\/(\w:)/, '$1'), fullPage: true });
@@ -92,7 +96,7 @@ try {
   // The Realtor still has its pre-lock state: rejection must refetch and show Locked.
   await two.click();
   await expect(realtor.locator('[data-realtor-pay-status]')).toContainText('Locked');
-  await expect(one).toBeDisabled(); await expect(two).toBeDisabled();
+  await expect(acqA).toBeDisabled(); await expect(acqB).toBeDisabled(); await expect(one).toBeDisabled(); await expect(two).toBeDisabled();
   await realtor.reload(); await expect(two).toBeDisabled();
   await expect(realtor.locator('[data-realtor-pay-status]')).toContainText('Locked');
   pass('Owner browser: selection + Phoenix timestamp + Lock; live RLS rejects stale upsert; Realtor refetches Locked and disables both options');

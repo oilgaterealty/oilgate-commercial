@@ -146,6 +146,7 @@ try {
   const views = [
     { role: 'owner', site: sites.owner, hash: '#/d/charlotte', label: 'owner-overview', waitSel: 'h2:has-text("Deal at a glance")' },
     { role: 'owner', site: sites.owner, hash: '#/d/charlotte/offers', label: 'owner-offers', waitSel: '[data-jump-nav]' },
+    { role: 'owner', site: sites.owner, hash: '#/d/charlotte/view/realtor', label: 'preview-realtor', waitSel: '[data-realtor-pay]' },
     { role: 'reviewer', site: sites.public, hash: '#/d/charlotte', label: 'reviewer', waitSel: '[data-jump-nav]' },
     { role: 'realtor', site: sites.public, hash: '#/d/charlotte', label: 'realtor-overview', waitSel: '[data-realtor-pay]' },
     { role: 'realtor', site: sites.public, hash: '#/d/charlotte/offers', label: 'realtor-offers', waitSel: '[data-shared-compare]' },
@@ -218,20 +219,51 @@ try {
       if (!/7\.5%/.test(audit.bodyText) || !/\$595,885/.test(audit.bodyText)) failures.push({ view: v.label, check: 'dscr-terms', detail: 'missing' });
       else domMetrics.push({ view: v.label, metric: 'dscr_rate_pct', value: 7.5, raw: '7.5%' });
     }
-    if (v.label === 'realtor-overview') {
+    if (v.label === 'realtor-overview' || v.label === 'preview-realtor') {
       const acq = await page.locator('[data-realtor-acq-option]').count();
       const lse = await page.locator('[data-realtor-pay-option]').count();
-      if (acq !== 2 || lse !== 2 || !/Since Apr 2026/.test(audit.bodyText)) failures.push({ view: v.label, check: 'realtor-ui', detail: `${acq}/${lse}` });
+      const kpiCount = await page.locator('[data-realtor-kpis] > div').count();
+      if (acq !== 2 || lse !== 2 || kpiCount !== 6 || !/Since Apr 2026/.test(audit.bodyText) || /\bNext step\b/i.test(await page.locator('[data-realtor-kpis]').innerText())) {
+        failures.push({ view: v.label, check: 'realtor-ui', detail: `${acq}/${lse}/${kpiCount}` });
+      }
+      if (v.label === 'preview-realtor') {
+        const optA = page.locator('[data-realtor-acq-option="option_a_refi"]');
+        const optB = page.locator('[data-realtor-acq-option="option_b_closing"]');
+        await optB.click(); await page.waitForTimeout(200);
+        const bOk = (await optB.getAttribute('aria-pressed')) === 'true' && /\$14,250|\$13,250/.test(await page.locator('[data-realtor-pay]').innerText());
+        await optA.click(); await page.waitForTimeout(200);
+        const aOk = (await optA.getAttribute('aria-pressed')) === 'true' && /\$16,000|\$15,000/.test(await page.locator('[data-realtor-pay]').innerText());
+        if (!bOk || !aOk) failures.push({ view: v.label, check: 'realtor-acq-brighten', detail: `b=${bOk} a=${aOk}` });
+      }
     }
     if (v.label === 'seller') {
       const c6 = await page.locator('[data-section="offer"] [data-offer-terms] > div').count();
-      const sf6 = await page.locator('[data-section="seller-financing"] [data-offer-terms] > div').count();
-      const rows = await page.locator('[data-section="seller-financing"] tbody tr').count();
-      const pSf = await page.locator('[data-section="seller-financing"]').getByText('Your protections', { exact: false }).count();
       const pMain = await page.locator('[data-section="offer"]').getByText('Your protections', { exact: false }).count();
-      if (c6 !== 6 || sf6 !== 6 || rows < 11 || pSf < 1 || pMain !== 0) failures.push({ view: v.label, check: 'seller-cards', detail: `${c6}/${sf6}/${rows}/${pSf}/${pMain}` });
+      const holdCta = await page.locator('[data-alt-seller-financing-cta]').count();
+      const goldTab = page.locator('[data-jump-nav] [data-nav-key="seller-financing"][data-nav-variant="gold-ring"]');
+      const navKeys = await page.locator('[data-jump-nav] [data-nav-key]').evaluateAll((els) => els.map((e) => e.getAttribute('data-nav-key')));
+      const goldBg = await goldTab.evaluate((el) => getComputedStyle(el).backgroundColor);
       const leak = audit.bodyText.match(/\b(bridge loan|private pool|DSCR|ARV|shortfall|refinance takeout|your pay|buyer agent fee|realtor fee|refi bonus|lease.up pay|3rd month)\b|\$600\/unit|\$500\/unit|\$16,000/i);
       if (leak) failures.push({ view: v.label, check: 'seller-leak', detail: leak[0] });
+      if (c6 !== 6 || pMain !== 0 || holdCta !== 1 || navKeys[navKeys.length - 1] !== 'seller-financing' || goldBg !== 'rgba(0, 0, 0, 0)') {
+        failures.push({ view: v.label, check: 'seller-clean-buyout', detail: JSON.stringify({ c6, pMain, holdCta, navKeys, goldBg }) });
+      }
+      await goldTab.click();
+      await page.locator('[data-section="seller-financing"]').waitFor({ state: 'visible', timeout: 10000 });
+      await page.waitForTimeout(300);
+      const sf6 = await page.locator('[data-section="seller-financing"] [data-offer-terms] > div').count();
+      const rows = await page.locator('[data-section="seller-financing"] tbody tr').count();
+      const pSf = await page.locator('[data-section="seller-financing"]').getByText('Your protections', { exact: false }).isVisible();
+      const goldBgActive = await goldTab.evaluate((el) => getComputedStyle(el).backgroundColor);
+      const sfBody = await page.evaluate(() => document.body.innerText || '');
+      if (/not shared yet|No offer yet|Seller financing terms are being updated|\bNaN\b/i.test(sfBody)) {
+        failures.push({ view: 'seller-financing', check: 'bad-tokens', detail: 'blank or bad token on seller-financing tab' });
+      }
+      const sfLeak = sfBody.match(/\b(bridge loan|private pool|DSCR|ARV|shortfall|refinance takeout|your pay|buyer agent fee|realtor fee|refi bonus|lease.up pay|3rd month)\b|\$600\/unit|\$500\/unit|\$16,000/i);
+      if (sfLeak) failures.push({ view: 'seller-financing', check: 'seller-leak', detail: sfLeak[0] });
+      if (sf6 !== 6 || rows < 11 || !pSf || goldBgActive !== 'rgba(0, 0, 0, 0)') {
+        failures.push({ view: 'seller-financing', check: 'seller-cards', detail: JSON.stringify({ sf6, rows, pSf, goldBgActive }) });
+      }
     }
     console.log(`PASS live rendered view [${v.label}]`);
   }
