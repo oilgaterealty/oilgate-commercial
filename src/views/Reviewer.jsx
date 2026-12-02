@@ -357,6 +357,7 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
         role: 'reviewer',
       })
     : null;
+  const headlinePurchase = +(revCompare?.bridgePlan?.purchaseOriginal || base.purchasePrice || base.ourOffer || 0);
   const overviewSteps = activeGuide?.steps?.length ? activeGuide.steps : (leadOffer?.seller_summary?.steps || []);
   const reviewerRentValue = activeGuide?.rentValue
     ? {
@@ -403,9 +404,9 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
                 <Card className="!p-3 sm:!p-4">
                   <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
                     <div className="rounded-xl bg-ink p-2 text-white sm:p-2.5">
-                      <dt className="truncate text-[11px] leading-tight text-warm">Seller’s latest offer</dt>
-                      <dd className="mt-0.5 font-display text-sm font-semibold leading-tight tabular-nums sm:text-base">
-                        {base.askPrice ? money(+base.askPrice) : '—'}
+                      <dt className="truncate text-[11px] leading-tight text-warm">Purchase price</dt>
+                      <dd className="mt-0.5 font-display text-sm font-semibold leading-tight tabular-nums sm:text-base" data-headline-purchase>
+                        {headlinePurchase > 0 ? money(headlinePurchase) : '—'}
                       </dd>
                       <dd className="mt-0.5 truncate text-[11px] leading-tight text-white/80">Plan 1A · Bridge loan</dd>
                     </div>

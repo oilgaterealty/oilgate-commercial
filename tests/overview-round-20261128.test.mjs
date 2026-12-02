@@ -66,7 +66,8 @@ test('Overview round: standard abbreviations with tap overlays, compact tile gri
   const reviewer = read('src/views/Reviewer.jsx');
   const revOverview = reviewer.slice(reviewer.indexOf('id="sec-overview"'), reviewer.indexOf('id="sec-offers"'));
   assert.doesNotMatch(revOverview, /The property|>Address<|Yearly profit before payments|Value after repairs|Yearly return on value/);
-  assert.match(revOverview, /Seller’s latest offer/);
+  assert.match(revOverview, />Purchase price</);
+  assert.doesNotMatch(revOverview, /Seller’s latest offer|base\.askPrice/);
   assert.match(revOverview, /abbrLines\('NOI'\)/);
   assert.match(revOverview, /abbrLines\('ARV'/);
   assert.match(revOverview, /abbrLines\('Cap'\)/);

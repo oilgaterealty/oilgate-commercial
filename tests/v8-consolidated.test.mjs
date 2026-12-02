@@ -112,7 +112,7 @@ test('lead_guest role is removed from UI; viewer gets photos + property facts on
   assert.doesNotMatch(dealRoomSrc, /lead_guest|LeadGuest/);
 
   const reviewerSrc = read('src/views/Reviewer.jsx');
-  assert.match(reviewerSrc, /Seller’s latest offer/);
+  assert.match(reviewerSrc, /data-headline-purchase/);
   assert.match(reviewerSrc, /<PropertyFacts\b/);
   assert.doesNotMatch(reviewerSrc, /10-unit residential property/);
   assert.doesNotMatch(reviewerSrc, /lead_guest/);
