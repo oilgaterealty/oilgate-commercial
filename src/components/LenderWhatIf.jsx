@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { buyerName } from '../lib/people.js';
 import { money, moneyCents, operating } from '../lib/dealmath.js';
 import { buildLenderPackage, computePrivateReturn } from '../lib/lenderModel.js';
-import { saveOrRenew } from '../lib/submissions.js';
+import { useAutoSaveInput } from '../lib/submissions.js';
+import { SavedNote } from './SavedNote.jsx';
 import { Button, Card, CardTitle, OverlayTrigger } from './Shell.jsx';
 
 const fmtCents = moneyCents || money;
@@ -130,7 +131,6 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
   const [inputs, setInputs] = useState(() => initialFromPkg(pkg));
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
-  const [savedId, setSavedId] = useState(null);
 
   useEffect(() => {
     setInputs(initialFromPkg(pkg));
@@ -229,7 +229,7 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
 
   const reset = () => {
     setInputs(defaults);
-    setSavedId(null);
+    autoSave.reset();
     setStatus('');
   };
 
@@ -277,29 +277,7 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
     ].join('\n');
   };
 
-  // Saving is sending: the buyer sees these numbers in Team Input right away. Saving again updates them until answered.
-  const send = async () => {
-    if (busy) return;
-    if (preview) {
-      setStatus(`Preview: a real sign-in saves these numbers straight to ${buyerName()}.`);
-      return;
-    }
-    setBusy(true);
-    try {
-      const rowList = rowsByLens[lens] || rowsByLens.bridge;
-      const changes = rowList
-        .filter(([k]) => Number.isFinite(+inputs[k]) && inputs[k] !== '' && +inputs[k] !== +defaults[k])
-        .map(([k, label, unit]) => ({ label: `${label}${unit && unit !== '$' ? ` (${unit})` : ''}`, from: Number.isFinite(+defaults[k]) ? +defaults[k] : null, to: +inputs[k] }));
-      const { row, error } = await saveOrRenew(deal, { id: savedId, kind: 'offer', title: 'Lender what-if numbers', data: { changes, summary: buildSummary() } });
-      if (error) { setStatus(error); return; }
-      setSavedId(row?.id || null);
-      setStatus(`Saved. ${buyerName()} sees it now.`);
-    } catch {
-      setStatus('Did not save. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
+
 
   const rowsByLens = {
     bridge: [
@@ -326,6 +304,13 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
   };
 
   const rows = rowsByLens[lens] || rowsByLens.bridge;
+  // Saves on its own a moment after they stop changing numbers: the buyer sees it in Team Input. No Save button.
+  const lenderChanges = (rowsByLens[lens] || rowsByLens.bridge)
+    .filter(([k]) => Number.isFinite(+inputs[k]) && inputs[k] !== '' && +inputs[k] !== +defaults[k])
+    .map(([k, label, unit]) => ({ label: `${label}${unit && unit !== '$' ? ` (${unit})` : ''}`, from: Number.isFinite(+defaults[k]) ? +defaults[k] : null, to: +inputs[k] }));
+  const autoSave = useAutoSaveInput(deal, touched && lenderChanges.length
+    ? { kind: 'offer', title: 'Lender what-if numbers', data: { changes: lenderChanges, summary: buildSummary() } }
+    : null, { enabled: !preview });
 
   const tiles = lens === 'private'
     ? [
@@ -461,9 +446,7 @@ export default function LenderWhatIf({ deal, me, preview, pkg, base, offer, guid
         <div className="rounded-2xl border border-warm bg-white px-4 py-3 text-sm shadow-sm">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium">Trying your own loan numbers.</span>
-            <Button type="button" onClick={send} disabled={busy}>
-              {busy ? 'Saving…' : savedId ? 'Save changes' : `Save for ${buyerName()}`}
-            </Button>
+            {preview ? <span className="text-sm text-ink-soft">Preview: a real sign-in saves these for {buyerName()} on its own.</span> : <SavedNote save={autoSave} />}
             <Button type="button" kind="secondary" onClick={reset}>
               Reset
             </Button>

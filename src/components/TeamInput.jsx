@@ -160,7 +160,7 @@ function NoteBox({ deal, onSaved }) {
     setBusy(false);
     if (error) { setMsg(error); return; }
     setTitle(''); setBody('');
-    setMsg(`Saved. ${buyerName()} can see it now.`);
+    setMsg(`✓ Added. ${buyerName()} can see it.`);
     onSaved?.();
   };
   return (
@@ -172,7 +172,7 @@ function NoteBox({ deal, onSaved }) {
       <textarea id="team-note-body" rows={4} maxLength={4000} value={body} onChange={(e) => setBody(e.target.value)} placeholder="What you found, what you think, what you'd change"
         className="w-full rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-ink" />
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : `Save for ${buyerName()}`}</Button>
+        <Button type="submit" disabled={busy}>{busy ? 'Adding…' : 'Add note'}</Button>
         <span role="status" className="text-sm text-ink-soft">{msg}</span>
       </div>
     </form>

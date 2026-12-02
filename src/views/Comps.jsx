@@ -5,7 +5,8 @@ import { money, operating } from '../lib/dealmath.js';
 import { roleLabel } from '../lib/format.js';
 import { COMP_SORTS, checkedLabel, compSource, compsForView, latestCompDate, milesLabel, nextCompSort, ownerPickIds, perUnitOf, picksByComp, soldLabel, sortComps, yearOf } from '../lib/v63.js';
 import { Button, Card, CardTitle, Empty, Field, InfoTip, OverlayTrigger, GlossaryText as _GlossaryText } from '../components/Shell.jsx';
-import { canSendInput, pendingComps, removeInput, saveInput, saveOrRenew, useSubmissions } from '../lib/submissions.js';
+import { canSendInput, pendingComps, removeInput, saveInput, useAutoSaveInput, useSubmissions } from '../lib/submissions.js';
+import { SavedNote } from '../components/SavedNote.jsx';
 
 const GlossaryText = _GlossaryText || (({ text }) => text ?? null);
 import { buyerName, possessive } from '../lib/people.js';
@@ -53,10 +54,13 @@ export default function Comps({ deal, me, role, preview }) {
   const [showPreviewMsg, setShowPreviewMsg] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [sort, setSort] = useState({ key: null, dir: 'asc', key2: null, dir2: 'asc' }); // only changes this screen's order
-  const [capInputId, setCapInputId] = useState(null);
   // Non-owners' comps save straight to the buyer (Team Input) and stay on their screen as their what-if comps.
   const sendsInput = canSendInput(role, preview);
   const { rows: myInput, reload: reloadInput } = useSubmissions(deal, { enabled: sendsInput && access.comps });
+  // A different cap rate saves on its own for the buyer a moment after they stop changing it. No Save button.
+  const capSave = useAutoSaveInput(deal, sendsInput && access.comps && Number(cap) !== Number(savedCap)
+    ? { kind: 'offer', title: 'Comps and value', data: { changes: [{ label: 'Cap rate (%)', from: Number(savedCap), to: Number(cap) }], summary: `Cap rate for value by income: ${savedCap}% → ${cap}%` } }
+    : null);
   const sortBy = (key, shiftKey = false) => setSort((s) => nextCompSort(s, key, shiftKey));
 
   useEffect(() => {
@@ -177,7 +181,7 @@ export default function Comps({ deal, me, role, preview }) {
         });
         if (error) { setStatus(error); return; }
         setDraft(BLANK);
-        setStatus(`Saved. ${buyerName()} sees this comp now.`);
+        setStatus(`✓ Added. ${buyerName()} can see it.`);
         reloadInput();
       } finally {
         setPending(false);
@@ -303,37 +307,9 @@ export default function Comps({ deal, me, role, preview }) {
 
   const whatIfBody = () => compWhatIfMessage({ savedComps, localComps, units, noi, cap });
 
-  // Saving is sending: the buyer sees it in Team Input right away. Saving again updates it until the buyer answers.
-  const sendWhatIf = async () => {
-    if (sendBusy || !dirty) return;
-    if (preview || !sendsInput) {
-      setShowPreviewMsg(true);
-      setSendStatus(`Preview: this is what ${buyerName()} sees when a real sign-in taps Save.`);
-      return;
-    }
-    setSendBusy(true);
-    setSendStatus('');
-    try {
-      const { row, error } = await saveOrRenew(deal, {
-        id: capInputId,
-        kind: 'offer',
-        title: 'Comps and value',
-        data: { changes: cap !== savedCap ? [{ label: 'Cap rate (%)', from: Number(savedCap), to: Number(cap) }] : [], summary: whatIfBody() },
-        body: cap === savedCap ? 'Comps and value what-if' : '',
-      });
-      if (error) { setSendStatus(error); return; }
-      setCapInputId(row?.id || null);
-      setSendStatus(`Saved. ${buyerName()} sees it now.`);
-    } catch {
-      setSendStatus('Did not save. Try again.');
-    } finally {
-      setSendBusy(false);
-    }
-  };
-
   const resetWhatIf = () => {
     setLocalComps([]);
-    setCapInputId(null);
+    capSave.reset();
     setCap(savedCap);
     setLocalUnits(null);
     setSendStatus('');
@@ -596,7 +572,7 @@ export default function Comps({ deal, me, role, preview }) {
               <Field aria-label="Comp source" autoComplete="off" maxLength={600} placeholder="e.g. Broker name, company: data as of date" value={draft.source} onChange={(e) => setDraft({ ...draft, source: e.target.value })} className="mt-1" />
             </label>
             <div className="flex items-end">
-              <Button type="submit" className="min-h-[44px] w-full" disabled={!canAdd || pending || Boolean(loadErr)}>{owner ? 'Add comp' : sendsInput ? `Save comp for ${buyerName()}` : 'Add what-if comp'}</Button>
+              <Button type="submit" className="min-h-[44px] w-full" disabled={!canAdd || pending || Boolean(loadErr)}>{owner || sendsInput ? 'Add comp' : 'Add what-if comp'}</Button>
             </div>
           </form>
         )}
@@ -605,8 +581,8 @@ export default function Comps({ deal, me, role, preview }) {
       {dirty && (
         <div className="fixed inset-x-0 bottom-3 z-30 mx-auto w-[min(720px,calc(100%-24px))] rounded-2xl border border-warm bg-white px-4 py-3 text-sm shadow-lg">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium">You’re trying your own comps and values.</span>
-            <Button type="button" onClick={sendWhatIf} disabled={sendBusy}>{sendBusy ? 'Saving…' : capInputId ? 'Save changes' : `Save for ${buyerName()}`}</Button>
+            <span className="font-medium">Your comps and value</span>
+            {sendsInput ? <SavedNote save={capSave} /> : <button type="button" className="text-sm underline" onClick={() => setShowPreviewMsg((v) => !v)}>Preview: a real sign-in saves this for {buyerName()} on its own</button>}
             <Button type="button" kind="secondary" onClick={resetWhatIf}>Reset</Button>
             <span role="status" className="text-ink-soft">{sendStatus}</span>
           </div>

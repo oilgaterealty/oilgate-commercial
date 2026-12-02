@@ -110,3 +110,36 @@ export function whatIfChanges({ original, base, offers = [], labels = {}, struct
 export const pendingComps = (rows) => (rows || [])
   .filter((r) => r.kind === 'comp' && r.status !== 'accepted')
   .map((r) => ({ ...r.data, id: r.id, submissionId: r.id, status: r.status, local: true, source_kind: 'user' }));
+
+// Saves on its own, a moment after the person stops changing numbers. No Save button.
+// payload: { kind, title, body, data } or null (nothing to save). Updates the same entry
+// until the owner answers it; then the next change starts a new one.
+// Returns { state: 'idle' | 'saving' | 'saved' | 'error', message, savedAt, reset }.
+// Which entry each auto-saving panel is updating, kept across remounts so toggling a panel never makes a duplicate.
+const autoIds = new Map();
+
+export function useAutoSaveInput(deal, payload, { enabled = true, delayMs = 1500 } = {}) {
+  const [state, setState] = useState({ state: 'idle', message: '', savedAt: null });
+  const sig = payload ? JSON.stringify(payload) : '';
+  const key = payload && deal?.id ? `${deal.id}:${payload.kind}:${payload.title || ''}` : '';
+  useEffect(() => {
+    if (!enabled || !payload || !key) return undefined;
+    const known = autoIds.get(key);
+    if (known && known.sig === sig) return undefined;
+    const t = setTimeout(async () => {
+      setState((s) => ({ ...s, state: 'saving', message: '' }));
+      try {
+        const { row, error } = await saveOrRenew(deal, { id: autoIds.get(key)?.id || null, ...payload });
+        if (error) { setState({ state: 'error', message: error, savedAt: null }); return; }
+        autoIds.set(key, { id: row?.id || null, sig });
+        setState({ state: 'saved', message: '', savedAt: new Date() });
+      } catch {
+        setState({ state: 'error', message: 'Did not save. Check your connection.', savedAt: null });
+      }
+    }, delayMs);
+    return () => clearTimeout(t);
+  }, [sig, key, enabled, delayMs]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Reset: the next change starts a new entry (the saved one stays with the buyer).
+  const reset = () => { if (key) autoIds.delete(key); setState({ state: 'idle', message: '', savedAt: null }); };
+  return { ...state, reset };
+}

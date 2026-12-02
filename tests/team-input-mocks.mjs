@@ -14,7 +14,10 @@ export const TEAM_INPUT_MOCKS = {
     whatIfChanges: () => [],
     pendingComps: () => [],
     buyerName: () => 'the buyer',
+    useAutoSaveInput: () => ({ state: 'idle', message: '', savedAt: null, reset: () => {} }),
   },
+  './SavedNote.jsx': { __esModule: true, SavedNote: () => null },
+  '../components/SavedNote.jsx': { __esModule: true, SavedNote: () => null },
   '../components/TeamInput.jsx': {
     __esModule: true,
     MyInput: () => null,
