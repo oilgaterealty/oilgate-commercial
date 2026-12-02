@@ -69,7 +69,8 @@ export default function LoanPosition({ deal, role, preview, me, sendTo = 'buyer'
   }, [deal.id]);
 
   const hasAny = LOAN_FIELDS.some((f) => !blank(loan[f.key]));
-  const showForm = canSave && (editing || !hasAny);
+  // "See as seller" shows the same form the seller gets, locked.
+  const showForm = (role === 'owner' || role === 'seller') && (editing || !hasAny);
 
   const save = async (e) => {
     e.preventDefault();
@@ -111,12 +112,12 @@ export default function LoanPosition({ deal, role, preview, me, sendTo = 'buyer'
     <form onSubmit={save} className="space-y-4" data-loan-form noValidate>
       <div className="grid gap-3 sm:grid-cols-2">
         {LOAN_FIELDS.map((f) => (
-          <LoanInput key={f.key} field={f} value={form[f.key] ?? ''} disabled={!loaded || busy} error={errors[f.key]}
+          <LoanInput key={f.key} field={f} value={form[f.key] ?? ''} disabled={!loaded || busy || !canSave} error={errors[f.key]}
             onChange={(v) => { setForm((cur) => ({ ...cur, [f.key]: v })); setErrors((cur) => ({ ...cur, [f.key]: undefined })); }} />
         ))}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={!loaded || busy}>{busy ? 'Saving…' : 'Save loan'}</Button>
+        <Button type="submit" disabled={!loaded || busy || !canSave}>{busy ? 'Saving…' : 'Save loan'}</Button>
         {editing && <Button type="button" kind="secondary" onClick={() => { setEditing(false); setErrors({}); setForm(Object.fromEntries(LOAN_FIELDS.map((f) => [f.key, toFormValue(f.key, loan[f.key])]))); }}>Cancel</Button>}
       </div>
       {!owner && <p className="text-xs text-ink-soft">Your numbers replace our estimates everywhere on this deal.</p>}
