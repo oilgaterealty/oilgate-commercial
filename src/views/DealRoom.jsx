@@ -25,7 +25,7 @@ function Page({ role, ...p }) {
   return null;
 }
 
-function PreviewFrame({ slug, sub, children, others = PREVIEWABLE, exitLabel = 'Exit', backBar = false }) {
+function PreviewFrame({ slug, sub, children, others = PREVIEWABLE, exitLabel = 'Exit', backBar = false, backHref = '' }) {
   const bannerRef = useRef(null);
   const [bannerHeight, setBannerHeight] = useState(0);
 
@@ -60,7 +60,7 @@ function PreviewFrame({ slug, sub, children, others = PREVIEWABLE, exitLabel = '
       >
         {backBar ? (
           <>
-            <a href={`#/d/${slug}`} data-back-to-my-page className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-warm px-4 text-sm font-semibold text-ink shadow-sm transition hover:bg-warm-soft sm:text-base">
+            <a href={backHref || `#/d/${slug}`} data-back-to-my-page className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-warm px-4 text-sm font-semibold text-ink shadow-sm transition hover:bg-warm-soft sm:text-base">
               <span aria-hidden="true">←</span> {exitLabel}
             </a>
             <span className="min-w-0 text-xs leading-snug text-white/85 sm:text-sm">You’re seeing the seller’s page, exactly as they see it. Nothing can be sent from here.</span>
@@ -106,6 +106,12 @@ export default function DealRoom({ slug, tab, sub, session, urlLens = '' }) {
     return () => { alive = false; };
   }, [slug, session.user.email, viewing]);
 
+  // Owner previewing the realtor page who taps "See the seller's view": show exactly what the realtor gets
+  // (the gold Back bar), and remember it while moving between seller tabs.
+  const fromRealtorRef = useRef(false);
+  if (!viewing || sub !== 'seller') fromRealtorRef.current = false;
+  else if (/[?&]from=realtor\b/.test(window.location.hash)) fromRealtorRef.current = true;
+
   const dealId = state.deal?.id;
   const liveSellerSummary = useSyncExternalStore(
     (cb) => (dealId ? subscribeDealStore(dealId, cb) : () => {}),
@@ -144,10 +150,12 @@ export default function DealRoom({ slug, tab, sub, session, urlLens = '' }) {
   // Full-screen "see as" for the owner: the exact page that role gets, with nothing sendable.
   // The realtor can also open the seller's view the same read-only way.
   const realtorSeesSeller = viewing && state.role === 'realtor' && sub === 'seller';
+  const ownerAsRealtorSeesSeller = viewing && state.role === 'owner' && sub === 'seller' && fromRealtorRef.current;
+  const realtorBar = realtorSeesSeller || ownerAsRealtorSeesSeller;
   if (viewing && ((state.role === 'owner' && PREVIEWABLE.includes(sub)) || realtorSeesSeller)) {
     const innerTab = (window.location.hash.split('/')[5] || '').split('?')[0];
     return (
-      <PreviewFrame slug={slug} sub={sub} others={realtorSeesSeller ? [] : PREVIEWABLE} exitLabel={realtorSeesSeller ? 'Back to my page' : 'Exit'} backBar={realtorSeesSeller}>
+      <PreviewFrame slug={slug} sub={sub} others={realtorBar ? [] : PREVIEWABLE} exitLabel={realtorBar ? 'Back to my page' : 'Exit'} backBar={realtorBar} backHref={ownerAsRealtorSeesSeller ? `#/d/${slug}/view/realtor` : `#/d/${slug}`}>
         <Shell head={<PropertyHead deal={state.deal} role={sub} />} wide={sub === 'seller'}>
           <Suspense fallback={<Empty>Loading…</Empty>}>
             <Page role={sub} deal={state.deal} me={{ email: '__preview__', name: 'Preview', company: '' }} preview tab={innerTab} initialLens={cleanUrlLens || 'bridge'} urlLens={cleanUrlLens} liveSummary={sub === 'seller' ? liveSellerSummary : null} />

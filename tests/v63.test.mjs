@@ -92,12 +92,13 @@ test('5. owner shows as Buyer; the seller never sees the buyer name; "not named 
 test('realtor can open the seller view read-only, with a way back', () => {
   const d = src('src/views/DealRoom.jsx');
   assert.match(d, /const realtorSeesSeller = viewing && state\.role === 'realtor' && sub === 'seller';/);
-  assert.match(d, /exitLabel=\{realtorSeesSeller \? 'Back to my page' : 'Exit'\}/);
-  assert.match(d, /others=\{realtorSeesSeller \? \[\] : PREVIEWABLE\}/);
-  assert.match(d, /backBar=\{realtorSeesSeller\}/);
+  assert.match(d, /exitLabel=\{realtorBar \? 'Back to my page' : 'Exit'\}/);
+  assert.match(d, /others=\{realtorBar \? \[\] : PREVIEWABLE\}/);
+  assert.match(d, /backBar=\{realtorBar\}/);
+  assert.match(d, /from=realtor/);
   assert.match(d, /data-back-to-my-page className="inline-flex min-h-\[44px\]/);
   assert.match(d, /me=\{\{ email: '__preview__'/);
-  assert.match(src('src/views/Realtor.jsx'), /href=\{`#\/d\/\$\{deal\.slug\}\/view\/seller`\} data-realtor-seller-view/);
+  assert.match(src('src/views/Realtor.jsx'), /href=\{preview \? `#\/d\/\$\{deal\.slug\}\/view\/seller\?from=realtor` : `#\/d\/\$\{deal\.slug\}\/view\/seller`\} data-realtor-seller-view/);
 });
 
 test('6. reviewer/viewer documents are read only; realtor activity shows only seller activity', () => {
