@@ -5,6 +5,7 @@ import { setDealNames, buyerName } from '../lib/people.js';
 import { getLiveSellerSummary, subscribeDealStore } from '../lib/dealStore.js';
 import Shell, { Card, Empty, PropertyHead } from '../components/Shell.jsx';
 import { PUBLIC_SITE, SITE_KIND, roleAllowedHere } from '../lib/site.js';
+import MyPageLink from '../components/MyPageLink.jsx';
 import { appendLensToHash, normalizeLenderLens } from '../lib/lenderLens.js';
 
 const Owner = import.meta.env.VITE_SITE_KIND === 'public' || import.meta.env.VITE_SITE_KIND === 'seller' ? null : lazy(() => import('./Owner.jsx'));
@@ -142,7 +143,10 @@ export default function DealRoom({ slug, tab, sub, session, urlLens = '' }) {
   if (!roleAllowedHere(SITE_KIND, state.role)) {
     return (
       <Shell session={session} head={<h1 className="font-display text-3xl font-semibold">Not here</h1>}>
-        <Card><Empty>{state.role === 'seller' ? <>Your page is at <a className="underline" href={PUBLIC_SITE}>{PUBLIC_SITE.replace(/^https:\/\/|\/$/g, '')}</a>.</> : 'Open the private link you were sent.'}</Empty></Card>
+        {state.role === 'seller'
+          ? <Card><Empty>Your page is at <a className="underline" href={PUBLIC_SITE}>{PUBLIC_SITE.replace(/^https:\/\/|\/$/g, '')}</a>.</Empty></Card>
+          : state.role === 'owner' ? <Card><Empty>You’re signed in as the buyer. Your page opens only at your private address.</Empty></Card>
+          : <MyPageLink session={session} fallback="Open the private link you were sent." />}
       </Shell>
     );
   }

@@ -24,4 +24,6 @@ export const TEAM_INPUT_MOCKS = {
     TeamInbox: () => null,
     useTeamInputBadge: () => 0,
   },
+  '../components/MyPageLink.jsx': { __esModule: true, default: () => null, teamPageHref: () => '' },
+  './components/MyPageLink.jsx': { __esModule: true, default: () => null, teamPageHref: () => '' },
 };

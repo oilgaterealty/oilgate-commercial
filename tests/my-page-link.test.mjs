@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { transformSync } from 'esbuild';
+
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+
+test('teamPageHref keeps the deal and drops owner-only sub-pages', async () => {
+  const code = transformSync(read('src/components/MyPageLink.jsx'), { loader: 'jsx', format: 'esm', jsx: 'automatic' }).code;
+  const fn = code.match(/const teamPageHref = ([\s\S]*?\n};)/)[1];
+  const teamPageHref = new Function(`return ${fn.replace(/;$/, '')}`)();
+  assert.equal(teamPageHref('https://team.example/', '#/d/charlotte/settings'), 'https://team.example/#/d/charlotte');
+  assert.equal(teamPageHref('https://team.example/', '#/'), 'https://team.example/#/');
+  assert.equal(teamPageHref('', '#/d/charlotte'), '');
+});
+
+test('owner site and seller site send team members to their page instead of a dead end', () => {
+  const app = read('src/App.jsx');
+  assert.match(app, /!isOwner && !rules\.guestsAllowed\)[\s\S]{0,200}<MyPageLink/);
+  assert.doesNotMatch(app, /There’s nothing here for this email/);
+  const room = read('src/views/DealRoom.jsx');
+  assert.match(room, /<MyPageLink session=\{session\}/);
+});
+
+test('0058 queues owner and approval emails through an outbox nobody reads from the browser', () => {
+  const sql = read('supabase/migrations/0058_member_routing_email_alerts.sql');
+  assert.match(sql, /alter table public\.commercial_outbox enable row level security/);
+  assert.match(sql, /revoke all on public\.commercial_outbox from anon, authenticated/);
+  assert.match(sql, /after update of status on public\.commercial_access_requests/);
+  assert.match(sql, /after insert on public\.commercial_submissions/);
+  assert.match(sql, /interval '10 minutes'/);
+  assert.match(sql, /revoke execute on function public\.commercial_outbox_claim\(int\) from public, anon, authenticated/);
+  assert.match(sql, /grant execute on function public\.commercial_my_team_site\(\) to authenticated/);
+});

@@ -17,6 +17,7 @@ import DealRoom from './views/DealRoom.jsx';
 import Join from './views/Join.jsx';
 import RequestAccess from './views/RequestAccess.jsx';
 import Shell, { Button, Card, Empty } from './components/Shell.jsx';
+import MyPageLink from './components/MyPageLink.jsx';
 
 const OpenViewer =
   import.meta.env.VITE_SITE_KIND === 'seller' || import.meta.env.VITE_SITE_KIND === 'owner'
@@ -105,7 +106,13 @@ export default function App({ framedOwner = false }) {
   }
   if (isOwner === undefined) return <Shell session={session}><p className="text-ink-soft">Loading…</p></Shell>;
   if (isOwner && !rules.ownerAllowed) return <Closed session={session} text="You’re signed in as the buyer. Your page opens only at your private address." />;
-  if (!isOwner && !rules.guestsAllowed) return <Closed session={session} text="There’s nothing here for this email." />;
+  if (!isOwner && !rules.guestsAllowed) {
+    return (
+      <Shell session={session} head={<h1 className="font-display text-3xl font-semibold">Wrong address</h1>}>
+        <MyPageLink session={session} fallback="This email hasn’t been given access yet. If you were just approved, use the link in your approval email." />
+      </Shell>
+    );
+  }
   if (!isOwner && rules.guestsAllowed && requestAccessAllowed(SITE_KIND) && route.name === 'request-access') return <RequestAccess key={session.user.id} session={session} urlLens={urlLens} />;
   if (route.name === 'join') return <Join token={route.token} session={session} urlLens={urlLens} />;
   return route.name === 'deal'
