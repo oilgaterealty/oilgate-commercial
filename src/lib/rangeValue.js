@@ -1,4 +1,4 @@
-import { money } from './dealmath.js';
+import { money, moneyCents } from './dealmath.js';
 import { computeOpex, hasOpex, resolveCapRate } from './opex.js';
 
 function rentOverlayLine(units, baseRent, calc) {
@@ -156,8 +156,9 @@ export function whatIfViews(data, rent) {
         applyVacancy: true,
         capRate,
       });
-      const wbPart = calc.waterBillBackMonthly > 0 ? ` + ${money(calc.waterBillBackMonthly)} water` : '';
-      const laundryPart = calc.laundry?.active ? ` + ${money(calc.laundryNetMonthly)} laundry` : '';
+      // Monthly rounding is multiplied by 12; retain cents so the visible sum reconciles.
+      const wbPart = calc.waterBillBackMonthly > 0 ? ` + ${moneyCents(calc.waterBillBackMonthly)} water` : '';
+      const laundryPart = calc.laundry?.active ? ` + ${moneyCents(calc.laundryNetMonthly)} laundry` : '';
       return {
         ...v,
         rentMo: calc.effectiveRentMonthly,
@@ -171,7 +172,7 @@ export function whatIfViews(data, rent) {
           calc.vacancyOverlayLine,
         ].filter(Boolean),
         costsOverlay: calc.costsOverlay,
-        netOverlay: [`(${money(calc.effectiveRentMonthly)}${wbPart}${laundryPart} − ${money(calc.totalExpensesMonthly)}) × 12 = ${money(calc.noiAnnual)}/yr`],
+        netOverlay: [`(${moneyCents(calc.effectiveRentMonthly)}${wbPart}${laundryPart} − ${moneyCents(calc.totalExpensesMonthly)}) × 12 = ${money(calc.noiAnnual)}/yr`],
         valueOverlay: [`${money(calc.noiAnnual)}/yr ÷ ${capRate}% cap rate = ${money(calc.value)}`],
       };
     }
@@ -191,7 +192,7 @@ export function whatIfViews(data, rent) {
         `Less ${mr.vacancyPct}% vacancy: ${money(rentMo)}/mo`,
       ],
       costsOverlay: costsMo === null ? ['Operating costs not provided; NOI and value unavailable'] : v.costsOverlay,
-      netOverlay: [netYr === null ? 'Operating costs not provided; NOI unavailable' : `(${money(rentMo)} − ${money(costsMo)}) × 12 = ${money(netYr)}/yr`],
+      netOverlay: [netYr === null ? 'Operating costs not provided; NOI unavailable' : `(${moneyCents(rentMo)} − ${moneyCents(costsMo)}) × 12 = ${money(netYr)}/yr`],
       valueOverlay: [value === null ? 'Operating costs not provided; value unavailable' : `${money(netYr)}/yr ÷ ${capRate}% cap rate = ${money(value)}`],
     };
   });

@@ -180,6 +180,41 @@ test('Sections 1-3: Wi-Fi +$30/unit, Spectrum $1,140/yr, APs $1,500, Storage $1,
   assert.ok(buildingLine.items.some((i) => i.label === 'Parking: 10 signed spots (signs + paint)' && i.amount === 500));
 });
 
+test('NOI overlays reconcile displayed monthly amounts with annual totals within $1', () => {
+  for (const waterBillBackPct of [0, 75]) {
+    for (const laundryEnabled of [false, true]) {
+      const opex = { ...CHARLOTTE_OPEX, waterBillBackPct };
+      const laundry = { ...CHARLOTTE_LAUNDRY, enabled: laundryEnabled };
+      const data = {
+        marketRange: { units: 10, capRate: 9, opex, laundry },
+        views: [{ key: 'after', total: 10 }, { key: 'market', total: 10 }],
+      };
+      const calc = computeOpex({ opex, laundry, units: 10, rentedUnits: 10, grossRentMonthly: 10000, applyVacancy: true, capRate: 9 });
+      for (const view of whatIfViews(data, 1000)) {
+        const line = view.netOverlay[0];
+        const amounts = [...line.matchAll(/\$([\d,]+(?:\.\d+)?)/g)].map((m) => Number(m[1].replaceAll(',', '')));
+        const annual = amounts.pop();
+        const costs = amounts.pop();
+        const visibleAnnual = (amounts.reduce((sum, amount) => sum + amount, 0) - costs) * 12;
+        assert.ok(Math.abs(visibleAnnual - annual) <= 1, line);
+        assert.equal(view.netYr, calc.noiAnnual);
+        assert.equal(view.value, calc.value);
+        assert.equal(line.includes(' water'), waterBillBackPct > 0);
+        assert.equal(line.includes(' laundry'), laundryEnabled);
+        if (!waterBillBackPct && laundryEnabled) {
+          assert.equal(Number(view.netYr.toFixed(2)), 67906.24);
+        }
+      }
+    }
+  }
+  const [fallback] = whatIfViews({
+    marketRange: { units: 10, vacancyPct: 5, capRate: 9 },
+    views: [{ key: 'after', total: 10, costsMo: 4493.5 }],
+  }, 1000);
+  assert.equal(fallback.netOverlay[0], '($9,500 − $4,493.50) × 12 = $60,078/yr');
+  assert.equal(fallback.netYr, 60078);
+});
+
 test('Section 4: Upside removed everywhere, water bill-back counts, and Seller stays isolated', async () => {
   const opexLib = await import('../src/lib/opex.js');
   const OperatingBreakdown = loadJsx('src/components/OperatingBreakdown.jsx', {
