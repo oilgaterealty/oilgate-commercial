@@ -771,7 +771,7 @@ export function buildLeadStory(structure, evalResult, { base = {}, comps = [], r
   const refiLeft = structure === 'cash' ? null : o.refiNet - sellerPayoffEst - closingCost;
   const maxSellerAtRefi = structure === 'cash' ? null : o.refiNet - closingCost;
   const afterLeft = structure === 'cash' ? fullLeft : o.cashFlow / 12 - o.refiPayment;
-  const refiFeesTotal = (o.refiLoan * b.refiFeesPct) / 100 + b.refiFeesFlat;
+  const refiFeesTotal = o.takeout.feesTotal;
 
   const purchaseNoteMo = structure === 'wrap'
     ? (x.amortYears > 0 ? pmt(x.rate, x.amortYears, x.note) : (x.note * x.rate) / 100 / 12)
