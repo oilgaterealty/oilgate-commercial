@@ -32,7 +32,9 @@ test('seller messages go to the realtor', () => {
   assert.match(msg, /'Message the realtor'/);
   assert.match(msg, /sellerTo === 'buyer' \? `\$\{buyerName\(\)\} and the realtor` : 'The realtor'/);
   const loan = read('src/components/LoanPosition.jsx');
-  assert.match(loan, /'Send to realtor'/);
+  // The seller now saves his own loan numbers directly; a notice still goes out through sendToOwner.
+  assert.match(loan, /'Save loan'/);
+  assert.match(loan, /sendToOwner\(deal, me, role, `I updated my loan details/);
   const seller = read('src/views/Seller.jsx');
   assert.match(seller, /sendTo=\{sellerTo\}/);
   assert.match(seller, /sellerTo=\{sellerTo\}/);

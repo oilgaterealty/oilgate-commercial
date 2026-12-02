@@ -334,6 +334,11 @@ export async function loadDealStore(deal, { owner = false, onlyShared = undefine
       ? getPlanLib().then(async (lib) => (lib ? { lib, plan: await lib.fetchPlan(client, deal.slug) } : { lib: null, plan: null }))
       : Promise.resolve({ lib: cachedPlanLib, plan: null });
 
+    // The seller's own loan details are the source of truth for his loan (balance, payment, rate, lender, due date).
+    const sellerLoanPromise = owner
+      ? Promise.resolve(client.from('commercial_seller_loans').select('details').eq('deal_id', deal.id).maybeSingle()).catch(() => null)
+      : Promise.resolve(null);
+
     // Value by comps uses the owner's chosen comps (their picks); every comp counts until they pick.
     const compsPromise = owner
       ? Promise.all([
@@ -342,11 +347,12 @@ export async function loadDealStore(deal, { owner = false, onlyShared = undefine
         ]).then(([c, p]) => (Array.isArray(c?.data) ? { data: pickChosenComps(c.data, p?.data) } : c))
       : Promise.resolve({ data: [] });
 
-    const [offersRes, modelRes, planRes, compsRes] = await Promise.all([
+    const [offersRes, modelRes, planRes, compsRes, sellerLoanRes] = await Promise.all([
       offersQuery,
       client.from('commercial_models').select('base').eq('deal_id', deal.id).maybeSingle(),
       planPromise,
       compsPromise,
+      sellerLoanPromise,
     ]);
 
     if (entry.dirtyByOwner && !owner) {
@@ -355,7 +361,13 @@ export async function loadDealStore(deal, { owner = false, onlyShared = undefine
     }
 
     const lib = planRes?.lib || cachedPlanLib;
-    const loadedPlan = planRes?.plan || entry.plan;
+    const rawPlan = planRes?.plan || entry.plan;
+    const loanDetails = sellerLoanRes?.data?.details;
+    const loadedPlan = rawPlan && lib?.applySellerLoan && loanDetails ? lib.applySellerLoan(rawPlan, loanDetails) : rawPlan;
+    if (owner && lib?.persistPlan && rawPlan && loadedPlan !== rawPlan && deal?.slug
+      && JSON.stringify(lib.normalizePlan ? lib.normalizePlan(loadedPlan) : loadedPlan) !== JSON.stringify(lib.normalizePlan ? lib.normalizePlan(rawPlan) : rawPlan)) {
+      Promise.resolve(lib.persistPlan(client, deal.slug, loadedPlan)).catch(() => {});
+    }
     const rawOffers = offersRes?.data || [];
     const nextOffers = Array.isArray(rawOffers) ? rawOffers : [];
     const loadedComps = Array.isArray(compsRes?.data) ? compsRes.data : entry.comps;
@@ -436,7 +448,7 @@ export function updateDealBase(deal, nextBaseIn, { owner = true, persist = true,
   entry.base = nextBase;
 
   let planChanged = false;
-  if (syncedPurchase !== null && entry.plan && entry.plan.sellerLoanBalance !== syncedPurchase) {
+  if (syncedPurchase !== null && entry.plan && entry.plan.sellerLoanSource !== 'seller' && entry.plan.sellerLoanSource !== 'owner' && entry.plan.sellerLoanBalance !== syncedPurchase) {
     entry.plan = { ...entry.plan, sellerLoanBalance: syncedPurchase };
     planChanged = true;
   }
@@ -625,7 +637,7 @@ export function updateDealOffer(deal, offerId, patch, { owner = true, persist = 
       : +patch.inputs.price;
     if (Number.isFinite(candidatePrice) && candidatePrice > 0 && candidatePrice !== +(entry.base?.purchasePrice || 0)) {
       entry.base = { ...entry.base, purchasePrice: candidatePrice, ourOffer: candidatePrice };
-      if (entry.plan) entry.plan = { ...entry.plan, sellerLoanBalance: candidatePrice };
+      if (entry.plan && entry.plan.sellerLoanSource !== 'seller' && entry.plan.sellerLoanSource !== 'owner') entry.plan = { ...entry.plan, sellerLoanBalance: candidatePrice };
       if (persist && client) {
         scheduleDealPersist(
           entry.dealId,

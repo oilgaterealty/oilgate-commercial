@@ -59,6 +59,7 @@ export const PLAN_DEFAULTS = {
   sellerLoanBalance: 0, // what the seller still owes their bank
   sellerLoanRate: 0,
   sellerLoanYears: 30,
+  sellerLoanPaymentMo: 0, // the seller's real monthly payment, from his own loan details (0 = not entered)
   refiTrigger: { allRented: true },
   units: [], // { id, rehab, ready (week), occupied, rent, optional, note }
   costs: [], // { label, cost, start (week), end (week), group }
@@ -170,6 +171,10 @@ export function normalizePlan(raw) {
   out.laundry = p.laundry && typeof p.laundry === 'object' ? normalizeLaundry(p.laundry) : null;
   const upside = normalizeUpside(p.upside || out.opex?.upside || null);
   if (upside) out.upside = upside;
+  // From the seller's own loan details (see applySellerLoan): text and date kept only when valid.
+  if (typeof p.sellerLoanLender === 'string' && p.sellerLoanLender.trim()) out.sellerLoanLender = p.sellerLoanLender.trim().slice(0, 120);
+  if (typeof p.sellerLoanDue === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.sellerLoanDue)) out.sellerLoanDue = p.sellerLoanDue;
+  if (p.sellerLoanSource === 'seller' || p.sellerLoanSource === 'owner') out.sellerLoanSource = p.sellerLoanSource;
   return out;
 }
 
@@ -501,7 +506,9 @@ export function monthlyPlan(structure, inputsIn = {}, baseIn = {}, planIn = {}) 
         ? Math.max(1, Math.round(num(inputsIn?.refiMonth) > 0 ? num(inputsIn.refiMonth) : plan.refiMonth))
         : Math.max(1, Math.round(plan.refiMonth));
   const exitClosing = structure === 'master_lease' ? x.exerciseClosing : (structure === 'partnership' || structure === 'seller_rehab') ? x.closing : 0;
-  const sellerLoanPayment = plan.sellerLoanBalance > 0
+  const sellerLoanPayment = num(plan.sellerLoanPaymentMo, 0) > 0
+    ? num(plan.sellerLoanPaymentMo, 0)
+    : plan.sellerLoanBalance > 0
     ? (plan.sellerLoanRate > 0 ? pmt(plan.sellerLoanRate, plan.sellerLoanYears, plan.sellerLoanBalance) : (plan.sellerLoanYears > 0 ? plan.sellerLoanBalance / (plan.sellerLoanYears * 12) : 0))
     : 0;
 
@@ -2253,6 +2260,32 @@ const signedMoney = (v) => (v < 0 ? '−$' : '$') + Math.round(Math.abs(v)).toLo
 // Empty, it earns nothing, so it is worth $0. With one unit rented (we don't know if Unit 9
 // pays), value = yearly NOI ÷ cap rate, shown as-is even when negative. Monthly loss is the
 // bills an empty building still costs its owner, before their own loan payment.
+// The seller's own loan details (entered on his page) are the source of truth for his loan.
+// They override the plan's estimate everywhere; the purchase price stays the owner's number.
+export function applySellerLoan(plan, details) {
+  if (!plan || !details || typeof details !== 'object') return plan;
+  const n = (v, lo, hi) => {
+    const x = typeof v === 'number' ? v : (typeof v === 'string' && /^\s*\$?\s*[0-9][0-9,]*(\.[0-9]+)?\s*%?\s*$/.test(v) ? Number(v.replace(/[$,%\s]/g, '')) : NaN);
+    return Number.isFinite(x) && x >= lo && x <= hi ? x : null;
+  };
+  const balance = n(details.balance, 0, 100000000);
+  const payment = n(details.payment, 0, 1000000);
+  const rate = n(details.rate, 0, 20);
+  const lender = typeof details.lender === 'string' && details.lender.trim() ? details.lender.trim().slice(0, 120) : null;
+  const due = typeof details.maturity === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(details.maturity) ? details.maturity : null;
+  if (balance === null && payment === null && rate === null && !lender && !due) return plan;
+  const source = details.source === 'owner' ? 'owner' : 'seller';
+  return {
+    ...plan,
+    ...(balance !== null ? { sellerLoanBalance: balance } : {}),
+    ...(payment !== null ? { sellerLoanPaymentMo: payment } : {}),
+    ...(rate !== null ? { sellerLoanRate: rate } : {}),
+    ...(lender ? { sellerLoanLender: lender } : {}),
+    ...(due ? { sellerLoanDue: due } : {}),
+    sellerLoanSource: source,
+  };
+}
+
 export function sellerAsIsNow(baseIn = {}, planIn = {}) {
   const opex = resolveOpex(baseIn, planIn);
   if (!opex) return null;
@@ -2278,10 +2311,15 @@ export function sellerAsIsNow(baseIn = {}, planIn = {}) {
   const loanBal = Math.max(0, num(planIn?.sellerLoanBalance, 0));
   const loanRate = Math.max(0, num(planIn?.sellerLoanRate, 0));
   const loanYears = Math.max(0, num(planIn?.sellerLoanYears, 0));
-  const loanMo = loanBal > 0
-    ? (loanRate > 0 && loanYears > 0 ? pmt(loanRate, loanYears, loanBal) : (loanYears > 0 ? loanBal / (loanYears * 12) : 0))
-    : 0;
-  if (loanMo > 0) bills.unshift(['Fahey Bank loan payment', loanMo * 12]);
+  const actualLoanMo = Math.max(0, num(planIn?.sellerLoanPaymentMo, 0));
+  const fromSeller = planIn?.sellerLoanSource === 'seller' || planIn?.sellerLoanSource === 'owner';
+  const loanMo = actualLoanMo > 0
+    ? actualLoanMo
+    : loanBal > 0
+      ? (loanRate > 0 && loanYears > 0 ? pmt(loanRate, loanYears, loanBal) : (loanYears > 0 ? loanBal / (loanYears * 12) : 0))
+      : 0;
+  const lenderName = typeof planIn?.sellerLoanLender === 'string' && planIn.sellerLoanLender.trim() ? planIn.sellerLoanLender.trim().slice(0, 60) : 'Fahey Bank';
+  if (loanMo > 0) bills.unshift([`${lenderName} loan payment`, loanMo * 12]);
   const lossAnnual = bills.reduce((s, [, a]) => s + a, 0);
   const monthlyLoss = Math.round(lossAnnual / 12);
   return {
@@ -2297,8 +2335,13 @@ export function sellerAsIsNow(baseIn = {}, planIn = {}) {
     monthlyLoss,
     lossLines: [
       ...bills.map(([label, a]) => `${label}: ${signedMoney(a / 12)}/mo`),
-      ...(loanMo > 0 ? [`Loan estimated at ${signedMoney(loanBal)} at ${loanRate}% over ${loanYears} years.`] : []),
+      ...(loanMo > 0
+        ? [actualLoanMo > 0 && fromSeller
+            ? 'Loan payment is from your own loan details.'
+            : `Loan estimated at ${signedMoney(loanBal)} at ${loanRate}% over ${loanYears} years.`]
+        : []),
     ],
+    loanMo: Math.round(loanMo),
   };
 }
 

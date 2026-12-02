@@ -22,6 +22,7 @@ import { buildLeadGuide, offerSellerSummary } from '../src/lib/dealplan.js';
 import { GLOSSARY } from '../src/lib/glossary.js';
 import { buildSharedPlanCompare } from '../src/lib/sharedOfferCompare.js';
 import { seenBy } from '../src/lib/visibility.js';
+import * as loanFieldsMod from '../src/lib/loanFields.js';
 import { translateSellerCopy, voiceForRole } from '../src/lib/voice.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -222,6 +223,7 @@ test('3. Role Voice ("tense"): Seller, Owner, Reviewer, and Realtor stay strictl
     '../lib/supabase.js': { supabase: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }) } },
     './Shell.jsx': ShellStub,
     './Messages.jsx': { sendToOwner: async () => null },
+    '../lib/loanFields.js': loanFieldsMod,
   });
 
   const summary = offerSellerSummary(CHARLOTTE_LEAD_WRAP, CHARLOTTE_BASE, CHARLOTTE_PLAN, [], false);

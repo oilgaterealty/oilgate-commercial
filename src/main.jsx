@@ -4,6 +4,9 @@ import './index.css';
 import App from './App.jsx';
 import { SITE_KIND } from './lib/site.js';
 import { isAllowedFrameParent } from './lib/frameAuth.js';
+import { installNumberInputGuard } from './lib/numberInputGuard.js';
+
+installNumberInputGuard();
 
 // Refuse to run inside another site's frame (GitHub Pages can't send a frame-blocking header).
 const framed = (() => { try { return window.top !== window.self; } catch { return true; } })();

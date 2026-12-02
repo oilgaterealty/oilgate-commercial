@@ -50,13 +50,28 @@ function safeAsIsNow(raw) {
   const valueOneUnit = +raw.valueOneUnit;
   const monthlyLoss = +raw.monthlyLoss;
   if (!Number.isFinite(valueOneUnit) || !Number.isFinite(monthlyLoss)) return null;
-  const lines = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string').slice(0, 8) : []);
-  return { valueOneUnit, monthlyLoss, valueLines: lines(raw.valueLines), lossLines: lines(raw.lossLines) };
+  const lines = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string').slice(0, 10) : []);
+  const loanMo = Number.isFinite(+raw.loanMo) && +raw.loanMo >= 0 ? +raw.loanMo : null;
+  return { valueOneUnit, monthlyLoss, valueLines: lines(raw.valueLines), lossLines: lines(raw.lossLines), loanMo };
+}
+
+// His own loan payment (from Your Loan) replaces our estimate in the monthly loss right away.
+export function withRealLoanPayment(now, loan) {
+  if (!now || !loan || typeof loan !== 'object') return now;
+  const pay = typeof loan.payment === 'number' ? loan.payment : Number(String(loan.payment ?? '').replace(/[$,\s]/g, ''));
+  if (!Number.isFinite(pay) || pay <= 0 || pay > 1000000 || now.loanMo === null || now.loanMo === undefined) return now;
+  const lender = typeof loan.lender === 'string' && loan.lender.trim() ? loan.lender.trim().slice(0, 60) : 'Your';
+  const lossLines = now.lossLines
+    .filter((l) => !/^Loan estimated at |^Loan payment is from your own loan details/.test(l))
+    .map((l) => (/ loan payment: /.test(l) ? `${lender} loan payment: ${signed(pay)}/mo` : l));
+  if (!lossLines.some((l) => / loan payment: /.test(l))) lossLines.unshift(`${lender} loan payment: ${signed(pay)}/mo`);
+  lossLines.push('Loan payment is from your own loan details.');
+  return { ...now, monthlyLoss: Math.round(now.monthlyLoss - now.loanMo + pay), lossLines, loanMo: Math.round(pay) };
 }
 
 const fmtPrice = (v) => (Number.isFinite(+v) && +v > 0 ? '$' + Math.round(+v).toLocaleString('en-US') : '$275,000');
 
-export function CleanBuyoutCard({ price, asIsNow, preview, onAsk }) {
+export function CleanBuyoutCard({ price, asIsNow, sellerLoan = null, preview, onAsk }) {
   const [asking, setAsking] = useState(false);
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
@@ -71,7 +86,7 @@ export function CleanBuyoutCard({ price, asIsNow, preview, onAsk }) {
       if (!err) { setQuestion(''); setAsking(false); }
     } finally { setBusy(false); }
   };
-  const now = safeAsIsNow(asIsNow);
+  const now = withRealLoanPayment(safeAsIsNow(asIsNow), sellerLoan);
   const terms = [
     { key: 'price', label: 'Purchase price', primary: fmtPrice(price), tone: 'good', aside: '(or whatever you owe)', detail: 'Pays off your Fahey Bank note in full at closing — clean walk-away' },
     now && { key: 'worth', label: 'What it’s worth today', primary: `$0 to ${signed(now.valueOneUnit)}`, tone: 'bad', nowrap: true, detail: 'Empty, to 1 unit rented.', why: ['Rent from 1 unit can’t cover the building’s costs, so the value goes below $0.', 'We don’t know if Unit 9 is paying rent.'], lines: now.valueLines },
@@ -231,6 +246,13 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
     }
   }, [tab, gallery.items.length]);
 
+  const [sellerLoan, setSellerLoan] = useState(null);
+  useEffect(() => {
+    // Only the seller (and the owner) can read this; anyone else simply gets nothing.
+    supabase.from('commercial_seller_loans').select('details').eq('deal_id', deal.id).maybeSingle()
+      .then(({ data }) => setSellerLoan(data?.details || null), () => setSellerLoan(null));
+  }, [deal.id, tab]);
+
   useEffect(() => {
     let live = true;
     const loadSellerOffer = () => {
@@ -318,7 +340,7 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
       <section id="sec-offer" data-section="offer" className="scroll-mt-20 space-y-3">
         <Cover items={gallery.items} compact flatGrid open={photoViewerOpen} onOpenChange={setPhotoViewerOpen} />
 
-        <CleanBuyoutCard price={cleanBuyoutPrice} asIsNow={rawSummary?.asIsNow} preview={preview} onAsk={(q) => sendToOwner(deal, me, 'seller', q, 'Offer question')} />
+        <CleanBuyoutCard price={cleanBuyoutPrice} asIsNow={rawSummary?.asIsNow} sellerLoan={sellerLoan} preview={preview} onAsk={(q) => sendToOwner(deal, me, 'seller', q, 'Offer question')} />
 
         <ExecutionPlanCard content={c} summary={summary || rawSummary} sellerOnly cleanBuyout />
 
