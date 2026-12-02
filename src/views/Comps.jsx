@@ -5,7 +5,7 @@ import { money, operating } from '../lib/dealmath.js';
 import { roleLabel } from '../lib/format.js';
 import { COMP_SORTS, checkedLabel, compSource, compsForView, latestCompDate, milesLabel, nextCompSort, ownerPickIds, perUnitOf, picksByComp, soldLabel, sortComps, yearOf } from '../lib/v63.js';
 import { Button, Card, CardTitle, Empty, Field, InfoTip, OverlayTrigger, GlossaryText as _GlossaryText } from '../components/Shell.jsx';
-import { sendToOwner } from '../components/Messages.jsx';
+import { canSendInput, pendingComps, removeInput, saveInput, saveOrRenew, useSubmissions } from '../lib/submissions.js';
 
 const GlossaryText = _GlossaryText || (({ text }) => text ?? null);
 import { buyerName, possessive } from '../lib/people.js';
@@ -53,6 +53,10 @@ export default function Comps({ deal, me, role, preview }) {
   const [showPreviewMsg, setShowPreviewMsg] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [sort, setSort] = useState({ key: null, dir: 'asc', key2: null, dir2: 'asc' }); // only changes this screen's order
+  const [capInputId, setCapInputId] = useState(null);
+  // Non-owners' comps save straight to the buyer (Team Input) and stay on their screen as their what-if comps.
+  const sendsInput = canSendInput(role, preview);
+  const { rows: myInput, reload: reloadInput } = useSubmissions(deal, { enabled: sendsInput && access.comps });
   const sortBy = (key, shiftKey = false) => setSort((s) => nextCompSort(s, key, shiftKey));
 
   useEffect(() => {
@@ -80,7 +84,8 @@ export default function Comps({ deal, me, role, preview }) {
 
   const units = 10;
   const noi = base ? operating({ ...base, units }).noi : null;
-  const allComps = [...(savedComps || []), ...localComps];
+  const savedInputComps = sendsInput ? pendingComps(myInput) : [];
+  const allComps = [...(savedComps || []), ...savedInputComps, ...localComps];
   const shownComps = sortComps(allComps, sort.key, sort.dir, sort.key2, sort.dir2);
   const selectable = allComps.filter((c) => !c.local);
   const canSelectRows = canPick || Boolean(preview);
@@ -111,6 +116,7 @@ export default function Comps({ deal, me, role, preview }) {
   const viewName = viewOn === 'chosen' ? 'chosen comps' : viewOn === myUid ? 'my picks' : viewOn === 'all' ? 'all comps' : `${people.find((p) => p.uid === viewOn)?.label || 'their'} picks`;
   const canAdd = validComp(draft);
   const dirty = !owner && (localComps.length > 0 || cap !== savedCap);
+  const compBadge = (c) => (c.submissionId ? (c.status === 'declined' ? `${buyerName()} passed` : `saved for ${buyerName()}`) : 'what-if');
   const autoPerUnit = perUnitOf(draft.sale_price, draft.units);
   const autoYear = yearOf(draft.sale_date);
   const ownPick = (c) => (canPick
@@ -147,10 +153,35 @@ export default function Comps({ deal, me, role, preview }) {
       source_kind: 'user',
       added_by_role: role,
     };
-    if (!owner) {
+    if (!owner && !sendsInput) {
       setLocalComps((prev) => [...prev, { ...row, ...extra, id: crypto.randomUUID(), local: true }]);
       setDraft(BLANK);
-      setStatus('Added to your what-if.');
+      setStatus(preview ? 'Preview: a real sign-in saves this straight to ' + buyerName() + '.' : 'Added to your what-if.');
+      return;
+    }
+    if (!owner) {
+      setPending(true);
+      setStatus('');
+      try {
+        const { error } = await saveInput(deal, {
+          kind: 'comp',
+          data: {
+            address: row.address,
+            units: String(row.units),
+            sale_price: String(row.sale_price),
+            ...(extra.sale_date ? { sale_date: extra.sale_date } : {}),
+            ...(extra.city ? { city: extra.city } : {}),
+            ...(extra.distance_mi !== null ? { distance_mi: String(extra.distance_mi) } : {}),
+            ...(extra.source ? { source: extra.source } : {}),
+          },
+        });
+        if (error) { setStatus(error); return; }
+        setDraft(BLANK);
+        setStatus(`Saved. ${buyerName()} sees this comp now.`);
+        reloadInput();
+      } finally {
+        setPending(false);
+      }
       return;
     }
     setPending(true);
@@ -169,6 +200,18 @@ export default function Comps({ deal, me, role, preview }) {
   };
 
   const removeComp = async (row) => {
+    if (row.submissionId) {
+      if (pending || row.status !== 'sent' || !window.confirm(`Remove ${row.address}? ${buyerName()} will no longer see it.`)) return;
+      setPending(true);
+      try {
+        const error = await removeInput(row.submissionId);
+        setStatus(error || 'Comp removed.');
+        reloadInput();
+      } finally {
+        setPending(false);
+      }
+      return;
+    }
     if (row.local) {
       setLocalComps((prev) => prev.filter((x) => x.id !== row.id));
       return;
@@ -260,25 +303,29 @@ export default function Comps({ deal, me, role, preview }) {
 
   const whatIfBody = () => compWhatIfMessage({ savedComps, localComps, units, noi, cap });
 
+  // Saving is sending: the buyer sees it in Team Input right away. Saving again updates it until the buyer answers.
   const sendWhatIf = async () => {
     if (sendBusy || !dirty) return;
-    if (preview) {
+    if (preview || !sendsInput) {
       setShowPreviewMsg(true);
-      setSendStatus('Preview: this is exactly what lands in Messages when a real sign-in taps Send.');
+      setSendStatus(`Preview: this is what ${buyerName()} sees when a real sign-in taps Save.`);
       return;
     }
     setSendBusy(true);
     setSendStatus('');
     try {
-      const body = whatIfBody();
-      if (body.length > 4000) {
-        setSendStatus('Remove some local comps before sending.');
-        return;
-      }
-      const err = await sendToOwner(deal, me, role, body, 'Comps / value what-if');
-      setSendStatus(err ? 'Not sent. Try again.' : `Sent to ${buyerName()}. It’s in Messages.`);
+      const { row, error } = await saveOrRenew(deal, {
+        id: capInputId,
+        kind: 'offer',
+        title: 'Comps and value',
+        data: { changes: cap !== savedCap ? [{ label: 'Cap rate (%)', from: Number(savedCap), to: Number(cap) }] : [], summary: whatIfBody() },
+        body: cap === savedCap ? 'Comps and value what-if' : '',
+      });
+      if (error) { setSendStatus(error); return; }
+      setCapInputId(row?.id || null);
+      setSendStatus(`Saved. ${buyerName()} sees it now.`);
     } catch {
-      setSendStatus('Not sent. Try again.');
+      setSendStatus('Did not save. Try again.');
     } finally {
       setSendBusy(false);
     }
@@ -286,6 +333,7 @@ export default function Comps({ deal, me, role, preview }) {
 
   const resetWhatIf = () => {
     setLocalComps([]);
+    setCapInputId(null);
     setCap(savedCap);
     setLocalUnits(null);
     setSendStatus('');
@@ -428,7 +476,7 @@ export default function Comps({ deal, me, role, preview }) {
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-2.5">
                       <PickBox c={c} />
-                      <p className="text-base font-semibold break-words">{c.address}{c.local && <span className="ml-1.5 rounded-full bg-warm-soft px-2 py-0.5 text-xs font-medium">what-if</span>}</p>
+                      <p className="text-base font-semibold break-words">{c.address}{c.local && <span className="ml-1.5 rounded-full bg-warm-soft px-2 py-0.5 text-xs font-medium">{compBadge(c)}</span>}</p>
                       {meta(c) && <InfoTip label={`Where ${c.address} is`} lines={[meta(c)]} />}
                     </div>
                   </div>
@@ -484,7 +532,7 @@ export default function Comps({ deal, me, role, preview }) {
                         {canSelectRows && <td className="border-b border-line px-2 py-4"><PickBox c={c} /></td>}
                         <td className="border-b border-line px-3 py-4">
                           <div className="flex items-start gap-2">
-                            <p className="font-semibold">{c.address}{c.local && <span className="ml-1.5 rounded-full bg-warm-soft px-2 py-0.5 text-xs font-medium">what-if</span>}</p>
+                            <p className="font-semibold">{c.address}{c.local && <span className="ml-1.5 rounded-full bg-warm-soft px-2 py-0.5 text-xs font-medium">{compBadge(c)}</span>}</p>
                             {c.city && <InfoTip label={`City for ${c.address}`} lines={[c.city]} />}
                           </div>
                           {role === 'owner' && pickedBy[c.id] && <p className="mt-1 text-sm"><span className="font-medium">Picked by:</span> {pickedBy[c.id].join(', ')}</p>}
@@ -518,7 +566,7 @@ export default function Comps({ deal, me, role, preview }) {
           onClick={() => setAddOpen((v) => !v)}
           className="flex min-h-[44px] w-full items-center justify-between gap-2 text-left"
         >
-          <span className="font-display text-xl font-semibold text-ink">{owner ? 'Add a comp' : 'Try a comp (what-if)'}</span>
+          <span className="font-display text-xl font-semibold text-ink">{owner ? 'Add a comp' : `Add a comp for ${buyerName()}`}</span>
           <span aria-hidden="true" className="text-sm text-ink-soft">{addOpen ? '▴' : '▾'}</span>
         </button>
         {addOpen && (
@@ -548,7 +596,7 @@ export default function Comps({ deal, me, role, preview }) {
               <Field aria-label="Comp source" autoComplete="off" maxLength={600} placeholder="e.g. Broker name, company: data as of date" value={draft.source} onChange={(e) => setDraft({ ...draft, source: e.target.value })} className="mt-1" />
             </label>
             <div className="flex items-end">
-              <Button type="submit" className="min-h-[44px] w-full" disabled={!canAdd || pending || Boolean(loadErr)}>{owner ? 'Add comp' : 'Add what-if comp'}</Button>
+              <Button type="submit" className="min-h-[44px] w-full" disabled={!canAdd || pending || Boolean(loadErr)}>{owner ? 'Add comp' : sendsInput ? `Save comp for ${buyerName()}` : 'Add what-if comp'}</Button>
             </div>
           </form>
         )}
@@ -558,7 +606,7 @@ export default function Comps({ deal, me, role, preview }) {
         <div className="fixed inset-x-0 bottom-3 z-30 mx-auto w-[min(720px,calc(100%-24px))] rounded-2xl border border-warm bg-white px-4 py-3 text-sm shadow-lg">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium">You’re trying your own comps and values.</span>
-            <Button type="button" onClick={sendWhatIf} disabled={sendBusy}>{sendBusy ? 'Sending…' : `Send to ${buyerName()}`}</Button>
+            <Button type="button" onClick={sendWhatIf} disabled={sendBusy}>{sendBusy ? 'Saving…' : capInputId ? 'Save changes' : `Save for ${buyerName()}`}</Button>
             <Button type="button" kind="secondary" onClick={resetWhatIf}>Reset</Button>
             <span role="status" className="text-ink-soft">{sendStatus}</span>
           </div>

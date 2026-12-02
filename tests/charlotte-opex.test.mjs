@@ -28,6 +28,7 @@ import * as glossaryLib from '../src/lib/glossary.js';
 import { buildLeadGuide, overallRepairBudget } from '../src/lib/dealplan.js';
 import { defaultMarketRent, effectiveMarketRange, operatingBreakdownFor, rangeSummary, rangeValue, whatIfGrid, whatIfViews } from '../src/lib/rangeValue.js';
 import { LENDER_LENSES, buildFallbackRentValue, buildLenderPackage, computePrivateReturn, computeTermsOutcome, parseLenderProtections } from '../src/lib/lenderModel.js';
+import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
@@ -35,6 +36,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
 
 function loadJsx(file, mocks) {
+  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
   const src = read(file).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
   const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
   const mod = { exports: {} };

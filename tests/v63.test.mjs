@@ -225,7 +225,7 @@ test('12. lender terms board: every lender reads all, writes only their own', ()
   assert.match(policy('commercial_lender_terms_own_insert'), /lender_uid = auth\.uid\(\)/);
   assert.match(policy('commercial_lender_terms_own_update'), /using \(public\.commercial_member_role\(deal_id\) = 'lender' and lender_uid = auth\.uid\(\)\)/);
   const lt = src('src/views/LenderTerms.jsx');
-  assert.match(lt, /sendToOwner\(deal, me, 'lender'/); // the private message still goes to the buyer
+  assert.match(lt, /saveOrRenew\(deal, \{[\s\S]*?kind: 'terms'/); // saving the terms puts them in the buyer's Team Input (Dec 2 2026)
   assert.match(lt, /onConflict: 'deal_id,lender_uid'/);
   assert.match(lt, /setRows\(role === 'owner' \? list : list\.filter\(\(r\) => r\.lender_uid === me\?\.uid\)\)/); // lenders read only their own rows in v8
 });

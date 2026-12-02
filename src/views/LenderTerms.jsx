@@ -8,7 +8,8 @@ import { Card, CardTitle, Button, Empty, OverlayTrigger, GlossaryText as _Glossa
 const GlossaryText = _GlossaryText || (({ text }) => text ?? null);
 import { BASE_DEFAULTS, computeOpex, money, resolveCanonicalLaundry, resolveCanonicalOpex, resolveCapRate, resolveHoldMonths } from '../lib/dealmath.js';
 import { buildLenderPackage, computeTermsOutcome, LENDER_LENSES, moneyCents } from '../lib/lenderModel.js';
-import { sendToOwner } from '../components/Messages.jsx';
+import { buyerName, saveOrRenew } from '../lib/submissions.js';
+
 
 export const LENDER_PROGRAMS = {
   bridge: { label: 'Bridge' },
@@ -612,6 +613,7 @@ export default function LenderTerms({
   const [name, setName] = useState(() => identity.name);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
+  const [termsInputId, setTermsInputId] = useState({});
   const [mine, setMine] = useState(null);
   const [refresh, setRefresh] = useState(0);
   const [extrasOpen, setExtrasOpen] = useState({ ext: false, collateral: false, outcome: false, test: false, notes: false, board: false });
@@ -789,11 +791,19 @@ export default function LenderTerms({
         { onConflict: 'deal_id,lender_uid' },
       ).select().maybeSingle();
       if (saved.data) setMine(saved.data);
-      const error = await sendToOwner(deal, me, 'lender', body, LENDER_PROGRAMS[program].label);
-      setStatus(saved.error && error ? 'Not sent. Try again.'
-        : saved.error ? 'Message sent, but terms did not save. Try again.'
-        : error ? 'Terms saved, but message did not send. Try again.'
-        : 'Saved and sent to the buyer.');
+      // Saving is sending: the buyer sees these terms in Team Input right away.
+      const { row: inputRow, error } = await saveOrRenew(deal, {
+        id: termsInputId[program] || null,
+        kind: 'terms',
+        title: [company, name].map((x) => String(x || '').trim()).filter(Boolean).join(', '),
+        body: String(values?.Questions || '').trim().slice(0, 4000),
+        data: { program, program_label: LENDER_PROGRAMS[program].label, fields: upsertRow.terms?.[program] || {}, summary: body },
+      });
+      if (inputRow?.id) setTermsInputId((prev) => ({ ...prev, [program]: inputRow.id }));
+      setStatus(saved.error && error ? 'Did not save. Try again.'
+        : saved.error ? `${buyerName()} has your terms, but your copy did not save. Try again.`
+        : error ? `Terms saved, but did not reach ${buyerName()}: ${error}`
+        : `Saved. ${buyerName()} sees your terms now.`);
       setRefresh((n) => n + 1);
     } catch {
       setStatus('Not sent. Please try again.');
@@ -1353,7 +1363,7 @@ export default function LenderTerms({
 
             <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" disabled={preview || busy || !allAnswered}>
-                Send terms to the buyer
+                {`Save terms for ${buyerName()}`}
               </Button>
               <span role="status" className="text-sm text-ink">{status}</span>
             </div>

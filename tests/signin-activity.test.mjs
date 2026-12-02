@@ -18,6 +18,7 @@ import {
   signinActionLabel,
   signinRoleLabel,
 } from '../src/lib/signinActivity.js';
+import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
@@ -25,6 +26,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
 
 function loadJsx(file, mocks, reactImpl = React) {
+  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
   const code = transformSync(read(file), {
     loader: 'jsx',
     format: 'cjs',

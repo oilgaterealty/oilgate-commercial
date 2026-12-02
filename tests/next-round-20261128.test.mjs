@@ -24,11 +24,13 @@ import { buildSharedPlanCompare } from '../src/lib/sharedOfferCompare.js';
 import { seenBy } from '../src/lib/visibility.js';
 import * as loanFieldsMod from '../src/lib/loanFields.js';
 import { translateSellerCopy, voiceForRole } from '../src/lib/voice.js';
+import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 function loadJsx(rel, mocks = {}) {
+  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
   const src = read(rel);
   const { code } = esbuild.transformSync(src, {
     loader: rel.endsWith('.jsx') ? 'jsx' : 'js',

@@ -23,6 +23,7 @@ import OperatingBreakdown from '../components/OperatingBreakdown.jsx';
 import { buildSharedPlanCompare } from '../lib/sharedOfferCompare.js';
 import { OverviewCompareCard, OverviewCollapsibleCard, OverviewPlanStepsCard } from '../components/OverviewSummaryCards.jsx';
 import { VIEWER_REQUEST_ROLES } from '../lib/requestRoles.js';
+import { MyInput } from '../components/TeamInput.jsx';
 
 const CityRecords = lazy(() => import('./CityRecords.jsx'));
 
@@ -189,6 +190,8 @@ const DEAL_ROOM_ALIASES = {
   files: 'documents',
   messages: 'messages',
   'city-records': 'city-records',
+  input: 'input',
+  'your-input': 'input',
 };
 const PANEL_TITLES = {
   photos: 'Photos by unit',
@@ -373,6 +376,7 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
     { key: 'documents', label: 'Docs', badge: docBadge },
     { key: 'messages', label: 'Messages', badge: msgBadge },
     ...(showRecords ? [{ key: 'city-records', label: 'Records' }] : []),
+    { key: 'input', label: 'Your Input' },
   ];
 
   return (
@@ -546,6 +550,9 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
                   <Suspense fallback={<Empty>Loading…</Empty>}>
                     <CityRecords deal={deal} role="reviewer" preview={preview} />
                   </Suspense>
+                )}
+                {dealRoomTab === 'input' && (
+                  <MyInput deal={deal} role={role} preview={preview} />
                 )}
               </DealRoomPanel>
             </section>

@@ -22,6 +22,7 @@ import * as glossaryLib from '../src/lib/glossary.js';
 import * as realtorFeeLib from '../src/lib/realtorFee.js';
 import * as realtorPayLib from '../src/lib/realtorPaySelection.js';
 import * as signinLib from '../src/lib/signinActivity.js';
+import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
@@ -29,6 +30,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
 
 function loadJsx(file, mocks) {
+  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
   let src = read(file).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
   const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
   const mod = { exports: {} };

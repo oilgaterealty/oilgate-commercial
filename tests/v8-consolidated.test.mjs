@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
+import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
@@ -12,6 +13,7 @@ const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf
 const sql0018 = read('supabase/migrations/0018_v8_consolidated.sql');
 
 function loadJsxWithMocks(file, mocks) {
+  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
   const code = transformSync(read(file), { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
   const mod = { exports: {} };
   const localRequire = (spec) => {

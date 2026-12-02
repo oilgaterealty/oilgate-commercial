@@ -28,6 +28,7 @@ import Messages from '../components/Messages.jsx';
 import { seenBy } from '../lib/visibility.js';
 import LenderTerms from './LenderTerms.jsx';
 import ProformaSheetView from '../components/ProformaSheetView.jsx';
+import { MyInput } from '../components/TeamInput.jsx';
 
 const Comps = lazy(() => import('./Comps.jsx'));
 
@@ -269,6 +270,8 @@ const DEAL_ROOM_ALIASES = {
   files: 'documents',
   messages: 'messages',
   'city-records': 'city-records',
+  input: 'input',
+  'your-input': 'input',
 };
 
 const LENS_DRIVEN_SECTIONS = new Set(['overview', 'terms', 'plan']);
@@ -599,6 +602,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
     { key: 'documents', label: 'Docs', badge: docBadge },
     { key: 'messages', label: 'Messages', badge: msgBadge },
     ...(showRecords ? [{ key: 'city-records', label: 'Records' }] : []),
+    { key: 'input', label: 'Your Input' },
   ];
 
   return (
@@ -1227,6 +1231,9 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                 <Suspense fallback={<Empty>Loading…</Empty>}>
                   <CityRecords deal={deal} role="lender" preview={preview} />
                 </Suspense>
+              )}
+              {dealRoomTab === 'input' && (
+                <MyInput deal={deal} role="lender" preview={preview} />
               )}
             </DealRoomPanel>
           </section>

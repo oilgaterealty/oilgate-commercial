@@ -1,0 +1,24 @@
+// Stand-ins for the team-input modules so the JSX render tests can load views that use them.
+const ok = async () => ({ row: null, error: '' });
+export const TEAM_INPUT_MOCKS = {
+  '../lib/submissions.js': {
+    __esModule: true,
+    INPUT_ROLES: ['realtor', 'reviewer', 'lender'],
+    KIND_LABEL: {}, STATUS_LABEL: {}, MY_STATUS_LABEL: {},
+    canSendInput: () => false,
+    inputError: () => '',
+    saveInput: ok, saveOrRenew: ok, answerInput: ok,
+    removeInput: async () => '',
+    useSubmissions: () => ({ rows: [], reload: () => {} }),
+    waitingCount: () => 0,
+    whatIfChanges: () => [],
+    pendingComps: () => [],
+    buyerName: () => 'the buyer',
+  },
+  '../components/TeamInput.jsx': {
+    __esModule: true,
+    MyInput: () => null,
+    TeamInbox: () => null,
+    useTeamInputBadge: () => 0,
+  },
+};

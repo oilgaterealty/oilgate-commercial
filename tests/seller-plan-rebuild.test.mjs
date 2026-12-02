@@ -11,6 +11,7 @@ import { transformSync } from 'esbuild';
 import { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, evaluate, money, operating, pct, valueSummary } from '../src/lib/dealmath.js';
 import { buildCostSummary, buildLeadGuide, offerSellerSummary, overallRepairBudget, planStepBudgets } from '../src/lib/dealplan.js';
 import { buildLenderPackage } from '../src/lib/lenderModel.js';
+import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
@@ -18,6 +19,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
 
 function loadJsx(file, mocks) {
+  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
   const src = read(file).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
   const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
   const mod = { exports: {} };

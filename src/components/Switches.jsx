@@ -2,7 +2,7 @@ import { buyerName } from '../lib/people.js';
 import { useEffect, useState } from 'react';
 import { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, evaluate, money, operating, pct, resolveHoldMonths, syncOpexOverride, validateFieldValue, valueSummary } from '../lib/dealmath.js';
 import { useDealModel } from '../lib/useDealModel.js';
-import { sendToOwner } from './Messages.jsx';
+import { saveOrRenew, whatIfChanges } from '../lib/submissions.js';
 import OperatingBreakdown from './OperatingBreakdown.jsx';
 import { Button, Card, CardTitle, OverlayTrigger, GlossaryText as _GlossaryText, voiceForRole as _voiceForRole } from './Shell.jsx';
 
@@ -322,25 +322,34 @@ export function SendWhatIf({ deal, me, role, preview, model }) {
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
+  const [note, setNote] = useState('');
+  const [savedId, setSavedId] = useState(null);
   if (!model.touched) return null;
   const text = () => whatIfMessage(model.original, model.base, model.offers, role);
-  const send = async () => {
+  const changes = () => whatIfChanges({ original: model.original, base: model.base, offers: model.offers, labels: LABEL, structures: STRUCTURES, defaults: BASE_DEFAULTS });
+  // Saving is sending: the buyer sees it right away in Team Input. Saving again updates the same entry until the buyer answers it.
+  const save = async () => {
     if (busy) return;
-    if (preview) { setShow(true); setStatus('Preview: this is exactly what lands in your Messages when a real sign-in taps Send.'); return; }
+    if (preview) { setShow(true); setStatus(`Preview: this is what ${buyerName()} sees when a real sign-in taps Save.`); return; }
     setBusy(true);
     try {
-      const error = await sendToOwner(deal, me, role, text(), 'What-if');
-      setStatus(error ? 'Not sent. Try again.' : `Sent to ${buyerName()}. It’s in Messages.`);
-    } catch { setStatus('Not sent. Try again.'); }
+      const { row, error } = await saveOrRenew(deal, { id: savedId, kind: 'offer', title: 'What-if numbers', body: note.trim(), data: { changes: changes(), summary: text() } });
+      if (error) { setStatus(error); return; }
+      setSavedId(row?.id || null);
+      setStatus(`Saved. ${buyerName()} sees it now. Change more and tap Save again to update it.`);
+    } catch { setStatus('Did not save. Try again.'); }
     finally { setBusy(false); }
   };
   // Pinned to the bottom of the screen so it's there wherever the numbers were changed.
   return (
-    <div className="fixed inset-x-0 bottom-3 z-30 mx-auto w-[min(720px,calc(100%-24px))] rounded-2xl border border-warm bg-white px-4 py-3 text-sm shadow-lg">
+    <div className="fixed inset-x-0 bottom-3 z-30 mx-auto w-[min(720px,calc(100%-24px))] rounded-2xl border border-warm bg-white px-4 py-3 text-sm shadow-lg" data-save-whatif>
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">You’re trying your own numbers.</span>
-        <Button onClick={send} disabled={busy}>{busy ? 'Sending…' : `Send to ${buyerName()}`}</Button>
-        <Button kind="secondary" onClick={() => { model.reset(); setStatus(''); setShow(false); }}>Reset</Button>
+        <label className="sr-only" htmlFor="whatif-note">Note for {buyerName()}</label>
+        <input id="whatif-note" type="text" maxLength={4000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why? (optional)"
+          className="min-h-[40px] w-full flex-1 rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-ink sm:w-auto" />
+        <Button onClick={save} disabled={busy}>{busy ? 'Saving…' : savedId ? 'Save changes' : `Save for ${buyerName()}`}</Button>
+        <Button kind="secondary" onClick={() => { model.reset(); setStatus(''); setShow(false); setSavedId(null); setNote(''); }}>Reset</Button>
         <span role="status" className="text-ink-soft">{status}</span>
       </div>
       {show && <pre className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-xl bg-paper p-3 font-sans text-xs">{text()}</pre>}

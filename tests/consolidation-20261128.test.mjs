@@ -10,6 +10,7 @@ import { transformSync } from 'esbuild';
 
 import { canAccessCityRecords } from '../src/lib/site.js';
 import { computeTermsOutcome } from '../src/lib/lenderModel.js';
+import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
@@ -17,6 +18,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
 
 function loadJsx(rel, mocks = {}) {
+  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
   const src = read(rel).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
   const { code } = transformSync(src, { loader: rel.endsWith('.jsx') ? 'jsx' : 'js', format: 'cjs', jsx: 'automatic' });
   const mod = { exports: {} };

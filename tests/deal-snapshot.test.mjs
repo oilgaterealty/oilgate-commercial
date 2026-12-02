@@ -22,6 +22,7 @@ import { computeOpex, syncOpexOverride } from '../src/lib/opex.js';
 import * as dealmathNs from '../src/lib/dealmath.js';
 import * as lenderModelNs from '../src/lib/lenderModel.js';
 import { GLOSSARY, abbrLines } from '../src/lib/glossary.js';
+import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
@@ -35,6 +36,7 @@ const walk = (dir) => readdirSync(join(root, dir)).flatMap((name) => {
 });
 
 function loadJsx(file, mocks = {}) {
+  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
   const src = read(file).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
   const { code } = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' });
   const mod = { exports: {} };

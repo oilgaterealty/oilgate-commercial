@@ -11,6 +11,7 @@ import { transformSync } from 'esbuild';
 import { rentValue } from '../src/lib/dealplan.js';
 import { rangeValue, whatIfViews, whatIfGrid } from '../src/lib/rangeValue.js';
 import { money, moneyK } from '../src/lib/dealmath.js';
+import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
@@ -19,6 +20,7 @@ const read = (p) => readFileSync(join(root, p), 'utf8');
 const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} not within ${tol} of ${b}`);
 
 function loadJsx(file, mocks) {
+  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
   const src = read(file).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
   const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
   const mod = { exports: {} };

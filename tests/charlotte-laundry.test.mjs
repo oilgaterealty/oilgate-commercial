@@ -43,11 +43,13 @@ import {
   parseLenderProtections,
 } from '../src/lib/lenderModel.js';
 import { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, pct, syncOpexOverride } from '../src/lib/dealmath.js';
+import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
 
 const ROOT = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 function loadJsx(rel, mocks = {}) {
+  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
   const src = read(rel);
   const { code } = esbuild.transformSync(src, {
     loader: rel.endsWith('.jsx') ? 'jsx' : 'js',

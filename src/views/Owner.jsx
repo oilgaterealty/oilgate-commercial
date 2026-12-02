@@ -35,6 +35,7 @@ import Activity from '../components/Activity.jsx';
 import ProformaSheetView from '../components/ProformaSheetView.jsx';
 import { REALTOR_ACQUISITION_OPTIONS, REALTOR_PAY_OPTIONS } from '../lib/realtorPaySelection.js';
 import { useRealtorPaySelection } from '../lib/useRealtorPaySelection.js';
+import { TeamInbox, useTeamInputBadge } from '../components/TeamInput.jsx';
 
 export function OwnerRealtorPayCard({ selection = null, loading = false, busy = false, error = '', onLock = () => {} }) {
   const option = REALTOR_PAY_OPTIONS.find((item) => item.id === selection?.lease_up_option);
@@ -85,6 +86,8 @@ const DEAL_ROOM_ALIASES = {
   messages: 'messages',
   'city-records': 'city-records',
   comps: 'comps',
+  input: 'input',
+  'team-input': 'input',
 };
 
 const ALERTED = ['realtor', 'reviewer', 'lender'];
@@ -476,6 +479,7 @@ export default function Owner({ deal: initial, me, tab }) {
   const [rows] = useUploads(deal);
   const docs = (rows || []).filter((r) => r.kind !== 'photo');
   const { docBadge, msgBadge, markDocsSeen, markMsgsSeen } = useSheetBadges({ deal, me, role: 'owner', preview: false, docs });
+  const inputBadge = useTeamInputBadge(deal, true);
 
   useEffect(() => {
     setPanel(PANEL_ALIASES[tab] || null);
@@ -549,10 +553,11 @@ export default function Owner({ deal: initial, me, tab }) {
   useEffect(() => { try { window.scrollTo({ top: 0 }); } catch {} }, [active, panel]);
 
   const ownerSections = SECTIONS.map(([k, label]) => (
-    k === 'deal-room' ? [k, label, docBadge + msgBadge] : [k, label]
+    k === 'deal-room' ? [k, label, docBadge + msgBadge + inputBadge] : [k, label]
   ));
   const showRecords = Boolean(CityRecords && canAccessCityRecords(SITE_KIND, 'owner', false));
   const dealRoomTabs = [
+    { key: 'input', label: 'Team Input', badge: inputBadge },
     { key: 'documents', label: 'Docs', badge: docBadge },
     { key: 'messages', label: 'Messages', badge: msgBadge },
     ...(showRecords ? [{ key: 'city-records', label: 'Records' }] : []),
@@ -672,6 +677,9 @@ export default function Owner({ deal: initial, me, tab }) {
             )}
             {dealRoomTab === 'comps' && (
               <Comps deal={deal} me={me} role="owner" />
+            )}
+            {dealRoomTab === 'input' && (
+              <TeamInbox deal={deal} />
             )}
           </DealRoomPanel>
         </section>

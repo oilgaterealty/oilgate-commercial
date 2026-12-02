@@ -28,6 +28,7 @@ import { DEFAULT_TRACKING_SINCE, computeOffMarketMonths, resolveRealtorFee, reso
 import { REALTOR_ACQUISITION_OPTIONS, REALTOR_PAY_OPTIONS, canSelectRealtorPay } from '../lib/realtorPaySelection.js';
 import { useRealtorPaySelection } from '../lib/useRealtorPaySelection.js';
 import { formatPhoenixDateTime } from '../lib/signinActivity.js';
+import { MyInput } from '../components/TeamInput.jsx';
 
 export { SellerPulse, AlertsCard };
 const CityRecords = lazy(() => import('./CityRecords.jsx'));
@@ -154,6 +155,8 @@ const DEAL_ROOM_ALIASES = {
   messages: 'messages',
   'city-records': 'city-records',
   comps: 'comps',
+  input: 'input',
+  'your-input': 'input',
 };
 
 function RealtorOverview({ deal, me, preview, root, onJump, onOpenPanel, offerState, effectiveBase = {}, sharedCompare = null, activeCombinedMax = 16000 }) {
@@ -380,6 +383,7 @@ export default function Realtor({ deal, me, member, preview = false, tab }) {
     { key: 'messages', label: 'Messages', badge: msgBadge },
     ...(showRecords ? [{ key: 'city-records', label: 'Records' }] : []),
     { key: 'comps', label: 'Comps' },
+    { key: 'input', label: 'Your Input' },
   ];
 
   return (
@@ -473,6 +477,9 @@ export default function Realtor({ deal, me, member, preview = false, tab }) {
                 )}
                 {dealRoomTab === 'comps' && (
                   <Comps deal={deal} me={me} role="realtor" preview={preview} />
+                )}
+                {dealRoomTab === 'input' && (
+                  <MyInput deal={deal} role="realtor" preview={preview} />
                 )}
               </DealRoomPanel>
             </section>

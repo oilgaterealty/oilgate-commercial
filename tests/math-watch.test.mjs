@@ -47,6 +47,7 @@ import { buildSharedPlanCompare } from '../src/lib/sharedOfferCompare.js';
 import { operatingBreakdownFor, rangeSummary, rangeValue, whatIfGrid, whatIfViews } from '../src/lib/rangeValue.js';
 import { resolveRealtorFee, resolveRealtorLeaseUp } from '../src/lib/realtorFee.js';
 import { buildDealSnapshot } from '../src/lib/dealSnapshot.js';
+import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
 
 test('range summary keeps missing costs unknown and calculates only explicit costs', () => {
   const mr = { units: 10, vacancyPct: 5, capRate: 10 };
@@ -235,6 +236,7 @@ test('missing refinance fees have no hidden $15,000 deduction across snapshots a
 });
 const jsxRuntime = require('react/jsx-runtime');
 function loadJsx(file, mocks = {}) {
+  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
   const src = readFileSync(join(fileURLToPath(new URL('../', import.meta.url)), file), 'utf8')
     .replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
   const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
