@@ -546,7 +546,7 @@ export function computeOpex({
   ];
 
   const vacancyOverlayLine = applyVacancy
-    ? `Less ${vacancyPct}% vacancy: ${moneyRound(effectiveRentMonthly)}/mo${src.vacancy ? ` (${src.vacancy})` : ''}`
+    ? `Less ${vacancyPct}% vacancy: ${moneyRound(vacancyAnnual / 12)}/mo${src.vacancy ? ` (${src.vacancy})` : ''}`
     : null;
 
   const vacancyLine = {
