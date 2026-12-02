@@ -94,6 +94,8 @@ test('realtor can open the seller view read-only, with a way back', () => {
   assert.match(d, /const realtorSeesSeller = viewing && state\.role === 'realtor' && sub === 'seller';/);
   assert.match(d, /exitLabel=\{realtorSeesSeller \? 'Back to my page' : 'Exit'\}/);
   assert.match(d, /others=\{realtorSeesSeller \? \[\] : PREVIEWABLE\}/);
+  assert.match(d, /backBar=\{realtorSeesSeller\}/);
+  assert.match(d, /data-back-to-my-page className="inline-flex min-h-\[44px\]/);
   assert.match(d, /me=\{\{ email: '__preview__'/);
   assert.match(src('src/views/Realtor.jsx'), /href=\{`#\/d\/\$\{deal\.slug\}\/view\/seller`\} data-realtor-seller-view/);
 });

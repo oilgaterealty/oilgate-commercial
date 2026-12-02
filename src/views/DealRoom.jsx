@@ -25,7 +25,7 @@ function Page({ role, ...p }) {
   return null;
 }
 
-function PreviewFrame({ slug, sub, children, others = PREVIEWABLE, exitLabel = 'Exit' }) {
+function PreviewFrame({ slug, sub, children, others = PREVIEWABLE, exitLabel = 'Exit', backBar = false }) {
   const bannerRef = useRef(null);
   const [bannerHeight, setBannerHeight] = useState(0);
 
@@ -54,13 +54,26 @@ function PreviewFrame({ slug, sub, children, others = PREVIEWABLE, exitLabel = '
       <div
         ref={bannerRef}
         data-preview-banner="true"
-        className="sticky top-0 z-40 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-ink px-3 py-1.5 text-center text-[11px] leading-snug text-white sm:px-4 sm:text-xs"
+        className={backBar
+          ? 'sticky top-0 z-40 flex items-center gap-3 bg-ink px-3 py-2 text-white sm:px-4'
+          : 'sticky top-0 z-40 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-ink px-3 py-1.5 text-center text-[11px] leading-snug text-white sm:px-4 sm:text-xs'}
       >
+        {backBar ? (
+          <>
+            <a href={`#/d/${slug}`} data-back-to-my-page className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-warm px-4 text-sm font-semibold text-ink shadow-sm transition hover:bg-warm-soft sm:text-base">
+              <span aria-hidden="true">←</span> {exitLabel}
+            </a>
+            <span className="min-w-0 text-xs leading-snug text-white/85 sm:text-sm">You’re seeing the seller’s page, exactly as they see it. Nothing can be sent from here.</span>
+          </>
+        ) : (
+        <>
         <span className="w-full sm:w-auto">Seeing it as the {roleLabel[sub].toLowerCase()}. Nothing can be sent from here.</span>
         <nav aria-label="Preview roles" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
           {others.filter((r) => r !== sub).map((r) => <a key={r} href={`#/d/${slug}/view/${r}`} className="shrink-0 underline-offset-2 text-white/90 hover:underline">{roleLabel[r]}</a>)}
           <a href={`#/d/${slug}`} className="shrink-0 rounded-full bg-white px-3 py-0.5 font-medium text-ink">{exitLabel}</a>
         </nav>
+        </>
+        )}
       </div>
       {children}
     </div>
@@ -134,7 +147,7 @@ export default function DealRoom({ slug, tab, sub, session, urlLens = '' }) {
   if (viewing && ((state.role === 'owner' && PREVIEWABLE.includes(sub)) || realtorSeesSeller)) {
     const innerTab = (window.location.hash.split('/')[5] || '').split('?')[0];
     return (
-      <PreviewFrame slug={slug} sub={sub} others={realtorSeesSeller ? [] : PREVIEWABLE} exitLabel={realtorSeesSeller ? 'Back to my page' : 'Exit'}>
+      <PreviewFrame slug={slug} sub={sub} others={realtorSeesSeller ? [] : PREVIEWABLE} exitLabel={realtorSeesSeller ? 'Back to my page' : 'Exit'} backBar={realtorSeesSeller}>
         <Shell head={<PropertyHead deal={state.deal} role={sub} />} wide={sub === 'seller'}>
           <Suspense fallback={<Empty>Loading…</Empty>}>
             <Page role={sub} deal={state.deal} me={{ email: '__preview__', name: 'Preview', company: '' }} preview tab={innerTab} initialLens={cleanUrlLens || 'bridge'} urlLens={cleanUrlLens} liveSummary={sub === 'seller' ? liveSellerSummary : null} />
