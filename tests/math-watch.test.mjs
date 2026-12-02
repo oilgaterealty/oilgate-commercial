@@ -11,6 +11,31 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
 
 import * as dealmathNs from '../src/lib/dealmath.js';
+test('non-opex water costs agree across operating, occupancy, and lead/lender stories', () => {
+  for (const [utilities, waterMo, expectedFixed] of [[0, 125, 5100], [2400, 125, 6000], [0, 0, 3600]]) {
+    const base = {
+      units: 4, rent: 1000, vacancyPct: 0, mgmtPct: 0,
+      taxes: 2400, insurance: 1200, utilities, waterMo,
+      admin: 0, turns: 0, reservesPerUnit: 0,
+    };
+    const before = structuredClone(base);
+    const op = dealmathNs.operating(base);
+    const projection = dealmathNs.projectOccupancyCashFlow({ base });
+    assert.equal(op.fixed, expectedFixed);
+    assert.equal(op.noi, 48000 - expectedFixed);
+    assert.equal(op.cashFlow / 12, projection.operatingCashFlowMonthly);
+    if (utilities === 0 && waterMo > 0) {
+      const result = dealmathNs.evaluate('wrap', { note: 100000, rate: 6, amortYears: 0, renoFromSeller: false }, base);
+      for (const role of ['lead', 'lender']) {
+        const story = dealmathNs.buildLeadStory('wrap', result, { base, role });
+        const full = story._fullOperating;
+        assert.equal(full.runningMo, expectedFixed / 12);
+        assert.equal(full.rentMo - full.runningMo - result.sellerMonthly, result.keepMonthly);
+      }
+    }
+    assert.deepEqual(base, before);
+  }
+});
 import * as opexNs from '../src/lib/opex.js';
 import * as lenderModelNs from '../src/lib/lenderModel.js';
 import { buildLeadStory, computeTakeout, evaluate, money, operating, pmt, validateFieldValue, valueSummary } from '../src/lib/dealmath.js';

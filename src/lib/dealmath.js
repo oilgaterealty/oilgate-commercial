@@ -379,7 +379,9 @@ export function operating(baseIn = {}) {
   const gpr = ltrUnits * b.rent * 12;
   const egi = gpr * (1 - b.vacancyPct / 100);
   const mgmt = egi * (b.mgmtPct / 100);
-  const fixed = b.taxes + b.insurance + b.utilities + b.admin + b.turns;
+  // Utilities already include water when supplied; otherwise waterMo is a separate monthly bill.
+  const waterAnnual = num(b.utilities) > 0 ? 0 : Math.max(0, num(b.waterMo)) * 12;
+  const fixed = b.taxes + b.insurance + b.utilities + b.admin + b.turns + waterAnnual;
   const noi = egi - mgmt - fixed;
   const reserves = b.units * b.reservesPerUnit;
   const cashFlow = noi - reserves; // yearly, before any debt or payment to the seller
