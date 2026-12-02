@@ -186,7 +186,7 @@ export function MyInput({ deal, role, preview }) {
   return (
     <div className="space-y-4" data-my-input>
       <Card>
-        <CardTitle>Send {buyerName()} a note</CardTitle>
+        <CardTitle>Note for {buyerName()}</CardTitle>
         <p className="mb-3 text-sm text-ink-soft">
           Anything you save here, plus comps you add, numbers you try on the offer and lender terms, goes straight to {buyerName()}. Only {buyerName()} and you can see it.
         </p>
