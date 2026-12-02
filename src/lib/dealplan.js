@@ -334,7 +334,7 @@ export function buildCostSummary(baseIn = {}, planIn = {}) {
     `Total units: ${money(unitsTotal)}.`,
   ];
 
-  const systemsPriced = plan.costs.filter((c) => c.group === 'systems' && c.cost > 0);
+  const systemsPriced = plan.costs.filter((c) => c.group === 'systems' && classifyPlanCostBucket(c) !== 'laundry' && c.cost > 0);
   const buildingTotal = systemsPriced.reduce((s, c) => s + c.cost, 0);
   const buildingInline = systemsPriced.map((c) => `${c.label.toLowerCase()} ${money(c.cost)}`).join(', ');
   const buildingOverlay = [
