@@ -34,7 +34,10 @@ export default function CostSummary({ summary, Trigger = OverlayTrigger, classNa
     && line.items.every((sub) => Number.isFinite(+sub.amount))
     ? line.items.reduce((s, sub) => s + +sub.amount, 0)
     : Number.isFinite(+line.amount) ? +line.amount : 0);
-  const rounded = displayAmounts(rawAmounts);
+  // Grouping can change floating-point addition at a half-dollar boundary.
+  // Allocate the parent's displayed total before distributing to child items.
+  const rounded = displayAmounts(rawAmounts, Number.isFinite(summary.total)
+    ? Math.round(summary.total) : undefined);
   const allLines = groups.flatMap((line, i) => {
     const items = line.items;
     if (!Array.isArray(items) || !items.length || !items.every((sub) => Number.isFinite(+sub.amount))) {

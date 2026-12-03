@@ -331,7 +331,15 @@ test('CostSummary fractional display dollars reconcile from expanded children to
       './Shell.jsx': { OverlayTrigger: Trigger },
       react: { ...React, useState: () => [expanded ? { units: true, building: true, setup: true, laundry: true } : {}, () => {}] },
     });
-    const fixtures = [buildCostSummary(CHARLOTTE_BASE, CHARLOTTE_PLAN)];
+    const fixtures = [buildCostSummary(CHARLOTTE_BASE, CHARLOTTE_PLAN), {
+      // Parent order sums to 1.5; grouping Laundry first sums to 1.4999999999999998.
+      heading: 'Repair budget $2', total: 0.7 + (0.1 + 0.7),
+      lines: [
+        { key: 'laundry-a', title: 'Laundry A', amount: 0.7 },
+        { key: 'contingency', title: 'Contingency', amount: 0.7 },
+        { key: 'laundry-b', title: 'Laundry B', amount: 0.1 },
+      ],
+    }];
     for (const fraction of [0.01, 0.49, 0.5, 0.55, 0.99]) {
       const lines = ['units', 'building', 'setup'].map((key) => ({
         key, title: key,
