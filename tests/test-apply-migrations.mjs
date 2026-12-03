@@ -329,7 +329,7 @@ test('db-migrate workflow triggers on main supabase/migrations/** pushes, serial
   assert.match(wf, /concurrency:\s*\n\s+group:\s*db-migrate\s*\n\s+cancel-in-progress:\s*false/);
   assert.match(wf, /npm ci[\s\S]*npm test[\s\S]*node scripts\/apply-migrations\.mjs/);
   assert.match(wf, /SUPABASE_ACCESS_TOKEN:\s*\$\{\{\s*secrets\.SUPABASE_ACCESS_TOKEN\s*\}\}/);
-  assert.match(wf, /SUPABASE_PROJECT_REF:\s*ifaepctdhlmmcpqvnfxp/);
+  assert.match(wf, /SUPABASE_PROJECT_REF:\s*ylvgptemlfdjcnjmhgta/);
 });
 
 test('parseMigrationNumber extracts leading integer prefix or returns null', () => {

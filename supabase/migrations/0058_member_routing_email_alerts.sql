@@ -76,7 +76,7 @@ begin
     values (p_deal, v_to, left(p_subject, 200), left(p_body, 6000), p_dedupe);
   -- Ask the mailer to send now; the every-minute job retries anything left.
   begin
-    perform net.http_post(url := 'https://ifaepctdhlmmcpqvnfxp.supabase.co/functions/v1/deal-mailer', body := '{}'::jsonb);
+    perform net.http_post(url := 'https://ylvgptemlfdjcnjmhgta.supabase.co/functions/v1/deal-mailer', body := '{}'::jsonb);
   exception when others then null;
   end;
 end $$;
@@ -245,7 +245,7 @@ begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
     perform cron.unschedule(jobid) from cron.job where jobname = 'commercial-outbox-flush';
     perform cron.schedule('commercial-outbox-flush', '* * * * *', $job$
-      select net.http_post(url := 'https://ifaepctdhlmmcpqvnfxp.supabase.co/functions/v1/deal-mailer', body := '{}'::jsonb)
+      select net.http_post(url := 'https://ylvgptemlfdjcnjmhgta.supabase.co/functions/v1/deal-mailer', body := '{}'::jsonb)
       where exists (select 1 from public.commercial_outbox where sent_at is null and attempts < 5)
     $job$);
   end if;

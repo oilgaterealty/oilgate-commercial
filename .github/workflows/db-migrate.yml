@@ -30,7 +30,7 @@ jobs:
       - name: Apply pending Supabase migrations
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_PROJECT_REF: ifaepctdhlmmcpqvnfxp
+          SUPABASE_PROJECT_REF: ylvgptemlfdjcnjmhgta
         run: |
           node scripts/verify-seller-photo-opt-in.mjs before
           node scripts/apply-migrations.mjs
