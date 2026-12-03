@@ -59,6 +59,7 @@ export function NativeProformaSheet({ base, plan, offer, bridgeOffer, guide, com
   ];
   const financing = [
     row('Purchase price', cash(ledger.purchaseOriginal)),
+    ...(Number(base?.askPrice) > 0 ? [row('Seller’s ask · secondhand, not confirmed', cash(Number(base.askPrice)))] : []),
     ...(tab === '1b' ? [
       row('Purchase note payment / month', cash(ledger.notePay)),
       row('Renovation note principal', cash(ledger.renoPrincipal)),

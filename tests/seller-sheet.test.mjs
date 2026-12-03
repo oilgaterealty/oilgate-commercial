@@ -38,6 +38,26 @@ test('Sheet renders native financial tables and both safe external links without
   assert.match(html, /\$10,000/);
 });
 
+test('Sheet shows the seller ask as a low-profile row under purchase price only when set', () => {
+  const require = createRequire(import.meta.url);
+  const code = transformSync(read('src/components/ProformaSheetView.jsx'), { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
+  const mod = { exports: {} };
+  new Function('module', 'exports', 'require', code)(mod, mod.exports, (id) => {
+    if (id === './Shell.jsx') return { Card: ({ children }) => React.createElement('div', null, children), CardTitle: ({ children }) => React.createElement('h2', null, children) };
+    if (id === '../lib/proformaSheet.js') return { buildProformaSheetData, rentCompBenchmarks: [] };
+    if (id === '../lib/dealmath.js') return { money };
+    if (id === '../lib/useDealModel.js' || id === '../lib/supabase.js') return {};
+    return require(id);
+  });
+  const withAsk = renderToStaticMarkup(React.createElement(mod.exports.NativeProformaSheet, { ...input, base: { ...base, askPrice: 600000 }, role: 'reviewer' }));
+  const at = withAsk.indexOf('Purchase price');
+  const askAt = withAsk.indexOf('Seller’s ask · secondhand, not confirmed');
+  assert.ok(at > -1 && askAt > at, 'ask row sits after purchase price');
+  assert.ok(withAsk.slice(askAt).includes('$600,000'));
+  const noAsk = renderToStaticMarkup(React.createElement(mod.exports.NativeProformaSheet, { ...input, role: 'reviewer' }));
+  assert.ok(!noAsk.includes('Seller’s ask'));
+});
+
 test('Native sheet reconciles all 14 OpEx rows, repairs, realtor fee and both contingency cases to canonical snapshots', () => {
   for (const rent of [850, 1000, 1250]) for (const timing of ['closing', 'refi']) {
     const current = { ...input, base: { ...base, rent, realtorFeeTiming: timing } };
