@@ -108,7 +108,7 @@ export function mergeViews(views) {
   const out = [];
   for (const v of views || []) {
     const prev = out[out.length - 1];
-    const same = prev && ['rented', 'rentMo', 'costsMo', 'netYr', 'value', 'allIn'].every((k) => Math.round(+prev[k] || 0) === Math.round(+v[k] || 0));
+    const same = prev && ['rented', 'rentMo', 'waterBillBackMo', 'costsMo', 'netYr', 'value', 'allIn'].every((k) => Math.round(+prev[k] || 0) === Math.round(+v[k] || 0));
     if (same) out[out.length - 1] = { ...prev, key: `${prev.key}+${v.key}`, label: `${prev.label} / ${v.label}` };
     else out.push(v);
   }
@@ -165,6 +165,9 @@ export default function RentValue({ data, editable = false, onSave, Trigger = Ov
     ['Rent in /mo', (v) => money(v.rentMo), (v) => (v.rented > 0 && (wifiAddPerUnit > 0 || waterBBUnitMo > 0)
       ? [...(v.rentOverlay || []), `Tenant all-in: ~${money(activeRent + wifiAddPerUnit + waterBBUnitMo)}/unit/mo (${money(activeRent)} base${wifiAddPerUnit > 0 ? ` + ${money(wifiAddPerUnit)} Wi-Fi` : ''}${waterBBUnitMo > 0 ? ` + ${money(waterBBUnitMo)} water bill-back` : ''}).`]
       : v.rentOverlay)],
+    ...(views.some((v) => v.waterBillBackMo > 0) ? [
+      ['Water bill-back /mo', (v) => money(v.waterBillBackMo ?? 0), (v) => [`Water bill-back: ${money(v.waterBillBackMo ?? 0)}/mo`]],
+    ] : []),
     ['Costs /mo', (v) => money(v.costsMo), (v) => v.costsOverlay],
     ['Net /yr', (v) => money(v.netYr), (v) => v.netOverlay],
     ['Value', (v) => money(v.value), (v) => v.valueOverlay],

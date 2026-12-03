@@ -37,6 +37,7 @@ test('non-opex water costs agree across operating, occupancy, and lead/lender st
   }
 });
 import * as opexNs from '../src/lib/opex.js';
+import * as rangeValueNs from '../src/lib/rangeValue.js';
 import * as lenderModelNs from '../src/lib/lenderModel.js';
 import { buildLeadStory, computeTakeout, evaluate, money, operating, pmt, validateFieldValue, valueSummary } from '../src/lib/dealmath.js';
 import { computeLaundry, computeOpex, DEFAULT_CAP_RATE, groupOpexCalc, resolveCapRate } from '../src/lib/opex.js';
@@ -258,6 +259,70 @@ function loadJsx(file, mocks = {}) {
   new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
   return mod.exports;
 }
+
+test('RentValue exposes water bill-back in visible comparison inputs without overlays', () => {
+  const Trigger = ({ children }) => React.createElement('span', null, children);
+  const Box = ({ children }) => React.createElement('div', null, children);
+  for (const billBackPct of [0, 75]) {
+    const opex = {
+      taxesAnnual: 2400, waterSewerTrashAnnual: 1200,
+      vacancyPct: 0, repairsMaintPct: 0, waterBillBackPct: billBackPct, capRate: 10,
+    };
+    const data = {
+      units: Array.from({ length: 10 }, (_, i) => ({ id: String(i + 1), rentToday: i < 2 ? 1000 : null, ourRent: 1000 })),
+      ourRent: 1000, opex, caps: [], grid: [], allIn: 100000,
+      marketRange: { units: 10, low: 900, high: 1200, defaultRent: 1000, vacancyPct: 0, capRate: 10, opex },
+      views: [
+        { key: 'asis', label: 'Today', rented: 2, total: 10, rentMo: 2000,
+          waterBillBackMo: billBackPct / 5, costsMo: 300,
+          netYr: (2000 + billBackPct / 5 - 300) * 12, value: 0, allIn: 100000 },
+        { key: 'after', label: 'After', rented: 10, total: 10 },
+        { key: 'market', label: 'Market', rented: 10, total: 10 },
+      ],
+    };
+    data.views = whatIfViews(data, 1000);
+    assert.equal(data.views[1].rentMo, 10000);
+    assert.equal(data.views[1].costsMo, 300);
+    assert.equal(data.views[1].netYr, billBackPct ? 117300 : 116400);
+    const before = structuredClone(data);
+    for (const showMarket of [false, true]) {
+      for (const collapseTables of [false, true]) {
+        const { default: RentValue } = loadJsx('src/components/RentValue.jsx', {
+          './Shell.jsx': { Card: Box, CardTitle: Box, Button: Box, OverlayTrigger: Trigger },
+          './OperatingBreakdown.jsx': { __esModule: true, default: () => null },
+          '../lib/rangeValue.js': rangeValueNs,
+          react: { ...React, useState: (initial) => [
+            initial && typeof initial === 'object' && 'views' in initial
+              ? { units: false, views: true, grid: false }
+              : typeof initial === 'function' ? initial() : initial,
+            () => {},
+          ] },
+        });
+        const html = renderToStaticMarkup(React.createElement(RentValue, {
+          data, Trigger, showMarket, collapseTables, hideSlider: true, hideValueRange: true,
+          rent: 1000, onRentChange: () => {},
+        }));
+        const table = html.match(/aria-label="Three views side by side"[\s\S]*?<\/table>/)?.[0];
+        assert.ok(table, 'comparison table is rendered, including when its section is expanded');
+        const rows = new Map([...table.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map(([, row]) => {
+          const label = row.match(/<th[^>]*>([\s\S]*?)<\/th>/)?.[1].replace(/<[^>]*>/g, '');
+          const amounts = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)]
+            .map(([, cell]) => Number(cell.replace(/<[^>]*>/g, '').replace(/[^\d.-]/g, '')));
+          return [label, amounts];
+        }));
+        assert.equal(rows.has('Water bill-back /mo'), billBackPct > 0);
+        const rents = rows.get('Rent in /mo');
+        const costs = rows.get('Costs /mo');
+        const nets = rows.get('Net /yr');
+        const water = rows.get('Water bill-back /mo') || rents.map(() => 0);
+        assert.equal(rents.length, 2, 'identical after/market scenarios merge');
+        assert.deepEqual(water, billBackPct ? [15, 75] : [0, 0]);
+        rents.forEach((rent, i) => assert.equal((rent + water[i] - costs[i]) * 12, nets[i]));
+      }
+    }
+    assert.deepEqual(data, before, 'rendering and slider projections preserve source terms');
+  }
+});
 
 test('CostSummary fractional display dollars reconcile from expanded children to heading', () => {
   const Trigger = ({ children }) => React.createElement('span', null, children);
