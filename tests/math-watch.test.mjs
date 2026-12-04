@@ -24,13 +24,80 @@ test('non-opex water costs agree across operating, occupancy, and lead/lender st
     assert.equal(op.fixed, expectedFixed);
     assert.equal(op.noi, 48000 - expectedFixed);
     assert.equal(op.cashFlow / 12, projection.operatingCashFlowMonthly);
-    if (utilities === 0 && waterMo > 0) {
-      const result = dealmathNs.evaluate('wrap', { note: 100000, rate: 6, amortYears: 0, renoFromSeller: false }, base);
-      for (const role of ['lead', 'lender']) {
-        const story = dealmathNs.buildLeadStory('wrap', result, { base, role });
+    const result = dealmathNs.evaluate('wrap', { note: 100000, rate: 6, amortYears: 0, renoFromSeller: false }, base);
+    for (const role of ['lead', 'lender']) {
+      const story = dealmathNs.buildLeadStory('wrap', result, { base, role });
+      const full = story._fullOperating;
+      assert.equal(full.runningMo, expectedFixed / 12);
+      assert.equal(full.rentMo - full.runningMo - result.sellerMonthly, result.keepMonthly);
+      const step5 = story.steps.find((s) => s.title === 'Full');
+      const runningLine = step5.lines.find((l) => l.label === 'Running costs');
+      assert.equal(runningLine?.value, `${dealmathNs.money(expectedFixed / 12)}/mo`);
+      const overlayText = (runningLine?.overlay || []).join(' ');
+      if (utilities > 0) {
+        assert.match(overlayText, /Utilities/);
+        assert.doesNotMatch(overlayText, /Water and trash/);
+      } else if (waterMo > 0) {
+        assert.match(overlayText, /Water and trash/);
+        assert.doesNotMatch(overlayText, /Utilities/);
+      } else {
+        assert.doesNotMatch(overlayText, /Utilities|Water and trash/);
+      }
+    }
+    assert.deepEqual(base, before);
+  }
+});
+
+test('non-opex lead story running costs reconcile management, utilities, admin, turns, reserves, and water', () => {
+  const structures = [
+    ['wrap', { note: 350000, rate: 6, amortYears: 0, renoFromSeller: false }],
+    ['master_lease', { payment: 2500, optionPrice: 350000, sellerAdvances: 10000, exerciseClosing: 5000, creditPct: 50 }],
+    ['partnership', { buyout: 300000, sellerAdvances: 10000, stepUp: 1500, closing: 5000 }],
+    ['cash', { price: 400000, downPct: 25, rate: 7, years: 30, closingPct: 2 }],
+    ['seller_rehab', { sellerFund: 25000, buyerSplitPct: 50, closing: 5000 }],
+  ];
+  for (const [utilities, waterMo] of [[3600, 250], [0, 250]]) {
+    const base = {
+      units: 10, rent: 1000, vacancyPct: 5, mgmtPct: 8,
+      taxes: 12000, insurance: 4800, utilities, waterMo,
+      admin: 1800, turns: 1200, reservesPerUnit: 300,
+      value: 600000, refiRate: 7, refiYears: 30, refiLtv: 75, refiDscr: 1.25,
+    };
+    const before = structuredClone(base);
+    const op = dealmathNs.operating(base);
+    const expectedRunningMo = (op.mgmt + op.fixed + op.reserves) / 12;
+
+    for (const [structure, inputs] of structures) {
+      const result = dealmathNs.evaluate(structure, inputs, base);
+      for (const role of ['owner', 'lead', 'lender', 'reviewer']) {
+        const story = dealmathNs.buildLeadStory(structure, result, { base, role });
         const full = story._fullOperating;
-        assert.equal(full.runningMo, expectedFixed / 12);
-        assert.equal(full.rentMo - full.runningMo - result.sellerMonthly, result.keepMonthly);
+        assert.ok(Math.abs(full.runningMo - expectedRunningMo) < 1e-9);
+        const step5 = story.steps.find((s) => s.title === 'Full');
+        const runningLine = step5.lines.find((l) => l.label === 'Running costs');
+        assert.equal(runningLine?.value, `${dealmathNs.money(full.runningMo)}/mo`);
+        const overlayText = (runningLine?.overlay || []).join(' ');
+        for (const label of ['Management', 'Taxes', 'Insurance', 'Admin', 'Turns', 'Reserves']) {
+          assert.ok(overlayText.includes(label), `expected ${label} in ${overlayText}`);
+        }
+        if (utilities > 0) {
+          assert.match(overlayText, /Utilities/);
+          assert.doesNotMatch(overlayText, /Water and trash/);
+        } else {
+          assert.match(overlayText, /Water and trash/);
+          assert.doesNotMatch(overlayText, /Utilities/);
+        }
+        if (structure === 'seller_rehab') {
+          assert.ok(Math.abs((full.rentMo - full.runningMo) - op.cashFlow / 12) < 1e-9);
+        } else {
+          const paymentMo = result.sellerMonthly ?? (op.cashFlow / 12 - result.keepMonthly);
+          const fullLeft = structure === 'partnership' ? (op.cashFlow / 12 - paymentMo) : result.keepMonthly;
+          assert.ok(Math.abs((full.rentMo - full.runningMo - paymentMo) - fullLeft) < 1e-9);
+          const bottomLine = step5.lines[step5.lines.length - 1];
+          const eqText = (bottomLine?.overlay || []).join(' ');
+          assert.ok(eqText.includes(`− ${dealmathNs.money(full.runningMo)} running costs`), eqText);
+          assert.ok(eqText.includes(`= ${dealmathNs.money(fullLeft)}/mo.`), eqText);
+        }
       }
     }
     assert.deepEqual(base, before);

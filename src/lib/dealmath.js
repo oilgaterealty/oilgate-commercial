@@ -730,15 +730,23 @@ export function buildLeadStory(structure, evalResult, { base = {}, comps = [], r
   const rentMo = o.egi / 12;
   const waterBillBackMo = o.opexCalc ? num(o.opexCalc.waterBillBackMonthly, 0) : 0;
   const laundryNetMo = o.opexCalc ? num(o.opexCalc.laundryNetMonthly, 0) : 0;
+  const mgmtMo = o.mgmt / 12;
   const taxesMo = b.taxes / 12;
   const insMo = b.insurance / 12;
-  const waterMo = num(b.waterMo, 0);
+  const utilMo = b.utilities / 12;
+  const waterMo = num(b.utilities) > 0 ? 0 : Math.max(0, num(b.waterMo, 0));
+  const adminMo = b.admin / 12;
+  const turnsMo = b.turns / 12;
   const reservesMo = o.reserves / 12;
-  const runningMo = o.opexCalc ? o.opexCalc.totalExpensesMonthly : (taxesMo + insMo + waterMo + reservesMo);
+  const runningMo = o.opexCalc ? o.opexCalc.totalExpensesMonthly : (o.mgmt + o.fixed + o.reserves) / 12;
   const runningParts = o.opexCalc ? null : [
+    mgmtMo > 0 ? `Management ${money(mgmtMo)}/mo` : null,
     taxesMo > 0 ? `Taxes ${money(taxesMo)}/mo` : null,
     insMo > 0 ? `Insurance ${money(insMo)}/mo` : null,
+    utilMo > 0 ? `Utilities ${money(utilMo)}/mo` : null,
     waterMo > 0 ? `Water and trash ${money(waterMo)}/mo` : null,
+    adminMo > 0 ? `Admin ${money(adminMo)}/mo` : null,
+    turnsMo > 0 ? `Turns ${money(turnsMo)}/mo` : null,
     reservesMo > 0 ? `Reserves ${money(reservesMo)}/mo` : null,
   ].filter(Boolean);
   const runningOverlay = o.opexCalc
