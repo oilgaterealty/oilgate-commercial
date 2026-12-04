@@ -281,31 +281,90 @@ test('edge cases: negative NOI, fractional laundry net, Wi-Fi rent add, and tiny
   }
 });
 
-test('OperatingBreakdown value tooltip equation uses rounded displayNoi while preserving visible calc.value', () => {
+test('OperatingBreakdown bold Value and tooltip equations agree from raw NOI with zero discrepancy', () => {
   const OperatingBreakdown = loadOperatingBreakdown();
   const renderWithTooltips = (calc) => {
+    const before = structuredClone(calc);
     const captured = [];
     const Trigger = ({ children, lines = [] }) => {
       captured.push(...lines);
       return React.createElement('span', null, children);
     };
     const html = renderToStaticMarkup(React.createElement(OperatingBreakdown, { calc, card: true, Trigger }));
+    assert.deepEqual(calc, before, 'rendering must not mutate calc');
     return { html, captured };
   };
 
-  // 1. Verified discrepancy case: 76906.24 / 0.09 = 854513.78 ($854,514) vs 76906 / 0.09 = 854511.11 ($854,511)
+  const assertReconciles = (render, label) => {
+    const valMatch = render.html.match(/data-opex-summary="value"[\s\S]*?>([−-]?\$[\d,]+)<\/span>\s*<\/span>\s*<\/div>/);
+    assert.ok(valMatch, `${label}: visible bold value must render`);
+    const visibleVal = signedDollars(valMatch[1]);
+    const eqLines = render.captured.filter((line) => /cap rate = /.test(line));
+    assert.equal(eqLines.length, 2, `${label}: expected 2 tooltip equation lines`);
+    for (const line of eqLines) {
+      const match = line.match(/([−-]?\s*\$[\d,]+(?:\.\d+)?)\/yr ÷ (\d+(?:\.\d+)?)% cap rate = ([−-]?\s*\$[\d,]+)$/);
+      assert.ok(match, `${label}: unexpected equation format: ${line}`);
+      const parsedNoi = signedDollars(match[1]);
+      const parsedCap = Number(match[2]);
+      const parsedVal = signedDollars(match[3]);
+      assert.equal(parsedVal, visibleVal, `${label}: tooltip RHS (${parsedVal}) must equal visible bold value (${visibleVal})`);
+      assert.equal(
+        roundDisplayDollars(Math.max(0, parsedNoi / (parsedCap / 100))),
+        parsedVal,
+        `${label}: tooltip arithmetic (${parsedNoi} / ${parsedCap}%) must equal ${parsedVal}`
+      );
+    }
+    return { visibleVal, eqLines };
+  };
+
+  // 1. Verified Charlotte fractional NOI: 76906.24 / 0.09 = 854513.78 ($854,514)
   const verified = renderWithTooltips({
     noiAnnual: 76906.24,
     capRate: 9,
     value: 76906.24 / 0.09,
     groups: [],
   });
-  assert.ok(verified.captured.includes('$76,906/yr ÷ 9% cap rate = $854,511'));
-  assert.ok(verified.captured.includes('NOI $76,906/yr ÷ 9% cap rate = $854,511'));
-  assert.ok(!verified.captured.some((line) => line.includes('$854,514')));
+  assertReconciles(verified, 'charlotte fractional NOI');
+  assert.ok(verified.captured.includes('$76,906.24/yr ÷ 9% cap rate = $854,514'));
+  assert.ok(verified.captured.includes('NOI $76,906.24/yr ÷ 9% cap rate = $854,514'));
+  assert.ok(!verified.captured.some((line) => line.includes('$854,511')));
   assert.match(verified.html, /data-opex-summary="value"[\s\S]*?>\$854,514</);
 
-  // 2. Real computeOpex fractional NOI with fractional laundry card fees at 9% cap rate
+  // 2. Detector example: 50000.49 / 0.09 = 555561.00 ($555,561)
+  const detector = renderWithTooltips({
+    noiAnnual: 50000.49,
+    capRate: 9,
+    value: 50000.49 / 0.09,
+    groups: [],
+  });
+  assertReconciles(detector, 'detector fractional NOI');
+  assert.ok(detector.captured.includes('$50,000.49/yr ÷ 9% cap rate = $555,561'));
+  assert.ok(detector.captured.includes('NOI $50,000.49/yr ÷ 9% cap rate = $555,561'));
+
+  // 3. Whole-dollar NOI stays formatted without trailing .00
+  const whole = renderWithTooltips({
+    noiAnnual: 50000,
+    capRate: 9,
+    value: 50000 / 0.09,
+    groups: [],
+  });
+  assertReconciles(whole, 'whole-dollar NOI');
+  assert.ok(whole.captured.includes('$50,000/yr ÷ 9% cap rate = $555,556'));
+  assert.ok(whole.captured.includes('NOI $50,000/yr ÷ 9% cap rate = $555,556'));
+
+  // 4. Extreme 0.1% cap rate floor with sub-cent fractional NOI
+  for (const [noiAnnual, expectedVal] of [[50000.0049, 50000005], [50000.494, 50000494]]) {
+    const lowCap = renderWithTooltips({
+      noiAnnual,
+      capRate: 0.1,
+      value: noiAnnual / 0.001,
+      groups: [],
+    });
+    const { visibleVal } = assertReconciles(lowCap, `0.1% cap rate (${noiAnnual})`);
+    assert.equal(visibleVal, expectedVal);
+  }
+
+  // 5. Real computeOpex fractional NOI with fractional laundry card fees at 9% cap rate
   const realCalc = computeOpex({
     opex: {
       taxesAnnual: 13544,
@@ -333,28 +392,31 @@ test('OperatingBreakdown value tooltip equation uses rounded displayNoi while pr
     capRate: 9,
   });
   const realRender = renderWithTooltips(realCalc);
-  const eqLines = realRender.captured.filter((line) => /cap rate = /.test(line));
-  assert.equal(eqLines.length, 2);
-  for (const line of eqLines) {
-    const match = line.match(/([−-]?\s*\$[\d,]+)\/yr ÷ (\d+(?:\.\d+)?)% cap rate = ([−-]?\s*\$[\d,]+)$/);
-    assert.ok(match, `Unexpected equation format: ${line}`);
-    const parsedNoi = signedDollars(match[1]);
-    const parsedCap = Number(match[2]);
-    const parsedVal = signedDollars(match[3]);
-    assert.equal(Math.round(Math.max(0, parsedNoi / (parsedCap / 100))), parsedVal);
-  }
+  assertReconciles(realRender, 'real computeOpex');
 
-  // 3. Negative fractional NOI floors equation RHS at $0
+  // 6. Negative fractional NOI floors value and equation RHS at $0
   const negative = renderWithTooltips({
     noiAnnual: -12000.4,
     capRate: 9,
     value: 0,
     groups: [],
   });
+  assertReconciles(negative, 'negative NOI');
   assert.ok(negative.captured.includes('−$12,000/yr ÷ 9% cap rate = $0'));
   assert.ok(negative.captured.includes('NOI −$12,000/yr ÷ 9% cap rate = $0'));
 
-  // 4. Invalid cap rate shows guidance tooltip and renders '—'
+  // 7. Tiny negative NOI (-0.4) renders $0/yr without negative-zero sign
+  const tinyNeg = renderWithTooltips({
+    noiAnnual: -0.4,
+    capRate: 9,
+    value: 0,
+    groups: [],
+  });
+  assertReconciles(tinyNeg, 'tiny negative NOI');
+  assert.ok(tinyNeg.captured.includes('$0/yr ÷ 9% cap rate = $0'));
+  assert.ok(!tinyNeg.captured.some((line) => line.includes('−$0')));
+
+  // 8. Invalid cap rate shows guidance tooltip and renders '—'
   const invalid = renderWithTooltips({
     noiAnnual: 50000,
     capRate: 0,
