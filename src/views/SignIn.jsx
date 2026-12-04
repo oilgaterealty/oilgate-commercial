@@ -80,8 +80,9 @@ export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '
   );
 
   const brandBanner = (
-    <div className="mb-4">
-      <img src="./brand/oilgate-commercial-deals-header.png?v=5" alt={SITE_BRAND} width="1536" height="346" className="block h-auto w-full" />
+    <div className="mb-4 overflow-hidden rounded-2xl" style={{ aspectRatio: '1536 / 346' }}>
+      {/* The logo file is shown untouched; the frame only trims its plain navy margins and rounds the corners. */}
+      <img src="./brand/oilgate-commercial-deals-header.png?v=6" alt={SITE_BRAND} width="1536" height="1024" className="block h-full w-full object-cover" style={{ objectPosition: '50% 46%' }} />
     </div>
   );
 
