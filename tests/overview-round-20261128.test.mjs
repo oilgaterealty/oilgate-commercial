@@ -19,7 +19,7 @@ test('Overview round: one-line header across PropertyHead, Shell, and OpenViewer
   assert.doesNotMatch(openViewer, /PropertyHead|InfoTip|buyerTag|sellerTag|Buyer and seller/);
 });
 
-test('Overview round: final tab lists and Deal room tab replace OverviewActionButtons on every role', () => {
+test('Overview round: final tab lists and Docs + tab replace OverviewActionButtons on every role', () => {
   const owner = read('src/views/Owner.jsx');
   assert.match(owner, /\['overview', 'Overview'\],\s*\['offers', 'Offers'\],\s*\['walkthrough', 'Walkthrough'\],\s*\['tenants', 'Tenants'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Docs \+'\]/);
 
@@ -43,7 +43,7 @@ test('Overview round: final tab lists and Deal room tab replace OverviewActionBu
   }
 });
 
-test('Overview round: Seller Deal room keeps strict isolation (Docs + Messages only, never Records or Comps)', () => {
+test('Overview round: Seller Docs + keeps strict isolation (Docs + Messages only, never Records or Comps)', () => {
   const seller = read('src/views/Seller.jsx');
   const dealRoomSlice = seller.slice(seller.indexOf('dealRoomTabs'));
   assert.match(dealRoomSlice, /key:\s*'documents',\s*label:\s*'Docs'/);
