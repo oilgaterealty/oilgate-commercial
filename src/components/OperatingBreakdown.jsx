@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Card, CardTitle, OverlayTrigger, Abbr as _Abbr } from './Shell.jsx';
 import { money } from '../lib/dealmath.js';
-import { groupOpexCalc, resolveCapRate } from '../lib/opex.js';
+import { groupOpexCalc, reconcileOpexGroups, resolveCapRate, roundDisplayDollars } from '../lib/opex.js';
 
 const Abbr = _Abbr || (({ term, children }) => children || term);
 
@@ -10,7 +10,9 @@ export default function OperatingBreakdown({ calc, Trigger = OverlayTrigger, car
   const [open, setOpen] = useState({});
   if (!calc) return null;
 
-  const groups = Array.isArray(calc.groups) && calc.groups.length ? calc.groups : groupOpexCalc(calc);
+  const rawGroups = Array.isArray(calc.groups) && calc.groups.length ? calc.groups : groupOpexCalc(calc);
+  const groups = reconcileOpexGroups(rawGroups, calc.noiAnnual);
+  const displayNoi = roundDisplayDollars(calc.noiAnnual) ?? calc.noiAnnual;
   const toggle = (key) => setOpen((prev) => ({ ...prev, [key]: !prev[key] }));
   const hasCapRate = Number.isFinite(+calc.capRate) && +calc.capRate >= 0.1 && +calc.capRate <= 30;
   const capRate = hasCapRate ? resolveCapRate(calc.capRate) : null;
@@ -62,7 +64,7 @@ export default function OperatingBreakdown({ calc, Trigger = OverlayTrigger, car
 
       <div data-opex-summary="noi" className="flex items-baseline justify-between gap-x-3 border-t-2 border-ink/20 pt-3 pb-1.5 font-semibold">
         <span className="min-w-0 text-ink"><Abbr term="NOI" Trigger={Trigger} /></span>
-        <span className="shrink-0 whitespace-nowrap font-display text-lg text-ink">{money(calc.noiAnnual)}/yr</span>
+        <span className="shrink-0 whitespace-nowrap font-display text-lg text-ink">{money(displayNoi)}/yr</span>
       </div>
 
       <div data-opex-summary="value" className="flex items-baseline justify-between gap-x-3 pt-2 font-semibold">
@@ -70,7 +72,7 @@ export default function OperatingBreakdown({ calc, Trigger = OverlayTrigger, car
           {hasCapRate ? <>Value at {capRate}% <Abbr term="Cap" Trigger={Trigger}>cap</Abbr></> : <>Value</>}
         </span>
         <span className="shrink-0 whitespace-nowrap font-display text-xl text-ink">
-          <Trigger lines={hasCapRate ? [`${money(calc.noiAnnual)}/yr ÷ ${capRate}% cap rate = ${money(calc.value)}`] : ['Enter a valid cap rate (0.1%–30%)']}>
+          <Trigger lines={hasCapRate ? [`${money(displayNoi)}/yr ÷ ${capRate}% cap rate = ${money(calc.value)}`] : ['Enter a valid cap rate (0.1%–30%)']}>
             {hasCapRate ? money(calc.value) : '—'}
           </Trigger>
         </span>
@@ -85,10 +87,10 @@ export default function OperatingBreakdown({ calc, Trigger = OverlayTrigger, car
       <CardTitle
         aside={
           <Trigger
-            lines={hasCapRate ? [`NOI ${money(calc.noiAnnual)}/yr ÷ ${capRate}% cap rate = ${money(calc.value)}`] : ['Enter a valid cap rate (0.1%–30%)']}
+            lines={hasCapRate ? [`NOI ${money(displayNoi)}/yr ÷ ${capRate}% cap rate = ${money(calc.value)}`] : ['Enter a valid cap rate (0.1%–30%)']}
             className="text-sm font-medium text-ink-soft"
           >
-            NOI {money(calc.noiAnnual)}/yr
+            NOI {money(displayNoi)}/yr
           </Trigger>
         }
       >

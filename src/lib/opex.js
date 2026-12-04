@@ -49,9 +49,17 @@ export const DEFAULT_LAUNDRY = {
   sources: {},
 };
 
-const moneyRound = (v) => (v === null || v === undefined || !Number.isFinite(v)
-  ? '—'
-  : (v < 0 ? '−$' : '$') + Math.round(Math.abs(v)).toLocaleString('en-US'));
+export function roundDisplayDollars(v) {
+  if (v === null || v === undefined || !Number.isFinite(v)) return null;
+  const rounded = v < 0 ? -Math.round(Math.abs(v)) : Math.round(v);
+  return rounded === 0 ? 0 : rounded;
+}
+
+const moneyRound = (v) => {
+  const rounded = roundDisplayDollars(v);
+  if (rounded === null) return '—';
+  return (rounded < 0 ? '−$' : '$') + Math.abs(rounded).toLocaleString('en-US');
+};
 
 export function moneyCents(v) {
   if (v === null || v === undefined || !Number.isFinite(v)) return '—';
@@ -226,16 +234,35 @@ function fmtLine(label, annual, sources, key, extraNote = '') {
   return `${label}: ${moneyRound(mo)}/mo (${moneyRound(annual)}/yr)${src ? ` — ${src}` : ''}`;
 }
 
+// Allocate whole display dollars by largest remainder so signed components sum
+// to the target rounded total while keeping each value within $1 of its raw amount.
+function allocateDisplayDollars(amounts, target = null) {
+  if (!amounts.length) return [];
+  const rawSum = amounts.reduce((sum, amount) => sum + amount, 0);
+  const desired = Number.isFinite(target) ? roundDisplayDollars(target) : roundDisplayDollars(rawSum);
+  const displayed = amounts.map(Math.floor);
+  const remainder = desired - displayed.reduce((sum, amount) => sum + amount, 0);
+  if (remainder > 0) {
+    const order = amounts
+      .map((amount, index) => ({ index, fraction: amount - displayed[index] }))
+      .sort((a, b) => b.fraction - a.fraction || a.index - b.index);
+    const steps = Math.min(remainder, order.length);
+    for (let i = 0; i < steps; i += 1) displayed[order[i].index] += 1;
+  } else if (remainder < 0) {
+    const order = amounts
+      .map((amount, index) => ({ index, fraction: amount - displayed[index] }))
+      .sort((a, b) => a.fraction - b.fraction || a.index - b.index);
+    const steps = Math.min(-remainder, order.length);
+    for (let i = 0; i < steps; i += 1) displayed[order[i].index] -= 1;
+  }
+  return displayed.map((value) => (value === 0 ? 0 : value));
+}
+
 // Allocate whole display dollars by largest remainder so children add to the
 // rounded subtotal. Keep raw annual amounts and calculation overlays intact.
-function expenseItems(lines) {
+function expenseItems(lines, targetTotal = null) {
   const amounts = lines.map((line) => line.annual || 0);
-  const displayed = amounts.map(Math.floor);
-  const remainder = Math.round(amounts.reduce((s, amount) => s + amount, 0))
-    - displayed.reduce((s, amount) => s + amount, 0);
-  const order = amounts.map((amount, index) => ({ index, fraction: amount - displayed[index] }))
-    .sort((a, b) => b.fraction - a.fraction || a.index - b.index);
-  for (let i = 0; i < remainder; i += 1) displayed[order[i].index] += 1;
+  const displayed = allocateDisplayDollars(amounts, targetTotal);
   return lines.map((item, index) => ({
     key: item.key,
     label: item.label,
@@ -243,6 +270,49 @@ function expenseItems(lines) {
     overlay: [item.text].filter(Boolean),
     tone: 'default',
   }));
+}
+
+function formatGroupSubtotalText(key, value) {
+  if (!Number.isFinite(value)) return `${moneyRound(value)}/yr`;
+  if (key === 'rent-in') return `${moneyRound(value)}/yr`;
+  if (key === 'water-billback') return `+${moneyRound(value)}/yr`;
+  if (key === 'laundry') return value < 0 ? `${moneyRound(value)}/yr` : `+${moneyRound(value)}/yr`;
+  return `−${moneyRound(Math.abs(value))}/yr`;
+}
+
+function parseDisplayDollars(text) {
+  if (!text) return null;
+  const cleaned = String(text).replace(/−/g, '-').trim();
+  const match = cleaned.match(/([+-]?)\s*\$\s*([\d,]+)/);
+  if (!match) return null;
+  const n = Number(match[2].replace(/,/g, ''));
+  if (!Number.isFinite(n)) return null;
+  return match[1] === '-' ? -n : n;
+}
+
+export function reconcileOpexGroups(groups, noiAnnual = null) {
+  if (!Array.isArray(groups) || !groups.length) return groups;
+  const finiteIndices = [];
+  for (let i = 0; i < groups.length; i += 1) {
+    if (Number.isFinite(groups[i]?.subtotalAnnual)) finiteIndices.push(i);
+  }
+  if (!finiteIndices.length) return groups;
+  const rawSum = finiteIndices.reduce((sum, idx) => sum + groups[idx].subtotalAnnual, 0);
+  const target = Number.isFinite(noiAnnual) && Math.abs(noiAnnual - rawSum) <= 1e-6
+    ? roundDisplayDollars(noiAnnual)
+    : roundDisplayDollars(rawSum);
+  const parsed = finiteIndices.map((idx) => parseDisplayDollars(groups[idx].subtotalText));
+  if (parsed.every((v) => v !== null) && parsed.reduce((sum, v) => sum + v, 0) === target) {
+    return groups;
+  }
+  const allocated = allocateDisplayDollars(
+    finiteIndices.map((idx) => groups[idx].subtotalAnnual),
+    target,
+  );
+  const byIndex = new Map(finiteIndices.map((idx, pos) => [idx, allocated[pos]]));
+  return groups.map((group, idx) => (byIndex.has(idx)
+    ? { ...group, subtotalText: formatGroupSubtotalText(group.key, byIndex.get(idx)) }
+    : group));
 }
 
 export function groupOpexCalc(calc) {
@@ -257,162 +327,229 @@ export function groupOpexCalc(calc) {
     ? (calc.baseGrossMonthly ?? calc.grossMonthly) / activeUnits
     : 0;
 
-  const rentItems = hasWifiAdd
-    ? [
-        {
-          key: 'baseRent',
-          label: `Base rent (${activeUnits} × ${moneyRound(perUnitBaseMo)}/mo)`,
-          valueText: `${moneyRound(calc.baseGrossAnnual)}/yr`,
-          overlay: [`${activeUnits} units × ${moneyRound(perUnitBaseMo)}/mo = ${moneyRound(calc.baseGrossMonthly)}/mo (${moneyRound(calc.baseGrossAnnual)}/yr)`],
-          tone: 'default',
-        },
-        {
-          key: 'wifiRent',
-          label: `Wi-Fi included (+${moneyRound(calc.wifiRentAddPerUnit)}/unit)`,
-          valueText: `+${moneyRound(calc.wifiRentAddAnnual)}/yr`,
-          overlay: [`${activeUnits} units × ${moneyRound(calc.wifiRentAddPerUnit)}/mo = +${moneyRound(calc.wifiRentAddMonthly)}/mo (+${moneyRound(calc.wifiRentAddAnnual)}/yr)`],
-          tone: 'default',
-        },
-        {
-          key: 'vacancy',
-          label: `Vacancy (${calc.vacancyPct}%)`,
-          valueText: `−${moneyRound(calc.vacancyAnnual)}/yr`,
-          overlay: [calc.vacancyOverlayLine].filter(Boolean),
-          tone: 'default',
-        },
-      ]
-    : [
-        {
-          key: 'grossRent',
-          label: `Gross rent (${activeUnits} × ${moneyRound(perUnitMo)}/mo)`,
-          valueText: `${moneyRound(calc.grossAnnual)}/yr`,
-          overlay: [`${activeUnits} units × ${moneyRound(perUnitMo)}/mo = ${moneyRound(calc.grossMonthly)}/mo (${moneyRound(calc.grossAnnual)}/yr)`],
-          tone: 'default',
-        },
-        {
-          key: 'vacancy',
-          label: `Vacancy (${calc.vacancyPct}%)`,
-          valueText: `−${moneyRound(calc.vacancyAnnual)}/yr`,
-          overlay: [calc.vacancyOverlayLine].filter(Boolean),
-          tone: 'default',
-        },
-      ];
-
-  const groups = [
+  const specs = [
     {
       key: 'rent-in',
       label: `Rent in (after ${calc.vacancyPct}% vacancy)`,
       subtotalAnnual: calc.effectiveRentAnnual,
-      subtotalText: `${moneyRound(calc.effectiveRentAnnual)}/yr`,
       tone: 'default',
-      items: rentItems,
     },
   ];
 
   const l = calc.laundry;
   if ((calc.waterBillBackAnnual || 0) > 0 || (calc.waterBillBackPct || 0) > 0) {
-    const wbLabel = `Water bill-back (${moneyRound(calc.waterBillBackPerUnitMonthly)}/unit/mo)`;
-    groups.push({
+    specs.push({
       key: 'water-billback',
-      label: wbLabel,
+      label: `Water bill-back (${moneyRound(calc.waterBillBackPerUnitMonthly)}/unit/mo)`,
       subtotalAnnual: calc.waterBillBackAnnual,
-      subtotalText: `+${moneyRound(calc.waterBillBackAnnual)}/yr`,
       tone: 'good',
-      items: [
-        {
-          key: 'waterBillBack',
-          label: `${calc.waterBillBackPct}% of water/sewer/trash (${calc.rentedUnits} rented)`,
-          valueText: `+${moneyRound(calc.waterBillBackAnnual)}/yr`,
-          overlay: [calc.waterBillBackOverlayLine].filter(Boolean),
-          tone: 'good',
-        },
-      ],
     });
   }
 
   if (l?.enabled) {
-    const perHalf = l.config ? moneyCents(l.config.pricePerLoad / 2) : '$2';
-    const perTotal = l.config ? moneyCents(l.config.pricePerLoad) : '$4';
-    const pricingText = `${perHalf} wash + ${perHalf} dry = ${perTotal}/load`;
-    groups.push({
+    specs.push({
       key: 'laundry',
       label: 'Laundry income (net)',
       subtotalAnnual: l.netAnnual,
-      subtotalText: l.netAnnual < 0 ? `${moneyRound(l.netAnnual)}/yr` : `+${moneyRound(l.netAnnual)}/yr`,
       tone: l.netAnnual < 0 ? 'fail' : 'good',
-      items: [
-        {
-          key: 'laundryPricing',
-          label: 'Cycle pricing',
-          valueText: pricingText,
-          overlay: l.overlay,
-          tone: 'default',
-        },
-        {
-          key: 'laundryLoads',
-          label: `Loads (${l.rentedUnits} rented)`,
-          valueText: `${Math.round(l.loads).toLocaleString('en-US')}/yr`,
-          overlay: l.overlay,
-          tone: 'default',
-        },
-        {
-          key: 'laundryGross',
-          label: 'Laundry gross',
-          valueText: `${moneyRound(l.grossAnnual)}/yr`,
-          overlay: l.overlay,
-          tone: 'default',
-        },
-        {
-          key: 'laundryCosts',
-          label: 'Laundry costs',
-          valueText: `−${moneyRound(l.costsAnnual)}/yr`,
-          overlay: l.overlay,
-          tone: 'default',
-        },
-      ],
     });
   }
 
   const fixedLines = take(['taxes', 'insurance', 'waterSewerTrash', 'commonAreaUtilities']);
   if (fixedLines.length) {
-    const sub = sum(fixedLines);
-    groups.push({
+    specs.push({
       key: 'fixed',
       label: 'Fixed costs',
-      subtotalAnnual: -sub,
-      subtotalText: `−${moneyRound(sub)}/yr`,
+      subtotalAnnual: -sum(fixedLines),
       tone: 'default',
-      items: expenseItems(fixedLines),
+      lines: fixedLines,
     });
   }
 
   const upkeepLines = take(['repairsMaint', 'reserves', 'turnover']);
   if (upkeepLines.length) {
-    const sub = sum(upkeepLines);
-    groups.push({
+    specs.push({
       key: 'upkeep',
       label: 'Upkeep',
-      subtotalAnnual: -sub,
-      subtotalText: `−${moneyRound(sub)}/yr`,
+      subtotalAnnual: -sum(upkeepLines),
       tone: 'default',
-      items: expenseItems(upkeepLines),
+      lines: upkeepLines,
     });
   }
 
   const opsLines = take(['mgmtHelp', 'wifi', 'cameras', 'rentalReg', 'snowLawn', 'pestControl', 'legalAccounting']);
   if (opsLines.length) {
-    const sub = sum(opsLines);
-    groups.push({
+    specs.push({
       key: 'operations',
       label: 'Operations',
-      subtotalAnnual: -sub,
-      subtotalText: `−${moneyRound(sub)}/yr`,
+      subtotalAnnual: -sum(opsLines),
       tone: 'default',
-      items: expenseItems(opsLines),
+      lines: opsLines,
     });
   }
 
-  return groups;
+  const finiteSpecs = specs
+    .map((spec, index) => ({ index, amount: spec.subtotalAnnual }))
+    .filter((entry) => Number.isFinite(entry.amount));
+  const rawSum = finiteSpecs.reduce((s, entry) => s + entry.amount, 0);
+  const targetNoi = finiteSpecs.length
+    ? (Number.isFinite(calc.noiAnnual) && Math.abs(calc.noiAnnual - rawSum) <= 1e-6
+        ? roundDisplayDollars(calc.noiAnnual)
+        : roundDisplayDollars(rawSum))
+    : null;
+  const allocatedSubs = finiteSpecs.length
+    ? allocateDisplayDollars(finiteSpecs.map((entry) => entry.amount), targetNoi)
+    : [];
+  const displaySubByIndex = new Map(finiteSpecs.map((entry, pos) => [entry.index, allocatedSubs[pos]]));
+
+  return specs.map((spec, index) => {
+    const displaySub = displaySubByIndex.has(index) ? displaySubByIndex.get(index) : null;
+
+    if (spec.key === 'rent-in') {
+      let rentItems;
+      if (hasWifiAdd) {
+        const canReconcile = displaySub !== null
+          && Number.isFinite(calc.baseGrossAnnual)
+          && Number.isFinite(calc.wifiRentAddAnnual)
+          && Number.isFinite(calc.vacancyAnnual);
+        const [dBase, dWifi, dVac] = canReconcile
+          ? allocateDisplayDollars([calc.baseGrossAnnual, calc.wifiRentAddAnnual, -calc.vacancyAnnual], displaySub)
+          : [calc.baseGrossAnnual, calc.wifiRentAddAnnual, -calc.vacancyAnnual];
+        rentItems = [
+          {
+            key: 'baseRent',
+            label: `Base rent (${activeUnits} × ${moneyRound(perUnitBaseMo)}/mo)`,
+            valueText: `${moneyRound(dBase)}/yr`,
+            overlay: [`${activeUnits} units × ${moneyRound(perUnitBaseMo)}/mo = ${moneyRound(calc.baseGrossMonthly)}/mo (${moneyRound(calc.baseGrossAnnual)}/yr)`],
+            tone: 'default',
+          },
+          {
+            key: 'wifiRent',
+            label: `Wi-Fi included (+${moneyRound(calc.wifiRentAddPerUnit)}/unit)`,
+            valueText: `+${moneyRound(dWifi)}/yr`,
+            overlay: [`${activeUnits} units × ${moneyRound(calc.wifiRentAddPerUnit)}/mo = +${moneyRound(calc.wifiRentAddMonthly)}/mo (+${moneyRound(calc.wifiRentAddAnnual)}/yr)`],
+            tone: 'default',
+          },
+          {
+            key: 'vacancy',
+            label: `Vacancy (${calc.vacancyPct}%)`,
+            valueText: `−${moneyRound(Math.abs(dVac))}/yr`,
+            overlay: [calc.vacancyOverlayLine].filter(Boolean),
+            tone: 'default',
+          },
+        ];
+      } else {
+        const canReconcile = displaySub !== null
+          && Number.isFinite(calc.grossAnnual)
+          && Number.isFinite(calc.vacancyAnnual);
+        const [dGross, dVac] = canReconcile
+          ? allocateDisplayDollars([calc.grossAnnual, -calc.vacancyAnnual], displaySub)
+          : [calc.grossAnnual, -calc.vacancyAnnual];
+        rentItems = [
+          {
+            key: 'grossRent',
+            label: `Gross rent (${activeUnits} × ${moneyRound(perUnitMo)}/mo)`,
+            valueText: `${moneyRound(dGross)}/yr`,
+            overlay: [`${activeUnits} units × ${moneyRound(perUnitMo)}/mo = ${moneyRound(calc.grossMonthly)}/mo (${moneyRound(calc.grossAnnual)}/yr)`],
+            tone: 'default',
+          },
+          {
+            key: 'vacancy',
+            label: `Vacancy (${calc.vacancyPct}%)`,
+            valueText: `−${moneyRound(Math.abs(dVac))}/yr`,
+            overlay: [calc.vacancyOverlayLine].filter(Boolean),
+            tone: 'default',
+          },
+        ];
+      }
+      return {
+        key: spec.key,
+        label: spec.label,
+        subtotalAnnual: spec.subtotalAnnual,
+        subtotalText: displaySub !== null
+          ? formatGroupSubtotalText(spec.key, displaySub)
+          : `${moneyRound(calc.effectiveRentAnnual)}/yr`,
+        tone: spec.tone,
+        items: rentItems,
+      };
+    }
+
+    if (spec.key === 'water-billback') {
+      const shown = displaySub ?? calc.waterBillBackAnnual;
+      return {
+        key: spec.key,
+        label: spec.label,
+        subtotalAnnual: spec.subtotalAnnual,
+        subtotalText: formatGroupSubtotalText(spec.key, shown),
+        tone: spec.tone,
+        items: [
+          {
+            key: 'waterBillBack',
+            label: `${calc.waterBillBackPct}% of water/sewer/trash (${calc.rentedUnits} rented)`,
+            valueText: `+${moneyRound(shown)}/yr`,
+            overlay: [calc.waterBillBackOverlayLine].filter(Boolean),
+            tone: 'good',
+          },
+        ],
+      };
+    }
+
+    if (spec.key === 'laundry') {
+      const perHalf = l.config ? moneyCents(l.config.pricePerLoad / 2) : '$2';
+      const perTotal = l.config ? moneyCents(l.config.pricePerLoad) : '$4';
+      const pricingText = `${perHalf} wash + ${perHalf} dry = ${perTotal}/load`;
+      const canReconcile = displaySub !== null && Number.isFinite(l.grossAnnual) && Number.isFinite(l.costsAnnual);
+      const [dGross, dCosts] = canReconcile
+        ? allocateDisplayDollars([l.grossAnnual, -l.costsAnnual], displaySub)
+        : [l.grossAnnual, -l.costsAnnual];
+      return {
+        key: spec.key,
+        label: spec.label,
+        subtotalAnnual: spec.subtotalAnnual,
+        subtotalText: formatGroupSubtotalText(spec.key, displaySub ?? l.netAnnual),
+        tone: spec.tone,
+        items: [
+          {
+            key: 'laundryPricing',
+            label: 'Cycle pricing',
+            valueText: pricingText,
+            overlay: l.overlay,
+            tone: 'default',
+          },
+          {
+            key: 'laundryLoads',
+            label: `Loads (${l.rentedUnits} rented)`,
+            valueText: `${Math.round(l.loads).toLocaleString('en-US')}/yr`,
+            overlay: l.overlay,
+            tone: 'default',
+          },
+          {
+            key: 'laundryGross',
+            label: 'Laundry gross',
+            valueText: `${moneyRound(dGross)}/yr`,
+            overlay: l.overlay,
+            tone: 'default',
+          },
+          {
+            key: 'laundryCosts',
+            label: 'Laundry costs',
+            valueText: `−${moneyRound(Math.abs(dCosts))}/yr`,
+            overlay: l.overlay,
+            tone: 'default',
+          },
+        ],
+      };
+    }
+
+    return {
+      key: spec.key,
+      label: spec.label,
+      subtotalAnnual: spec.subtotalAnnual,
+      subtotalText: formatGroupSubtotalText(spec.key, displaySub ?? spec.subtotalAnnual),
+      tone: spec.tone,
+      items: expenseItems(spec.lines, displaySub !== null ? Math.abs(displaySub) : null),
+    };
+  });
 }
 
 export function computeOpex({

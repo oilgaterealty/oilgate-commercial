@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fc from 'fast-check';
 
 import { computeTakeout, operating } from '../src/lib/dealmath.js';
-import { computeLaundry, computeOpex } from '../src/lib/opex.js';
+import { computeLaundry, computeOpex, groupOpexCalc, roundDisplayDollars } from '../src/lib/opex.js';
 import { monthlyPlan } from '../src/lib/dealplan.js';
 import { whatIfGrid, whatIfViews } from '../src/lib/rangeValue.js';
 import { resolveRealtorFee, resolveRealtorLeaseUp } from '../src/lib/realtorFee.js';
@@ -331,5 +331,90 @@ test('property: whatIfViews() and whatIfGrid() produce finite monotonic results'
       }
     }),
     { numRuns: 120 }
+  );
+});
+
+const parseSignedDollars = (text) => {
+  const cleaned = String(text).replace(/−/g, '-').trim();
+  const m = cleaned.match(/([+-]?)\s*\$\s*([\d,]+(?:\.\d+)?)/);
+  assert.ok(m, `Expected dollar amount in "${text}"`);
+  const n = Number(m[2].replace(/,/g, ''));
+  const signed = m[1] === '-' ? -n : n;
+  return signed === 0 ? 0 : signed;
+};
+
+test('property: groupOpexCalc() subtotals and children always reconcile to rounded NOI', () => {
+  fc.assert(
+    fc.property(
+      fc.double({ min: 0, max: 20000, noNaN: true }),
+      fc.integer({ min: 0, max: 20 }),
+      fc.double({ min: 0, max: 15000, noNaN: true }),
+      fc.integer({ min: 0, max: 100 }),
+      fc.integer({ min: 0, max: 60 }),
+      fc.boolean(),
+      fc.double({ min: 0.5, max: 6, noNaN: true }),
+      fc.double({ min: 0, max: 15000, noNaN: true }),
+      fc.double({ min: 0, max: 1500, noNaN: true }),
+      fc.double({ min: 0, max: 5000, noNaN: true }),
+      (grossRentMonthly, vacancyPct, waterSewerTrashAnnual, waterBillBackPct, wifiRentAddPerUnit, laundryEnabled, pricePerLoad, taxesAnnual, reservesPerUnitAnnual, wifiAnnual) => {
+        const opex = {
+          taxesAnnual,
+          insuranceAnnual: 4321.45,
+          waterSewerTrashAnnual,
+          waterBillBackPct,
+          commonAreaUtilitiesAnnual: 678.49,
+          reservesPerUnitAnnual,
+          vacancyPct,
+          repairsMaintPct: 8,
+          mgmtHelpAnnual: 1234.56,
+          wifiAnnual,
+          wifiRentAddPerUnit,
+          turnoverAnnual: 777.49,
+          pestControlAnnual: 333.49,
+          legalAccountingAnnual: 444.49,
+          capRate: 9,
+        };
+        const laundry = {
+          enabled: laundryEnabled,
+          stacks: 2,
+          loadsPerUnitPerWeek: 3,
+          pricePerLoad,
+          utilityPerLoad: 0.45,
+          cardSharePct: 60,
+          cardFeePct: 4,
+          readerFeesAnnual: 480.49,
+          repairsPerStackAnnual: 250.49,
+        };
+        const calc = computeOpex({
+          opex,
+          laundry,
+          units: 10,
+          rentedUnits: 10,
+          grossRentMonthly,
+          applyVacancy: true,
+          capRate: 9,
+        });
+        const groups = groupOpexCalc(calc);
+        const subtotalSum = groups.reduce((s, g) => s + parseSignedDollars(g.subtotalText), 0);
+        const expectedNoi = roundDisplayDollars(calc.noiAnnual);
+        assert.equal(subtotalSum, expectedNoi, `group sum ${subtotalSum} != rounded NOI ${expectedNoi}`);
+
+        for (const g of groups) {
+          const displayedSub = parseSignedDollars(g.subtotalText);
+          assert.ok(Math.abs(displayedSub - g.subtotalAnnual) < 1, `${g.key}: ${displayedSub} vs ${g.subtotalAnnual}`);
+          if (g.key === 'water-billback') {
+            assert.equal(parseSignedDollars(g.items[0].valueText), displayedSub);
+          } else if (g.key === 'laundry') {
+            const gross = parseSignedDollars(g.items.find((i) => i.key === 'laundryGross').valueText);
+            const costs = parseSignedDollars(g.items.find((i) => i.key === 'laundryCosts').valueText);
+            assert.equal(gross + costs, displayedSub);
+          } else {
+            const itemSum = g.items.reduce((s, item) => s + parseSignedDollars(item.valueText), 0);
+            assert.equal(itemSum, displayedSub, `${g.key} children ${itemSum} != subtotal ${displayedSub}`);
+          }
+        }
+      },
+    ),
+    { numRuns: 200 },
   );
 });

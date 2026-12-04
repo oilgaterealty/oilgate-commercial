@@ -1,13 +1,92 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeOpex, groupOpexCalc } from '../src/lib/opex.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import esbuild from 'esbuild';
+import React from 'react';
+import * as JsxRuntime from 'react/jsx-runtime';
+import { renderToStaticMarkup } from 'react-dom/server';
+import * as opexLib from '../src/lib/opex.js';
+import { computeOpex, groupOpexCalc, reconcileOpexGroups, roundDisplayDollars } from '../src/lib/opex.js';
+import { money } from '../src/lib/dealmath.js';
 
+const ROOT = process.cwd();
 const expenseKeys = {
   fixed: ['taxes', 'insurance', 'waterSewerTrash', 'commonAreaUtilities'],
   upkeep: ['repairsMaint', 'reserves', 'turnover'],
   operations: ['mgmtHelp', 'wifi', 'cameras', 'rentalReg', 'snowLawn', 'pestControl', 'legalAccounting'],
 };
 const dollars = (text) => Number(text.replace(/[^0-9.]/g, ''));
+const signedDollars = (text) => {
+  const cleaned = String(text).replace(/−/g, '-').trim();
+  const match = cleaned.match(/([+-]?)\s*\$\s*([\d,]+(?:\.\d+)?)/);
+  assert.ok(match, `Expected dollar text, got "${text}"`);
+  const value = Number(match[2].replace(/,/g, ''));
+  const signed = match[1] === '-' ? -value : value;
+  return signed === 0 ? 0 : signed;
+};
+
+function loadOperatingBreakdown({ expandAll = false } = {}) {
+  const src = fs.readFileSync(path.join(ROOT, 'src/components/OperatingBreakdown.jsx'), 'utf8')
+    .replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
+  const { code } = esbuild.transformSync(src, {
+    loader: 'jsx',
+    format: 'cjs',
+    jsx: 'automatic',
+    sourcefile: 'src/components/OperatingBreakdown.jsx',
+  });
+  const mod = { exports: {} };
+  const ShellStub = {
+    Card: ({ children }) => React.createElement('section', null, children),
+    CardTitle: ({ children, aside }) => React.createElement('div', null, React.createElement('h2', null, children), aside),
+    OverlayTrigger: ({ children }) => React.createElement('span', null, children),
+    Abbr: ({ children, term }) => React.createElement('span', null, children || term),
+  };
+  const reactStub = expandAll
+    ? {
+        ...React,
+        useState: () => [{
+          'rent-in': true,
+          'water-billback': true,
+          laundry: true,
+          fixed: true,
+          upkeep: true,
+          operations: true,
+        }, () => {}],
+      }
+    : React;
+  const fn = new Function('require', 'module', 'exports', code);
+  fn((id) => {
+    if (id === 'react') return reactStub;
+    if (id === 'react/jsx-runtime') return JsxRuntime;
+    if (id === './Shell.jsx') return ShellStub;
+    if (id === '../lib/dealmath.js') return { money };
+    if (id === '../lib/opex.js') return opexLib;
+    throw new Error(`Unexpected import ${id}`);
+  }, mod, mod.exports);
+  return mod.exports.default;
+}
+
+function assertGroupChildrenReconcile(group) {
+  const sub = signedDollars(group.subtotalText);
+  if (group.key === 'rent-in') {
+    const childSum = group.items.reduce((s, item) => s + signedDollars(item.valueText), 0);
+    assert.equal(childSum, sub, `rent-in children sum ${childSum} != subtotal ${sub}`);
+    return;
+  }
+  if (group.key === 'water-billback') {
+    assert.equal(signedDollars(group.items[0].valueText), sub);
+    return;
+  }
+  if (group.key === 'laundry') {
+    const gross = signedDollars(group.items.find((i) => i.key === 'laundryGross').valueText);
+    const costs = signedDollars(group.items.find((i) => i.key === 'laundryCosts').valueText);
+    assert.equal(gross + costs, sub, `laundry ${gross} + (${costs}) != subtotal ${sub}`);
+    return;
+  }
+  const childSum = group.items.reduce((s, item) => s + signedDollars(item.valueText), 0);
+  assert.equal(childSum, sub, `${group.key} children sum ${childSum} != subtotal ${sub}`);
+}
 
 test('seven $100.49 Operations expenses display children totaling $703 without changing raw math', () => {
   const opex = {
@@ -47,6 +126,157 @@ test('all expense groups reconcile rounded children for fractional, whole and ze
       }
       assert.deepEqual(calc, before);
       assert.deepEqual(groupOpexCalc(calc).find((g) => g.key === key), group);
+    }
+  }
+});
+
+test('verified $2 case: OperatingBreakdown group subtotals and children reconcile exactly to displayed NOI', () => {
+  // 50000.6 + 500.6 - 20000.49 - 3000.49 - 5000.42 = 22499.8 (round -> 22500),
+  // whereas independent per-group rounding gives 50001 + 501 - 20000 - 3000 - 5000 = 22502.
+  const opex = {
+    taxesAnnual: 14994.49,
+    waterSewerTrashAnnual: 5006,
+    waterBillBackPct: 10,
+    reservesPerUnitAnnual: 300.049,
+    wifiAnnual: 5000.42,
+    vacancyPct: 0,
+    repairsMaintPct: 0,
+    capRate: 10,
+  };
+  const before = structuredClone(opex);
+  const calc = computeOpex({
+    opex,
+    units: 10,
+    rentedUnits: 10,
+    grossRentMonthly: 50000.6 / 12,
+    applyVacancy: false,
+    capRate: 10,
+  });
+
+  assert.ok(Math.abs(calc.effectiveRentAnnual - 50000.6) < 1e-9);
+  assert.ok(Math.abs(calc.waterBillBackAnnual - 500.6) < 1e-9);
+  assert.ok(Math.abs(calc.totalExpensesAnnual - 28001.4) < 1e-9);
+  assert.ok(Math.abs(calc.noiAnnual - 22499.8) < 1e-9);
+  assert.deepEqual(opex, before);
+
+  const groupSubtotalSum = calc.groups.reduce((s, g) => s + signedDollars(g.subtotalText), 0);
+  assert.equal(groupSubtotalSum, 22500);
+  assert.equal(groupSubtotalSum, roundDisplayDollars(calc.noiAnnual));
+
+  for (const g of calc.groups) {
+    assert.ok(Math.abs(signedDollars(g.subtotalText) - g.subtotalAnnual) < 1);
+    assertGroupChildrenReconcile(g);
+  }
+
+  for (const expandAll of [false, true]) {
+    const OperatingBreakdown = loadOperatingBreakdown({ expandAll });
+    const html = renderToStaticMarkup(React.createElement(OperatingBreakdown, { calc, card: true }));
+    const noiMatch = html.match(/data-opex-summary="noi"[\s\S]*?>([^<]*\$[\d,]+\/yr)</);
+    assert.ok(noiMatch, 'NOI summary row must render');
+    assert.equal(signedDollars(noiMatch[1]), 22500);
+
+    const renderedSubs = [...html.matchAll(/data-opex-group="[^"]+"[\s\S]*?<button[\s\S]*?<span[^>]*>([^<]*\$[\d,]+\/yr)<\/span>/g)]
+      .map((m) => signedDollars(m[1]));
+    assert.equal(renderedSubs.length, 5);
+    assert.equal(renderedSubs.reduce((s, v) => s + v, 0), 22500);
+  }
+
+  // Pre-built un-reconciled calc.groups passed into OperatingBreakdown also reconcile via reconcileOpexGroups.
+  const staleCalc = {
+    ...calc,
+    groups: [
+      { key: 'rent-in', label: 'Rent in', subtotalAnnual: 50000.6, subtotalText: '$50,001/yr', tone: 'default', items: [] },
+      { key: 'water-billback', label: 'Water bill-back', subtotalAnnual: 500.6, subtotalText: '+$501/yr', tone: 'good', items: [] },
+      { key: 'fixed', label: 'Fixed costs', subtotalAnnual: -20000.49, subtotalText: '−$20,000/yr', tone: 'default', items: [] },
+      { key: 'upkeep', label: 'Upkeep', subtotalAnnual: -3000.49, subtotalText: '−$3,000/yr', tone: 'default', items: [] },
+      { key: 'operations', label: 'Operations', subtotalAnnual: -5000.42, subtotalText: '−$5,000/yr', tone: 'default', items: [] },
+    ],
+  };
+  const reconciled = reconcileOpexGroups(staleCalc.groups, staleCalc.noiAnnual);
+  assert.equal(reconciled.reduce((s, g) => s + signedDollars(g.subtotalText), 0), 22500);
+  const OperatingBreakdown = loadOperatingBreakdown();
+  const staleHtml = renderToStaticMarkup(React.createElement(OperatingBreakdown, { calc: staleCalc }));
+  const staleSubs = [...staleHtml.matchAll(/data-opex-group="[^"]+"[\s\S]*?<button[\s\S]*?<span[^>]*>([^<]*\$[\d,]+\/yr)<\/span>/g)]
+    .map((m) => signedDollars(m[1]));
+  assert.equal(staleSubs.reduce((s, v) => s + v, 0), 22500);
+});
+
+test('edge cases: negative NOI, fractional laundry net, Wi-Fi rent add, and tiny negative NOI ($0) reconcile cleanly', () => {
+  const OperatingBreakdown = loadOperatingBreakdown({ expandAll: true });
+
+  const cases = [
+    {
+      name: 'negative NOI with fractional expenses and negative fractional laundry',
+      opex: {
+        taxesAnnual: 15000.6,
+        insuranceAnnual: 5000.6,
+        reservesPerUnitAnnual: 300.06,
+        wifiAnnual: 1200.6,
+        vacancyPct: 5,
+        repairsMaintPct: 8,
+        capRate: 9,
+      },
+      laundry: {
+        enabled: true, stacks: 1, loadsPerUnitPerWeek: 1, pricePerLoad: 1.5,
+        utilityPerLoad: 0.45, cardSharePct: 55, cardFeePct: 3.7,
+        readerFeesAnnual: 480.4, repairsPerStackAnnual: 250.4,
+      },
+      grossRentMonthly: 1500.37,
+    },
+    {
+      name: 'positive fractional laundry with Wi-Fi rent add and fractional vacancy',
+      opex: {
+        taxesAnnual: 10000.49,
+        waterSewerTrashAnnual: 4321.45,
+        waterBillBackPct: 67,
+        reservesPerUnitAnnual: 450.04,
+        wifiRentAddPerUnit: 30,
+        wifiAnnual: 1140.49,
+        vacancyPct: 7,
+        repairsMaintPct: 8,
+        capRate: 9,
+      },
+      laundry: {
+        enabled: true, stacks: 2, loadsPerUnitPerWeek: 3, pricePerLoad: 4,
+        utilityPerLoad: 0.45, cardSharePct: 60, cardFeePct: 4.1,
+        readerFeesAnnual: 480, repairsPerStackAnnual: 250,
+      },
+      grossRentMonthly: 9876.54,
+    },
+    {
+      name: 'tiny negative NOI (-0.4) renders $0/yr without negative-zero sign',
+      opex: {
+        taxesAnnual: 1000.4,
+        vacancyPct: 0,
+        repairsMaintPct: 0,
+        capRate: 9,
+      },
+      laundry: null,
+      grossRentMonthly: 1000 / 12,
+    },
+  ];
+
+  for (const c of cases) {
+    const calc = computeOpex({
+      opex: c.opex,
+      laundry: c.laundry,
+      units: 10,
+      rentedUnits: 10,
+      grossRentMonthly: c.grossRentMonthly,
+      applyVacancy: true,
+      capRate: c.opex.capRate,
+    });
+    const expectedNoi = roundDisplayDollars(calc.noiAnnual);
+    const groupSum = calc.groups.reduce((s, g) => s + signedDollars(g.subtotalText), 0);
+    assert.equal(groupSum, expectedNoi, `${c.name}: group sum ${groupSum} != NOI ${expectedNoi}`);
+    for (const g of calc.groups) {
+      assert.ok(Math.abs(signedDollars(g.subtotalText) - g.subtotalAnnual) < 1, `${c.name} group ${g.key}`);
+      assertGroupChildrenReconcile(g);
+    }
+    const html = renderToStaticMarkup(React.createElement(OperatingBreakdown, { calc }));
+    if (c.name.includes('-0.4')) {
+      assert.doesNotMatch(html, /data-opex-summary="noi"[\s\S]*?−\$0\/yr/);
+      assert.match(html, /data-opex-summary="noi"[\s\S]*?>\$0\/yr</);
     }
   }
 });
