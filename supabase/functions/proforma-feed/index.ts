@@ -1,5 +1,6 @@
 // proforma-feed: the live proforma for one deal, laid out as Google Sheet tabs.
-// The Google Sheet's own Apps Script calls this about once a minute and writes what it gets,
+// When a deal number changes, a database trigger pings the Google Sheet's Apps Script web app,
+// which calls this feed and writes what it gets,
 // so the sheet always matches the owner's numbers in the app (same math: feed.bundle.js).
 // Read-only. The caller proves who it is in one of two ways:
 //   - the shared key in the x-feed-key header (project secret PROFORMA_FEED_KEY), or

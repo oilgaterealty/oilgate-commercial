@@ -59,7 +59,7 @@ export function NativeProformaSheet({ base, plan, offer, bridgeOffer, guide, com
         <div><h2 className="font-display text-xl font-semibold text-ink">{view.title}</h2><p className="mt-1 text-sm text-ink-soft">{view.intro}</p></div>
         {!data.calc && tab !== 'comps' && <p role="status" className="rounded-xl border border-line bg-white p-4 text-sm">The itemized operating model has not been shared. Open the deal’s operating numbers to review the available assumptions.</p>}
         {view.tables.map((t) => <SheetTable key={t.title} title={t.title} columns={t.columns} rows={t.rows} />)}
-        <p className="text-sm leading-relaxed text-ink-soft">{view.note}{tab === 'comps' ? '' : ' The Google Sheet copy updates from these same numbers about once a minute.'}</p>
+        <p className="text-sm leading-relaxed text-ink-soft">{view.note}{tab === 'comps' ? '' : ' The Google Sheet copy rewrites itself from these same numbers whenever one of them changes.'}</p>
       </div>
     </div>
   );

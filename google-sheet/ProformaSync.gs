@@ -1,8 +1,12 @@
-// Apps Script bound to the "23-27 Charlotte St — Proforma" Google Sheet.
-// Every minute it pulls the live proforma from the deal app (proforma-feed edge function)
-// and rewrites each tab, so the sheet always matches the owner's numbers in the app.
+// Apps Script bound to the "23-27 Charlotte St — Live Proforma" Google Sheet.
+// Event-driven: nothing runs on a timer. When the owner changes a deal number in the app,
+// a database trigger (migration 0061) posts to this script's web app URL, and doPost pulls
+// the live proforma from the deal app (proforma-feed) and rewrites each tab.
 // No password is stored here: the feed checks the Google account running this script.
-// Setup (once): Extensions → Apps Script, paste this file and appsscript.json, run installTrigger, Allow.
+// A stray post can only cause a harmless refresh from the app's own numbers.
+// Setup (once): paste this file and appsscript.json, Deploy > New deployment > Web app
+// (Execute as: Me, Who has access: Anyone), Allow, then save the web app URL in
+// commercial_access_private.sheet_sync_targets for the deal's slug.
 
 var FEED_URL = 'https://ylvgptemlfdjcnjmhgta.supabase.co/functions/v1/proforma-feed?slug=charlotte';
 
@@ -24,12 +28,24 @@ function syncProforma() {
     sheet.clearContents();
     sheet.getRange(1, 1, rows.length, width).setValues(rows);
   });
+  return feed.syncedAt;
 }
 
-function installTrigger() {
-  ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'syncProforma') ScriptApp.deleteTrigger(t);
-  });
-  ScriptApp.newTrigger('syncProforma').timeBased().everyMinutes(1).create();
-  syncProforma();
+// Called by the deal app's database right after a number changes.
+function doPost() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) return ContentService.createTextOutput('busy');
+  try {
+    return ContentService.createTextOutput('synced ' + syncProforma());
+  } catch (e) {
+    console.error(e);
+    return ContentService.createTextOutput('error');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Removes any old every-minute timer from the first version of this script.
+function removeTimers() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
 }
