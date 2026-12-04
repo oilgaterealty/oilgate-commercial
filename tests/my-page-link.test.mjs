@@ -43,3 +43,17 @@ test('0059 phone alerts name the person and role, link to the deal, and never sh
   assert.match(sql, /perform commercial_access_private\.push_activity\(p_deal, v_name, v_email, r, p_summary, p_visibility\)/);
   assert.match(sql, /if r <> 'owner' and not v_is_test then/);
 });
+
+test('0060 extra views: owner grants them, the person switches on their own page, sellers and owners never switch', () => {
+  const sql = read('supabase/migrations/0060_extra_roles.sql');
+  assert.match(sql, /extra_roles text\[\] not null default '\{\}'/);
+  assert.match(sql, /m\.role in \('owner', 'seller'\)/);
+  assert.match(sql, /not \(p_role = any\(m\.extra_roles\)\)/);
+  assert.match(sql, /grant execute on function public\.commercial_switch_role\(uuid, text\) to authenticated/);
+  const room = read('src/views/DealRoom.jsx');
+  assert.match(room, /function RoleSwitch/);
+  assert.match(room, /commercial_switch_role/);
+  const owner = read('src/views/Owner.jsx');
+  assert.match(owner, /data-extra-views/);
+  assert.match(owner, /EXTRA_VIEW_ROLES = \['reviewer', 'lender', 'realtor', 'viewer'\]/);
+});

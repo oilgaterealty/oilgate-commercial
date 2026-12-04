@@ -92,6 +92,7 @@ const DEAL_ROOM_ALIASES = {
 
 const ALERTED = ['realtor', 'reviewer', 'lender'];
 const MEMBER_ROLES = ['reviewer', 'lender', 'realtor', 'viewer', 'seller'];
+const EXTRA_VIEW_ROLES = ['reviewer', 'lender', 'realtor', 'viewer'];
 
 const topic = () => 'ogdeal-' + crypto.randomUUID().replaceAll('-', '');
 
@@ -221,7 +222,16 @@ export function People({ deal }) {
   const setRole = async (r, role) => {
     const ntfy = r.ntfy_topic || (ALERTED.includes(role) ? topic() : null);
     const default_lens = role === 'lender' ? (normalizeLenderLens(r.default_lens) || 'bridge') : null;
-    await supabase.from('commercial_members').update({ role, ntfy_topic: ntfy, default_lens }).eq('id', r.id);
+    const extra_roles = (r.extra_roles || []).filter((x) => x !== role);
+    await supabase.from('commercial_members').update({ role, ntfy_topic: ntfy, default_lens, extra_roles }).eq('id', r.id);
+    load();
+  };
+
+  // Extra views: the person can switch to these from their own page (same link).
+  const toggleExtra = async (r, k) => {
+    const cur = (r.extra_roles || []).filter((x) => x !== r.role);
+    const extra_roles = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
+    await supabase.from('commercial_members').update({ extra_roles }).eq('id', r.id);
     load();
   };
 
@@ -265,6 +275,20 @@ export function People({ deal }) {
                     >
                       {LENDER_LENS_OPTIONS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
                     </select>
+                  )}
+                  {r.role !== 'seller' && r.status === 'active' && (
+                    <div role="group" aria-label={`Extra views for ${r.email}`} data-extra-views className="flex flex-wrap items-center gap-1 text-xs text-ink-soft">
+                      <span>Also sees:</span>
+                      {EXTRA_VIEW_ROLES.filter((k) => k !== r.role).map((k) => {
+                        const on = (r.extra_roles || []).includes(k);
+                        return (
+                          <button key={k} type="button" aria-pressed={on} onClick={() => toggleExtra(r, k)}
+                            className={`min-h-[32px] rounded-full border px-2.5 font-medium ${on ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink'}`}>
+                            {roleLabel[k]}
+                          </button>
+                        );
+                      })}
+                    </div>
                   )}
                   {r.status === 'active'
                     ? <Button kind="secondary" onClick={() => setStatus(r, 'revoked')}>Remove access</Button>

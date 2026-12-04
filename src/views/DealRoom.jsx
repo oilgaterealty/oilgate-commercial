@@ -93,7 +93,7 @@ export default function DealRoom({ slug, tab, sub, session, urlLens = '' }) {
         supabase.from('commercial_deals').select('*').eq('slug', slug).maybeSingle(),
       ]);
       if (!alive) return;
-      const { data: member } = await supabase.from('commercial_members').select('display_name,company,default_lens,ntfy_topic,role').eq('deal_id', deal?.id ?? '00000000-0000-0000-0000-000000000000').eq('email', session.user.email.toLowerCase()).maybeSingle();
+      const { data: member } = await supabase.from('commercial_members').select('display_name,company,default_lens,ntfy_topic,role,extra_roles').eq('deal_id', deal?.id ?? '00000000-0000-0000-0000-000000000000').eq('email', session.user.email.toLowerCase()).maybeSingle();
       if (!alive) return;
       setState({ loading: false, role, deal, member });
       if (deal && role && role !== 'owner' && roleAllowedHere(SITE_KIND, role)) {
@@ -197,8 +197,15 @@ export default function DealRoom({ slug, tab, sub, session, urlLens = '' }) {
       </svg>
     </a>
   ) : null;
-  const ownerHeaderAction = (dealsAction || settingsGear) ? (
+  const extraRoles = state.role !== 'owner' && state.role !== 'seller' && !viewing
+    ? (state.member?.extra_roles || []).filter((r) => roleLabel[r] && r !== state.role)
+    : [];
+  const roleSwitch = extraRoles.length ? (
+    <RoleSwitch dealId={state.deal.id} current={state.role} others={extraRoles} />
+  ) : null;
+  const ownerHeaderAction = (dealsAction || settingsGear || roleSwitch) ? (
     <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+      {roleSwitch}
       {dealsAction}
       {settingsGear}
     </div>
@@ -210,5 +217,29 @@ export default function DealRoom({ slug, tab, sub, session, urlLens = '' }) {
         <Page role={state.role} deal={state.deal} me={me} member={state.member} session={session} tab={tab} initialLens={initialLens} urlLens={cleanUrlLens} />
       </Suspense>
     </Shell>
+  );
+}
+
+// "View as" switch for someone the owner gave more than one view. Same link, same sign-in.
+function RoleSwitch({ dealId, current, others }) {
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const pick = async (r) => {
+    if (r === current || busy) return;
+    setBusy(r); setErr('');
+    const { error } = await supabase.rpc('commercial_switch_role', { p_deal: dealId, p_role: r });
+    if (error) { setBusy(''); setErr('Could not switch. Try again.'); return; }
+    window.location.hash = window.location.hash.split('/').slice(0, 3).join('/');
+    window.location.reload();
+  };
+  return (
+    <div role="radiogroup" aria-label="View as" data-role-switch className="flex shrink-0 items-center gap-0.5 rounded-full border border-line bg-white p-0.5" title={err || 'Switch your view'}>
+      {[current, ...others].map((r) => (
+        <button key={r} type="button" role="radio" aria-checked={r === current} onClick={() => pick(r)} disabled={Boolean(busy)}
+          className={`min-h-[32px] rounded-full px-2.5 text-[11px] font-medium sm:text-xs ${r === current ? 'bg-ink text-white' : 'text-ink hover:bg-warm-soft'}`}>
+          {busy === r ? '…' : roleLabel[r]}
+        </button>
+      ))}
+    </div>
   );
 }

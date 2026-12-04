@@ -84,7 +84,7 @@ test('lens parameter carries through SignIn, RequestAccess, AccessRequests, Deal
   assert.match(acc, /p_lens:\s*lens/);
 
   const dr = read('src/views/DealRoom.jsx');
-  assert.match(dr, /select\('display_name,company,default_lens,ntfy_topic,role'\)/);
+  assert.match(dr, /select\('display_name,company,default_lens,ntfy_topic,role,extra_roles'\)/);
   assert.match(dr, /company:\s*state\.member\?\.company \|\| ''/);
   assert.match(dr, /cleanUrlLens \|\| normalizeLenderLens\(state\.member\?\.default_lens\) \|\| 'bridge'/);
 
