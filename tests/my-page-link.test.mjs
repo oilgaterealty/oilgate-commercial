@@ -32,3 +32,14 @@ test('0058 queues owner and approval emails through an outbox nobody reads from 
   assert.match(sql, /revoke execute on function public\.commercial_outbox_claim\(int\) from public, anon, authenticated/);
   assert.match(sql, /grant execute on function public\.commercial_my_team_site\(\) to authenticated/);
 });
+
+test('0059 phone alerts name the person and role, link to the deal, and never show emails to the team', () => {
+  const sql = read('supabase/migrations/0059_specific_phone_alerts.sql');
+  assert.match(sql, /'click', regexp_replace\(v_site/);
+  assert.match(sql, /owner_site_url/);
+  assert.match(sql, /team_site_url/);
+  assert.match(sql, /v_team_who := coalesce\(v_name \|\|/);
+  assert.doesNotMatch(sql.split('v_team_who :=')[1].split(';')[0], /p_email/);
+  assert.match(sql, /perform commercial_access_private\.push_activity\(p_deal, v_name, v_email, r, p_summary, p_visibility\)/);
+  assert.match(sql, /if r <> 'owner' and not v_is_test then/);
+});
