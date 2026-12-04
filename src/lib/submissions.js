@@ -71,7 +71,8 @@ export function useSubmissions(deal, { enabled = true } = {}) {
   return { rows, reload: () => setTick((n) => n + 1) };
 }
 
-export const waitingCount = (rows) => (rows || []).filter((r) => r.status === 'sent').length;
+// Lender terms never wait on the owner: there's nothing to accept or pass, he just reads them.
+export const waitingCount = (rows) => (rows || []).filter((r) => r.status === 'sent' && r.kind !== 'terms').length;
 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 

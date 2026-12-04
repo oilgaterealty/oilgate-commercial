@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { money } from '../lib/dealmath.js';
 import { when, roleLabel } from '../lib/format.js';
 import { buyerName } from '../lib/people.js';
@@ -6,6 +6,8 @@ import {
   KIND_LABEL, MY_STATUS_LABEL, STATUS_LABEL, answerInput, canSendInput, removeInput, saveInput, useSubmissions, waitingCount,
 } from '../lib/submissions.js';
 import { Badge, Button, Card, CardTitle, Empty } from './Shell.jsx';
+import { useDealModel } from '../lib/useDealModel.js';
+import { runTermsSandbox, signedMoney } from '../lib/termsSandbox.js';
 
 const TONE = { sent: 'close', accepted: 'pass', declined: 'none' };
 const FILTERS = [['all', 'All'], ['comp', 'Comps'], ['offer', 'Numbers'], ['terms', 'Terms'], ['note', 'Notes']];
@@ -79,20 +81,70 @@ function InputBody({ r }) {
   return null;
 }
 
-function InputCard({ r, owner, onChanged }) {
+// Owner only: the deal run on this lender's terms next to your own numbers. Worked out on the fly, never saved.
+export function TermsSandbox({ r, model }) {
+  const d = r.data || {};
+  const result = useMemo(() => {
+    if (!model?.base) return null;
+    try {
+      return runTermsSandbox({ base: model.base, offer: model.plan, guide: model.liveGuide, program: d.program, fields: d.fields, notes: r.body });
+    } catch {
+      return null;
+    }
+  }, [model?.base, model?.plan, model?.liveGuide, d.program, d.fields, r.body]);
+  if (!result) return null;
+  const { rows, cap, defaults } = result;
+  return (
+    <div className="mt-3 rounded-xl border border-line bg-paper p-3" data-terms-sandbox>
+      <p className="text-sm font-semibold">Your deal on these terms</p>
+      <div className="mt-2 grid grid-cols-[minmax(0,1.1fr)_repeat(3,minmax(0,1fr))] gap-x-2 gap-y-1 text-sm">
+        <span className="text-xs text-ink-soft" />
+        <span className="text-right text-xs text-ink-soft">Yours</span>
+        <span className="text-right text-xs text-ink-soft">Theirs</span>
+        <span className="text-right text-xs text-ink-soft">+/−</span>
+        {rows.map((row) => (
+          <div key={row.key} className="contents" data-sandbox-row={row.key}>
+            <span className="text-ink-soft">{row.label}</span>
+            <span className="whitespace-nowrap text-right tabular-nums">{money(row.mine)}{row.per || ''}</span>
+            <span className="whitespace-nowrap text-right font-semibold tabular-nums">{money(row.theirs)}{row.per || ''}</span>
+            <span className={`whitespace-nowrap text-right font-semibold tabular-nums ${row.good === true ? 'text-good' : row.good === false ? 'text-red-700' : 'text-ink-soft'}`}>
+              {signedMoney(Math.round(row.diff), row.per || '')}
+            </span>
+          </div>
+        ))}
+      </div>
+      {cap && (
+        <p className="mt-2 text-xs text-ink-soft">
+          {cap.applied
+            ? `Their ${cap.pct}% of ARV limit (${money(cap.arv)} value) caps the loan at ${money(cap.capLoan)} instead of ${money(cap.ltcLoan)} on cost, so you bring ${money(cap.extraCash)} more at closing.`
+            : `Their ${cap.pct}% of ARV limit (${money(cap.capLoan)}) doesn’t cut this loan.`}
+        </p>
+      )}
+      {defaults.length > 0 && (
+        <p className="mt-2 text-xs text-ink-soft">
+          Your default used where they left it blank: {defaults.map((x) => `${x.label} ${x.value}`).join(', ')}.
+        </p>
+      )}
+      <p className="mt-2 text-xs text-ink-soft">Only you see this. Nothing is changed or saved.</p>
+    </div>
+  );
+}
+
+function InputCard({ r, owner, onChanged, model }) {
   const [reply, setReply] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const who = r.author_name || roleLabel[r.author_role] || 'Team';
+  const isTerms = r.kind === 'terms';
   const act = async (status) => {
     if (busy) return;
-    if (status === null && !reply.trim()) { setMsg('Write a reply first.'); return; }
+    if (status === null && !reply.trim()) { setMsg(isTerms ? 'Write your question first.' : 'Write a reply first.'); return; }
     setBusy(true); setMsg('');
     const { error } = await answerInput(r.id, status, reply.trim());
     setBusy(false);
     if (error) { setMsg(error); return; }
     setReply('');
-    setMsg(status === 'accepted' && r.kind === 'comp' ? 'Accepted. It’s now in the shared comp list.' : status === 'accepted' ? 'Accepted.' : status === 'declined' ? 'Passed.' : status === 'sent' ? 'Moved back to waiting.' : 'Reply saved.');
+    setMsg(status === 'accepted' && r.kind === 'comp' ? 'Accepted. It’s now in the shared comp list.' : status === 'accepted' ? 'Accepted.' : status === 'declined' ? 'Passed.' : status === 'sent' ? 'Moved back to waiting.' : isTerms ? `Sent. ${who} can see your question.` : 'Reply saved.');
     onChanged?.();
   };
   const remove = async () => {
@@ -109,31 +161,32 @@ function InputCard({ r, owner, onChanged }) {
           <span className="font-semibold">{KIND_LABEL[r.kind]}</span>
           {owner && <span className="text-ink-soft"> from {who} ({roleLabel[r.author_role]})</span>}
         </p>
-        <Badge tone={TONE[r.status]}>{owner ? STATUS_LABEL[r.status] : MY_STATUS_LABEL[r.status]}</Badge>
+        {!isTerms && <Badge tone={TONE[r.status]}>{owner ? STATUS_LABEL[r.status] : MY_STATUS_LABEL[r.status]}</Badge>}
       </div>
       {r.title && <p className="mb-1 text-base font-semibold break-words">{r.title}</p>}
       <InputBody r={r} />
       {r.body && <p className="mt-2 whitespace-pre-wrap text-sm break-words">{r.body}</p>}
+      {owner && isTerms && <TermsSandbox r={r} model={model} />}
       <p className="mt-2 text-xs text-ink-soft">
         Saved {when(r.created_at)}{r.updated_at && r.updated_at !== r.created_at ? ` · changed ${when(r.updated_at)}` : ''}
       </p>
       {r.owner_reply && (
-        <p className="mt-2 rounded-xl bg-paper p-2 text-sm"><span className="font-semibold">{owner ? 'You' : buyerName()}:</span> {r.owner_reply}</p>
+        <p className="mt-2 rounded-xl bg-paper p-2 text-sm"><span className="font-semibold">{isTerms ? (owner ? 'Your question' : `${buyerName()} asks`) : (owner ? 'You' : buyerName())}:</span> {r.owner_reply}</p>
       )}
       {owner ? (
         <div className="mt-3 space-y-2 border-t border-line pt-3">
-          <div className="flex flex-wrap gap-2">
+          {!isTerms && <div className="flex flex-wrap gap-2">
             {r.status !== 'accepted' && <Button onClick={() => act('accepted')} disabled={busy}>{r.kind === 'comp' ? 'Accept into comps' : 'Accept'}</Button>}
             {r.status !== 'declined' && <Button kind="secondary" onClick={() => act('declined')} disabled={busy}>Pass</Button>}
             {r.status !== 'sent' && !(r.kind === 'comp' && r.status === 'accepted') && <Button kind="secondary" onClick={() => act('sent')} disabled={busy}>Undo</Button>}
-          </div>
+          </div>}
           <div className="flex gap-2">
-            <label className="sr-only" htmlFor={`reply-${r.id}`}>Reply to {who}</label>
-            <input id={`reply-${r.id}`} type="text" maxLength={2000} value={reply} onChange={(e) => setReply(e.target.value)} placeholder={`Reply to ${who}`}
+            <label className="sr-only" htmlFor={`reply-${r.id}`}>{isTerms ? `Ask ${who} a question` : `Reply to ${who}`}</label>
+            <input id={`reply-${r.id}`} type="text" maxLength={2000} value={reply} onChange={(e) => setReply(e.target.value)} placeholder={isTerms ? `Ask ${who} a question` : `Reply to ${who}`}
               className="min-h-[40px] w-full rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-ink" />
-            <Button kind="secondary" onClick={() => act(null)} disabled={busy || !reply.trim()}>Reply</Button>
+            <Button kind="secondary" onClick={() => act(null)} disabled={busy || !reply.trim()}>{isTerms ? 'Ask' : 'Reply'}</Button>
           </div>
-          {r.kind !== 'comp' && r.status === 'accepted' && <p className="text-xs text-ink-soft">Accepting marks it. Your live numbers only change when you change them.</p>}
+          {!isTerms && r.kind !== 'comp' && r.status === 'accepted' && <p className="text-xs text-ink-soft">Accepting marks it. Your live numbers only change when you change them.</p>}
         </div>
       ) : r.status === 'sent' ? (
         <div className="mt-3 flex flex-wrap gap-2">
@@ -205,10 +258,11 @@ export function MyInput({ deal, role, preview }) {
 // Owner: everyone's saved input in one place.
 export function TeamInbox({ deal }) {
   const { rows, reload } = useSubmissions(deal);
+  const model = useDealModel(deal, { owner: true });
   const [filter, setFilter] = useState('all');
   const [showDone, setShowDone] = useState(false);
-  const list = (rows || []).filter((r) => (filter === 'all' || r.kind === filter) && (showDone || r.status === 'sent'));
-  const done = (rows || []).filter((r) => (filter === 'all' || r.kind === filter) && r.status !== 'sent').length;
+  const list = (rows || []).filter((r) => (filter === 'all' || r.kind === filter) && (showDone || r.kind === 'terms' || r.status === 'sent'));
+  const done = (rows || []).filter((r) => (filter === 'all' || r.kind === filter) && r.kind !== 'terms' && r.status !== 'sent').length;
   return (
     <Card>
       <CardTitle aside={<span className="text-sm text-ink-soft">{waitingCount(rows)} waiting</span>}>Team Input</CardTitle>
@@ -222,7 +276,7 @@ export function TeamInbox({ deal }) {
       {rows === null ? <Empty>Loading…</Empty> : !list.length ? (
         <Empty>{showDone ? 'Nothing here yet.' : 'Nothing waiting on you.'}</Empty>
       ) : (
-        <ul className="space-y-3">{list.map((r) => <InputCard key={r.id} r={r} owner onChanged={reload} />)}</ul>
+        <ul className="space-y-3">{list.map((r) => <InputCard key={r.id} r={r} owner onChanged={reload} model={model} />)}</ul>
       )}
       {done > 0 && (
         <button type="button" onClick={() => setShowDone((v) => !v)} className="mt-3 min-h-[40px] text-sm font-medium underline-offset-2 hover:underline">
