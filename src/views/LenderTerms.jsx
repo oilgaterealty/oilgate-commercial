@@ -296,6 +296,26 @@ export function isShortAsk(label, ask) {
   return a.length > 0 && a.length <= 18 && (l.length + a.length) <= 34;
 }
 
+// Saved terms are stored formatted ("10.5%", "$1,299", "$225 per draw"). Number inputs need the bare number back,
+// or a reloaded form shows those fields empty.
+export function storedTermsToDrafts(terms) {
+  const out = { ...(terms || {}) };
+  for (const program of Object.keys(LENDER_PROGRAMS)) {
+    const saved = out[program];
+    if (!saved || typeof saved !== 'object') continue;
+    const next = { ...saved };
+    for (const f of fieldsForProgram(program)) {
+      if (f.inputType !== 'number') continue;
+      const raw = next[f.label];
+      if (typeof raw !== 'string') continue;
+      const m = raw.replace(/,/g, '').match(/-?\d+(\.\d+)?/);
+      if (m) next[f.label] = m[0];
+    }
+    out[program] = next;
+  }
+  return out;
+}
+
 export function resolveTermValues(asks, progDraft) {
   return { ...(asks || {}), ...(progDraft || {}) };
 }
@@ -737,7 +757,7 @@ export default function LenderTerms({
         setSavedType(data.lender_type);
         if (!isControlled) setInternalProgram(data.lender_type);
       }
-      setDrafts(data.terms || {});
+      setDrafts(storedTermsToDrafts(data.terms));
       const parsedExt = parseExtensionSummary(data.terms?.bridge?.Extensions);
       if (parsedExt) setExtDraft(parsedExt);
     });

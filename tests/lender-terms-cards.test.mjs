@@ -436,3 +436,23 @@ test('Your terms removes Your name input, hides Company when record has company,
   assert.doesNotMatch(previewHtml, /<button[^>]*disabled=""[^>]*>Change</);
   assert.match(previewHtml, /<button[^>]*type="submit"[^>]*disabled=""/);
 });
+
+test('saved bridge terms reload with bare numbers so number fields are not blank', async () => {
+  const lt = await loadLenderTermsModule();
+  const d = lt.storedTermsToDrafts({
+    bridge: {
+      'Interest rate': '10.5%', 'Origination points': '1.25 points', 'Processing fee': '$1,299',
+      'Draw fee': '$225 per draw', 'LTC (% of cost)': '90%', 'Loan term': '12 months', Extensions: '1 × 3 mo at 1%',
+    },
+    _contact: 'Jake Brooks',
+  });
+  assert.equal(d.bridge['Interest rate'], '10.5');
+  assert.equal(d.bridge['Origination points'], '1.25');
+  assert.equal(d.bridge['Processing fee'], '1299');
+  assert.equal(d.bridge['Draw fee'], '225');
+  assert.equal(d.bridge['LTC (% of cost)'], '90');
+  assert.equal(d.bridge['Loan term'], '12 months');
+  assert.equal(d.bridge.Extensions, '1 × 3 mo at 1%');
+  assert.equal(d._contact, 'Jake Brooks');
+  assert.deepEqual(lt.storedTermsToDrafts(null), {});
+});
