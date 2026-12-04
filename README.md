@@ -1,4 +1,4 @@
-# Oilgate Corporate Deal Site
+# Oilgate Corporate Deals
 
 One deal-picker home page (`#/`) for every commercial deal, starting with Charlotte (`23-27 Charlotte St`). Future deals are added the same way and each property gets its own page
 (`#/d/<page-name>`) with role-specific views:

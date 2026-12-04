@@ -58,16 +58,16 @@ test('filterDeals matches title, address, slug, or status case-insensitively', (
   assert.equal(statusLabel('closed'), 'Closed');
 });
 
-test('site branding is Oilgate Corporate Deal Site across HTML, manifests, and Home', () => {
-  assert.equal(SITE_BRAND, 'Oilgate Corporate Deal Site');
+test('site branding is Oilgate Corporate Deals across HTML, manifests, and Home', () => {
+  assert.equal(SITE_BRAND, 'Oilgate Corporate Deals');
   const html = read('index.html');
-  assert.match(html, /<title>Oilgate Corporate Deal Site<\/title>/);
+  assert.match(html, /<title>Oilgate Corporate Deals<\/title>/);
   assert.match(html, /Content-Security-Policy/);
   assert.match(html, /name="robots" content="noindex, nofollow"/);
 
   for (const manifestPath of ['public/deals.webmanifest', 'public/charlotte.webmanifest']) {
     const manifest = JSON.parse(read(manifestPath));
-    assert.equal(manifest.name, 'Oilgate Corporate Deal Site', manifestPath);
+    assert.equal(manifest.name, 'Oilgate Corporate Deals', manifestPath);
     assert.equal(manifest.start_url, './#/', manifestPath);
   }
 

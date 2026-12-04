@@ -1,4 +1,4 @@
-export const SITE_BRAND = 'Oilgate Corporate Deal Site';
+export const SITE_BRAND = 'Oilgate Corporate Deals';
 
 const STATUS_RANK = {
   active: 0,
