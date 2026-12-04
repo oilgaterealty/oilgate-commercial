@@ -33,6 +33,18 @@ export function isAllowedFrameParent({ siteKind, allowedParent, framed, ancestor
   return false;
 }
 
+// True only when every frame above this page is this same site (same origin). Only the site
+// itself (or a browser extension acting inside it, such as the Oilgate phone view) can do that,
+// so it is not a clickjacking risk. Any other parent, or an unreadable one, returns false.
+export function isSelfFramed({ framed, ownOrigin, topOrigin, ancestorOrigins }) {
+  if (!framed || typeof ownOrigin !== 'string' || !ownOrigin || ownOrigin === 'null') return false;
+  if (topOrigin !== ownOrigin) return false;
+  if (ancestorOrigins && typeof ancestorOrigins.length === 'number') {
+    return Array.from(ancestorOrigins).every((origin) => origin === ownOrigin);
+  }
+  return true;
+}
+
 export function isValidSessionMessage(event, expectedOrigin, expectedSource) {
   if (!event || !expectedOrigin || !expectedSource) return false;
   if (event.origin !== expectedOrigin) return false;

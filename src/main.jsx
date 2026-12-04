@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App.jsx';
 import { SITE_KIND } from './lib/site.js';
-import { isAllowedFrameParent } from './lib/frameAuth.js';
+import { isAllowedFrameParent, isSelfFramed } from './lib/frameAuth.js';
 import { installNumberInputGuard } from './lib/numberInputGuard.js';
 
 installNumberInputGuard();
@@ -19,8 +19,16 @@ const allowedFramedOwner = framed && isAllowedFrameParent({
   referrer: document.referrer,
 });
 
+// The site framing itself (e.g. the Oilgate phone view extension) is not a foreign frame.
+const selfFramed = isSelfFramed({
+  framed,
+  ownOrigin: window.location?.origin,
+  topOrigin: (() => { try { return window.top.location.origin; } catch { return null; } })(),
+  ancestorOrigins: window.location?.ancestorOrigins,
+});
+
 const root = document.getElementById('root');
-if (framed && !allowedFramedOwner) {
+if (framed && !allowedFramedOwner && !selfFramed) {
   if (SITE_KIND === 'owner') root.replaceChildren();
   else root.textContent = 'Open this page directly.';
 } else {

@@ -7,6 +7,7 @@ import {
   FRAME_SESSION_MSG_TYPE,
   deliverPopupSession,
   isAllowedFrameParent,
+  isSelfFramed,
   isValidSessionMessage,
   parseAllowedOrigin,
 } from '../src/lib/frameAuth.js';
@@ -44,6 +45,17 @@ test('isAllowedFrameParent enforces owner-only and exact origin checks', () => {
   assert.equal(isAllowedFrameParent({ siteKind: 'owner', allowedParent: parent, framed: true, ancestorOrigins: undefined, referrer: 'https://evil.example/' }), false);
   assert.equal(isAllowedFrameParent({ siteKind: 'owner', allowedParent: parent, framed: true, ancestorOrigins: undefined, referrer: '' }), false);
   assert.equal(isAllowedFrameParent({ siteKind: 'owner', allowedParent: '', framed: true, ancestorOrigins: [parent] }), false);
+});
+
+test('isSelfFramed allows only the same site framing itself', () => {
+  const own = 'https://deal.example.com';
+  assert.equal(isSelfFramed({ framed: false, ownOrigin: own, topOrigin: own, ancestorOrigins: [own] }), false);
+  assert.equal(isSelfFramed({ framed: true, ownOrigin: own, topOrigin: own, ancestorOrigins: [own] }), true);
+  assert.equal(isSelfFramed({ framed: true, ownOrigin: own, topOrigin: own, ancestorOrigins: undefined }), true);
+  assert.equal(isSelfFramed({ framed: true, ownOrigin: own, topOrigin: null, ancestorOrigins: [own] }), false);
+  assert.equal(isSelfFramed({ framed: true, ownOrigin: own, topOrigin: 'https://evil.example', ancestorOrigins: ['https://evil.example'] }), false);
+  assert.equal(isSelfFramed({ framed: true, ownOrigin: own, topOrigin: own, ancestorOrigins: [own, 'https://evil.example'] }), false);
+  assert.equal(isSelfFramed({ framed: true, ownOrigin: 'null', topOrigin: 'null', ancestorOrigins: [] }), false);
 });
 
 test('isValidSessionMessage requires exact origin, expected popup source, and tokens', () => {
