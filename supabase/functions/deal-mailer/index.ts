@@ -26,7 +26,7 @@ Deno.serve(async (req) => {
   if (error) return json({ error: 'claim failed' }, 500);
   if (!rows?.length) return json({ sent: 0 });
 
-  const fromName = Deno.env.get('MAIL_FROM_NAME') || 'Oilgate Deal Room';
+  const fromName = Deno.env.get('MAIL_FROM_NAME') || 'Oilgate Commercial Deals';
   const transport = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user, pass } });
   let sent = 0;
   for (const row of rows as OutboxRow[]) {
