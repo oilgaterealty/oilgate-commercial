@@ -1,0 +1,111 @@
+// One table layout for the proforma, used by the in-app Sheet tab and by the Google Sheet feed,
+// so both always show the same lines and the same numbers. Pure: no React, no network.
+import { money } from './dealmath.js';
+import { rentCompBenchmarks } from './proformaSheet.js';
+
+export const pct = (n) => (Number.isFinite(n) ? `${n.toFixed(1)}%` : '—');
+export const cash = (n) => (Number.isFinite(n) ? money(n) : 'Not itemized');
+const row = (label, value, total = false) => ({ label, values: [value], total });
+const annualRow = (label, annual, total = false) => ({ label, values: [cash(annual / 12), cash(annual)], total });
+
+// tab: '1a' (Plan 1A bridge), '1b' (Plan 1B seller financing) or 'comps'.
+export function buildProformaTables(data, tab, base = {}) {
+  if (tab === 'comps') {
+    return {
+      title: 'Highland Square rent comps',
+      intro: 'Comp survey from the linked workbook, retrieved November 30, 2026. These are survey benchmarks; the subject rent follows this deal’s live model.',
+      tables: [
+        { title: 'Comp summary', columns: ['Rent / mo', 'Rent / SF'], rows: rentCompBenchmarks.map((c) => ({ label: `${c.label} · ${c.count} comps`, values: [cash(c.rent), `$${c.perSf.toFixed(2)}`] })) },
+        { title: 'Subject · 23–27 Charlotte', columns: ['Amount'], rows: [
+          row('Base rent / unit / month', cash(data.rent)), row('Modeled average unit size', '810 SF'), row('Subject base rent / SF', `$${(data.rent / 810).toFixed(2)}`),
+        ] },
+      ],
+      note: `At ${cash(data.rent)}/month, the subject’s base rent is ${data.rent < rentCompBenchmarks[0].rent ? 'below' : 'at or above'} the surveyed 2BR average of ${cash(rentCompBenchmarks[0].rent)}/month. Wi-Fi and water bill-back are separate. The ~810 SF average comes from the Summit County commercial card (~8,100 SF residential across 10 units); individual units remain unmeasured. Rent/SF benchmarks use only comps with reported square footage.`,
+    };
+  }
+  const { snapshot: s, withContingency, calc, repairs } = data;
+  const p = tab === '1b' ? s.plan1B : s.plan1A;
+  const m = p.metrics;
+  const full = tab === '1b' ? withContingency.plan1B.metrics : withContingency.plan1A.metrics;
+  const ledger = s.ledger1A;
+  const bridge = s.bridgePkg;
+  const payoff = tab === '1b' ? ledger.sellerPayoff + ledger.refiClosing : bridge.bridgePayoff;
+  const tables = [
+    { title: 'Key returns & refi summary', columns: ['Amount'], rows: [
+      row('NOI / year', cash(s.noiAnnual), true),
+      row(`Stabilized value @ ${s.capRate}% cap`, cash(s.arv)),
+      row(`Max refi loan · ${s.refiLimitedBy} limited`, cash(s.refiLoan)),
+      row('Cash at closing', cash(data.cashAtClosing[tab === '1b' ? '1b' : '1a'])),
+      row('Net cash-out at refi · ex-contingency', cash(m.refiCash), true),
+      row('Net cash-out at refi · incl. contingency', cash(full.refiCash)),
+      row('Monthly cash flow · after refi', cash(m.cashFlowMo), true),
+      row('DSCR', Number.isFinite(m.dscr) ? `${m.dscr.toFixed(2)}x` : '—'),
+      row('Return on total cost', pct(m.returnOnCostPct)),
+      row('Breakeven occupancy', pct(m.breakevenPct)),
+    ] },
+  ];
+  if (calc) {
+    tables.push(
+      { title: 'Rent roll & income', columns: ['Monthly', 'Annual'], rows: [
+        ...Array.from({ length: data.units }, (_, i) => annualRow(`Unit ${i + 1} · ${cash(data.rent)} + ${cash(calc.wifiRentAddPerUnit)} Wi-Fi`, (data.rent + calc.wifiRentAddPerUnit) * 12)),
+        annualRow('Gross potential rent', calc.grossAnnual, true), annualRow(`Vacancy · ${calc.vacancyPct}%`, -calc.vacancyAnnual),
+        annualRow(`Water bill-back · ${calc.waterBillBackPct}%`, calc.waterBillBackAnnual), annualRow('Laundry net income', calc.laundryNetAnnual), annualRow('Effective gross income', data.egi, true),
+      ] },
+      { title: 'Operating expenses · 14 lines', columns: ['Monthly', 'Annual'], rows: [
+        ...data.expenses.map((e) => annualRow(e.label, e.annual)), annualRow('Total OpEx', calc.totalExpensesAnnual, true),
+        { label: 'Expense ratio · % of EGI', values: [pct(data.expenseRatio), pct(data.expenseRatio)] }, annualRow('NOI', s.noiAnnual, true),
+      ] },
+    );
+  }
+  tables.push(
+    { title: 'Stage 1 · acquisition & renovation', columns: ['Amount'], rows: [
+      row('Purchase price', cash(ledger.purchaseOriginal)),
+      ...(Number(base?.askPrice) > 0 ? [row('Seller’s ask · secondhand, not confirmed', cash(Number(base.askPrice)))] : []),
+      ...(tab === '1b' ? [
+        row('Purchase note payment / month', cash(ledger.notePay)),
+        row('Renovation note principal', cash(ledger.renoPrincipal)),
+        row('Renovation note payment / month', cash(ledger.renoPay)),
+        row('Acquisition closing costs', cash(ledger.closingAll)),
+        row('Deferred bills & interest', cash(ledger.deferredTotal)),
+      ] : [
+        row('Bridge commitment', cash(bridge.commitment)),
+        row('Actual advanced principal', cash(bridge.actualAdvancedPrincipal)),
+        row(`Bridge rate · ${bridge.ratePct}% IO`, `${s.holdMonths} months`),
+        row('Closing, processing, points & draws', cash(data.bridgeFees)),
+        row('Interest paid during hold', cash(bridge.paidInterest)),
+        row('Deferred interest at refi', cash(bridge.deferredInterest)),
+      ]),
+      row(`Buyer realtor fee · paid at ${s.realtorFee.timing}`, cash(s.realtorFee.amount)),
+      row('Total cost · ex-contingency', cash(m.totalCostIn), true),
+      row('Total cost · incl. contingency', cash(full.totalCostIn)),
+    ] },
+    { title: 'Stage 2 · DSCR refinance', columns: ['Amount'], rows: [
+      row('Maximum LTV', `${s.refiLtv}%`), row('Refinance loan', cash(s.refiLoan), true), row('Refi fees & lender reserves', cash(s.refiFeesAndReserve)),
+      row('Stage 1 payoff · before realtor fee', cash(payoff)), row('Buyer realtor fee due at refi', cash(s.realtorFee.refi)), row('Total payoff incl. realtor fee', cash(payoff + s.realtorFee.refi), true),
+      row('Net cash-out · ex-contingency', cash(m.refiCash), true), row('Net cash-out · incl. contingency', cash(full.refiCash)), row('Permanent debt service / month', cash(s.refiPaymentMo)),
+    ] },
+    { title: 'Itemized repairs & setup', columns: ['Amount'], rows: [
+      ...repairs.map((r) => row(r.label, cash(r.amount))), row('Repairs & setup · ex-contingency', cash(ledger.plannedRepairs), true), row('Contingency · added only if used', cash(ledger.contingencyTotal)), row('Total repairs & setup budget', cash(ledger.plannedRepairs + ledger.contingencyTotal), true),
+    ] },
+  );
+  return {
+    title: p.title,
+    intro: `Stabilized annual operations · refinance at month ${s.holdMonths}. Negative cash-out means cash required.`,
+    tables,
+    note: 'The contingency case uses the same live financing model with the full reserve drawn, including its interest and payoff effects.',
+  };
+}
+
+// Flattens one tab into rows of plain cells for a spreadsheet: title, intro, then each table.
+export function proformaTabGrid(view) {
+  const width = 3;
+  const pad = (cells) => [...cells, ...Array(Math.max(0, width - cells.length)).fill('')];
+  const out = [pad([view.title]), pad([view.intro]), pad([])];
+  for (const t of view.tables) {
+    out.push(pad([t.title]), pad(['Line item', ...t.columns]));
+    for (const r of t.rows) out.push(pad([r.label, ...r.values]));
+    out.push(pad([]));
+  }
+  if (view.note) out.push(pad([view.note]));
+  return out;
+}

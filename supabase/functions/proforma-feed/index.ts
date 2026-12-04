@@ -1,0 +1,50 @@
+// proforma-feed: the live proforma for one deal, laid out as Google Sheet tabs.
+// The Google Sheet's own Apps Script calls this about once a minute and writes what it gets,
+// so the sheet always matches the owner's numbers in the app (same math: feed.bundle.js).
+// Read-only. Needs the shared key in the x-feed-key header (project secret PROFORMA_FEED_KEY).
+import { createClient } from 'jsr:@supabase/supabase-js@2';
+import { buildProformaFeed, PROFORMA_SHEET_TABS } from './feed.bundle.js';
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+
+function sameKey(a: string, b: string) {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== 'GET') return json({ error: 'GET only' }, 405);
+  const key = Deno.env.get('PROFORMA_FEED_KEY') || '';
+  if (!sameKey(req.headers.get('x-feed-key') || '', key)) return json({ error: 'not allowed' }, 401);
+
+  const slug = new URL(req.url).searchParams.get('slug') || 'charlotte';
+  if (!/^[a-z0-9-]{1,60}$/.test(slug)) return json({ error: 'bad slug' }, 400);
+  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+
+  const { data: deal } = await db.from('commercial_deals').select('id, slug, title').eq('slug', slug).maybeSingle();
+  if (!deal) return json({ error: 'no such deal' }, 404);
+  const [models, settings, offers, comps] = await Promise.all([
+    db.from('commercial_models').select('base').eq('deal_id', deal.id).limit(1),
+    db.from('commercial_settings').select('value').eq('key', `deal_plan:${slug}`).limit(1),
+    db.from('commercial_offers').select('*').eq('deal_id', deal.id).order('sort', { ascending: true }),
+    db.from('commercial_comps').select('*').eq('deal_id', deal.id).order('created_at', { ascending: true }),
+  ]);
+  const failed = [models, settings, offers, comps].find((r) => r.error);
+  if (failed) return json({ error: 'read failed' }, 500);
+
+  try {
+    const feed = buildProformaFeed({
+      base: models.data?.[0]?.base || {},
+      planValue: settings.data?.[0]?.value ?? null,
+      offers: offers.data || [],
+      comps: comps.data || [],
+      title: deal.title || slug,
+    });
+    return json({ slug, order: PROFORMA_SHEET_TABS, ...feed });
+  } catch (_e) {
+    return json({ error: 'build failed' }, 500);
+  }
+});

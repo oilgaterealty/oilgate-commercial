@@ -56,7 +56,7 @@ export function buildDealInputsRows({ base = {}, plan = null, offer = null, brid
   const contingency = snapshot?.ledger1A?.contingencyTotal ?? Number(plan?.contingency ?? base.contingency ?? 20000);
   const rows = [
     { section: 'Deal & Tracking', key: 'trackingSince', label: 'Off-market tracking start date', value: trackingSince, unit: 'YYYY-MM-DD' },
-    { section: 'Deal & Tracking', key: 'askPrice', label: 'Seller ask price', value: Number(base.askPrice || 375000), unit: 'USD' },
+    { section: 'Deal & Tracking', key: 'askPrice', label: 'Seller ask price', value: Number(base.askPrice || 0), unit: 'USD' },
     { section: 'Deal & Tracking', key: 'purchasePrice', label: 'Master purchase price / Clean Buyout offer', value: purchasePrice, unit: 'USD' },
     { section: 'Deal & Tracking', key: 'units', label: 'Residential units', value: Math.max(1, Math.round(Number(base.units) || 10)), unit: 'units' },
     { section: 'Deal & Tracking', key: 'holdMonths', label: 'Hold period to refinance', value: snapshot?.holdMonths ?? 12, unit: 'months' },

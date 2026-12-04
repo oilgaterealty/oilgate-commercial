@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { buildProformaSheetData } from '../src/lib/proformaSheet.js';
+import { buildProformaTables, proformaTabGrid } from '../src/lib/proformaTables.js';
 import { buildDealSnapshot } from '../src/lib/dealSnapshot.js';
 import { buildLeadGuide } from '../src/lib/dealplan.js';
 import { money } from '../src/lib/dealmath.js';
@@ -24,6 +25,7 @@ test('Sheet renders native financial tables and both safe external links without
   new Function('module', 'exports', 'require', code)(mod, mod.exports, (id) => {
     if (id === './Shell.jsx') return { Card: ({ children }) => React.createElement('div', null, children), CardTitle: ({ children }) => React.createElement('h2', null, children) };
     if (id === '../lib/proformaSheet.js') return { buildProformaSheetData, rentCompBenchmarks: [] };
+    if (id === '../lib/proformaTables.js') return { buildProformaTables };
     if (id === '../lib/dealmath.js') return { money };
     if (id === '../lib/useDealModel.js' || id === '../lib/supabase.js') return {};
     return require(id);
@@ -45,6 +47,7 @@ test('Sheet shows the seller ask as a low-profile row under purchase price only 
   new Function('module', 'exports', 'require', code)(mod, mod.exports, (id) => {
     if (id === './Shell.jsx') return { Card: ({ children }) => React.createElement('div', null, children), CardTitle: ({ children }) => React.createElement('h2', null, children) };
     if (id === '../lib/proformaSheet.js') return { buildProformaSheetData, rentCompBenchmarks: [] };
+    if (id === '../lib/proformaTables.js') return { buildProformaTables };
     if (id === '../lib/dealmath.js') return { money };
     if (id === '../lib/useDealModel.js' || id === '../lib/supabase.js') return {};
     return require(id);
