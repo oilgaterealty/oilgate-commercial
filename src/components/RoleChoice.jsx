@@ -2,7 +2,7 @@ import { REQUEST_ROLES } from '../lib/requestRoles.js';
 
 export default function RoleChoice({ value, onChange, disabled }) {
   return (
-    <div role="radiogroup" aria-label="Your role" className="grid grid-cols-3 gap-2">
+    <div role="radiogroup" aria-label="Your role" className="grid grid-cols-2 gap-2">
       {REQUEST_ROLES.map(([k, label]) => {
         const on = value === k;
         return (

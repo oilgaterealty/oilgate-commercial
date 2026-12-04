@@ -1,8 +1,8 @@
-// Roles a visitor can ask for on the shared site. The owner can still approve as any role.
+// Roles a visitor can ask for on the shared site. Viewers never ask: the view link is a public page.
+// The owner can still approve as any role.
 export const REQUEST_ROLES = [
   ['reviewer', 'Reviewer'],
   ['lender', 'Lender'],
-  ['viewer', 'Viewer'],
 ];
 
 // Roles a signed-in viewer can request an upgrade to.

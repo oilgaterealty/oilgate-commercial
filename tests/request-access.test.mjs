@@ -6,8 +6,8 @@ import { REQUEST_ROLES, readRequestRole, saveRequestRole, clearRequestRole } fro
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 
-test('visitors can only ask for reviewer, lender or viewer', () => {
-  assert.deepEqual(REQUEST_ROLES.map(([k]) => k), ['reviewer', 'lender', 'viewer']);
+test('visitors can only ask for reviewer or lender (viewers use the public link)', () => {
+  assert.deepEqual(REQUEST_ROLES.map(([k]) => k), ['reviewer', 'lender']);
   const src = read('src/views/RequestAccess.jsx') + read('src/views/SignIn.jsx') + read('src/components/RoleChoice.jsx');
   assert.doesNotMatch(src, /'seller'|'realtor'|'lead_guest'|Lead guest/);
 });

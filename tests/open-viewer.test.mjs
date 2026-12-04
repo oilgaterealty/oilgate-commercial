@@ -843,3 +843,8 @@ test('selectFeaturedPhoto prefers featured cover photo, falls back to cover then
   );
   assert.deepEqual(walkFallback, { id: 'w1', url: 'https://signed.example/w1.jpg', alt: 'Property photo' });
 });
+
+test('request access never offers Viewer: the view link is public', async () => {
+  const { REQUEST_ROLES } = await import('../src/lib/requestRoles.js');
+  assert.deepEqual(REQUEST_ROLES.map(([k]) => k).sort(), ['lender', 'reviewer']);
+});
