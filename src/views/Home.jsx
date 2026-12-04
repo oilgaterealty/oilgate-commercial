@@ -50,7 +50,7 @@ export default function Home({ session, urlLens = '' }) {
           <div className="h-1 w-full bg-[#c49a52]" />
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 sm:py-5">
             <div className="flex min-w-0 items-center gap-3">
-              <img src="./brand/oilgate-commercial-icon.png" alt="" aria-hidden="true" width="40" height="40" className="h-10 w-10 shrink-0" />
+              <img src="./brand/oilgate-commercial-icon.png?v=6" alt="" aria-hidden="true" width="40" height="40" className="h-10 w-10 shrink-0" />
               <h1 className="min-w-0 font-display text-xl font-semibold tracking-tight text-white sm:text-3xl">
                 {SITE_BRAND}
               </h1>
