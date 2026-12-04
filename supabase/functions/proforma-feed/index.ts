@@ -1,7 +1,10 @@
 // proforma-feed: the live proforma for one deal, laid out as Google Sheet tabs.
 // The Google Sheet's own Apps Script calls this about once a minute and writes what it gets,
 // so the sheet always matches the owner's numbers in the app (same math: feed.bundle.js).
-// Read-only. Needs the shared key in the x-feed-key header (project secret PROFORMA_FEED_KEY).
+// Read-only. The caller proves who it is in one of two ways:
+//   - the shared key in the x-feed-key header (project secret PROFORMA_FEED_KEY), or
+//   - a Google ID token (Apps Script ScriptApp.getIdentityToken()) in Authorization: Bearer,
+//     whose verified email is on the allow list (PROFORMA_FEED_EMAILS, comma separated).
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { buildProformaFeed, PROFORMA_SHEET_TABS } from './feed.bundle.js';
 
@@ -15,10 +18,26 @@ function sameKey(a: string, b: string) {
   return diff === 0;
 }
 
+const DEFAULT_EMAILS = 'oilgaterealty@gmail.com,oilgateai@gmail.com';
+
+async function googleEmailAllowed(auth: string) {
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (!token || token.split('.').length !== 3) return false;
+  const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(token)}`);
+  if (!res.ok) return false;
+  const info = await res.json();
+  const issuerOk = info.iss === 'https://accounts.google.com' || info.iss === 'accounts.google.com';
+  const fresh = Number(info.exp) * 1000 > Date.now();
+  const verified = info.email_verified === true || info.email_verified === 'true';
+  const allow = (Deno.env.get('PROFORMA_FEED_EMAILS') || DEFAULT_EMAILS).split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  return issuerOk && fresh && verified && allow.includes(String(info.email || '').toLowerCase());
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'GET') return json({ error: 'GET only' }, 405);
   const key = Deno.env.get('PROFORMA_FEED_KEY') || '';
-  if (!sameKey(req.headers.get('x-feed-key') || '', key)) return json({ error: 'not allowed' }, 401);
+  const keyOk = sameKey(req.headers.get('x-feed-key') || '', key);
+  if (!keyOk && !(await googleEmailAllowed(req.headers.get('authorization') || ''))) return json({ error: 'not allowed' }, 401);
 
   const slug = new URL(req.url).searchParams.get('slug') || 'charlotte';
   if (!/^[a-z0-9-]{1,60}$/.test(slug)) return json({ error: 'bad slug' }, 400);
