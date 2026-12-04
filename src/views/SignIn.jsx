@@ -81,7 +81,7 @@ export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '
 
   const brandBanner = (
     <div className="mb-4">
-      <img src="./brand/oilgate-commercial-deals-header.webp" alt={SITE_BRAND} width="1200" height="260" className="block h-auto w-full" />
+      <img src="./brand/oilgate-commercial-deals-header.png?v=5" alt={SITE_BRAND} width="1536" height="346" className="block h-auto w-full" />
     </div>
   );
 
