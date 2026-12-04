@@ -280,3 +280,87 @@ test('edge cases: negative NOI, fractional laundry net, Wi-Fi rent add, and tiny
     }
   }
 });
+
+test('OperatingBreakdown value tooltip equation uses rounded displayNoi while preserving visible calc.value', () => {
+  const OperatingBreakdown = loadOperatingBreakdown();
+  const renderWithTooltips = (calc) => {
+    const captured = [];
+    const Trigger = ({ children, lines = [] }) => {
+      captured.push(...lines);
+      return React.createElement('span', null, children);
+    };
+    const html = renderToStaticMarkup(React.createElement(OperatingBreakdown, { calc, card: true, Trigger }));
+    return { html, captured };
+  };
+
+  // 1. Verified discrepancy case: 76906.24 / 0.09 = 854513.78 ($854,514) vs 76906 / 0.09 = 854511.11 ($854,511)
+  const verified = renderWithTooltips({
+    noiAnnual: 76906.24,
+    capRate: 9,
+    value: 76906.24 / 0.09,
+    groups: [],
+  });
+  assert.ok(verified.captured.includes('$76,906/yr ÷ 9% cap rate = $854,511'));
+  assert.ok(verified.captured.includes('NOI $76,906/yr ÷ 9% cap rate = $854,511'));
+  assert.ok(!verified.captured.some((line) => line.includes('$854,514')));
+  assert.match(verified.html, /data-opex-summary="value"[\s\S]*?>\$854,514</);
+
+  // 2. Real computeOpex fractional NOI with fractional laundry card fees at 9% cap rate
+  const realCalc = computeOpex({
+    opex: {
+      taxesAnnual: 13544,
+      insuranceAnnual: 6500,
+      waterSewerTrashAnnual: 12000,
+      vacancyPct: 5,
+      repairsMaintPct: 8,
+      capRate: 9,
+    },
+    laundry: {
+      enabled: true,
+      stacks: 2,
+      loadsPerUnitPerWeek: 3,
+      pricePerLoad: 4,
+      utilityPerLoad: 0.45,
+      cardSharePct: 60,
+      cardFeePct: 4.1,
+      readerFeesAnnual: 480,
+      repairsPerStackAnnual: 250,
+    },
+    units: 10,
+    rentedUnits: 10,
+    grossRentMonthly: 9876.54,
+    applyVacancy: true,
+    capRate: 9,
+  });
+  const realRender = renderWithTooltips(realCalc);
+  const eqLines = realRender.captured.filter((line) => /cap rate = /.test(line));
+  assert.equal(eqLines.length, 2);
+  for (const line of eqLines) {
+    const match = line.match(/([−-]?\s*\$[\d,]+)\/yr ÷ (\d+(?:\.\d+)?)% cap rate = ([−-]?\s*\$[\d,]+)$/);
+    assert.ok(match, `Unexpected equation format: ${line}`);
+    const parsedNoi = signedDollars(match[1]);
+    const parsedCap = Number(match[2]);
+    const parsedVal = signedDollars(match[3]);
+    assert.equal(Math.round(Math.max(0, parsedNoi / (parsedCap / 100))), parsedVal);
+  }
+
+  // 3. Negative fractional NOI floors equation RHS at $0
+  const negative = renderWithTooltips({
+    noiAnnual: -12000.4,
+    capRate: 9,
+    value: 0,
+    groups: [],
+  });
+  assert.ok(negative.captured.includes('−$12,000/yr ÷ 9% cap rate = $0'));
+  assert.ok(negative.captured.includes('NOI −$12,000/yr ÷ 9% cap rate = $0'));
+
+  // 4. Invalid cap rate shows guidance tooltip and renders '—'
+  const invalid = renderWithTooltips({
+    noiAnnual: 50000,
+    capRate: 0,
+    value: 0,
+    groups: [],
+  });
+  assert.ok(invalid.captured.includes('Enter a valid cap rate (0.1%–30%)'));
+  assert.match(invalid.html, /data-opex-summary="value"[\s\S]*?>—</);
+});

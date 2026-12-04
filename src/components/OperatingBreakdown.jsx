@@ -16,6 +16,9 @@ export default function OperatingBreakdown({ calc, Trigger = OverlayTrigger, car
   const toggle = (key) => setOpen((prev) => ({ ...prev, [key]: !prev[key] }));
   const hasCapRate = Number.isFinite(+calc.capRate) && +calc.capRate >= 0.1 && +calc.capRate <= 30;
   const capRate = hasCapRate ? resolveCapRate(calc.capRate) : null;
+  const equationValue = hasCapRate && Number.isFinite(displayNoi)
+    ? Math.max(0, displayNoi / (capRate / 100))
+    : calc.value;
 
   const body = (
     <div data-wb="opex-breakdown" className={card ? 'divide-y divide-line text-sm tabular-nums' : `mt-3 divide-y divide-line border-t border-line pt-2 text-sm tabular-nums ${className}`}>
@@ -72,7 +75,7 @@ export default function OperatingBreakdown({ calc, Trigger = OverlayTrigger, car
           {hasCapRate ? <>Value at {capRate}% <Abbr term="Cap" Trigger={Trigger}>cap</Abbr></> : <>Value</>}
         </span>
         <span className="shrink-0 whitespace-nowrap font-display text-xl text-ink">
-          <Trigger lines={hasCapRate ? [`${money(displayNoi)}/yr ÷ ${capRate}% cap rate = ${money(calc.value)}`] : ['Enter a valid cap rate (0.1%–30%)']}>
+          <Trigger lines={hasCapRate ? [`${money(displayNoi)}/yr ÷ ${capRate}% cap rate = ${money(equationValue)}`] : ['Enter a valid cap rate (0.1%–30%)']}>
             {hasCapRate ? money(calc.value) : '—'}
           </Trigger>
         </span>
@@ -87,7 +90,7 @@ export default function OperatingBreakdown({ calc, Trigger = OverlayTrigger, car
       <CardTitle
         aside={
           <Trigger
-            lines={hasCapRate ? [`NOI ${money(displayNoi)}/yr ÷ ${capRate}% cap rate = ${money(calc.value)}`] : ['Enter a valid cap rate (0.1%–30%)']}
+            lines={hasCapRate ? [`NOI ${money(displayNoi)}/yr ÷ ${capRate}% cap rate = ${money(equationValue)}`] : ['Enter a valid cap rate (0.1%–30%)']}
             className="text-sm font-medium text-ink-soft"
           >
             NOI {money(displayNoi)}/yr
