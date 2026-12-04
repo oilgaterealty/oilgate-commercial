@@ -190,13 +190,13 @@ export function OverviewActionButtons({
   );
 }
 
-// Unified Deal room panel with compact sub-tabs (Docs, Messages, Records, Comps) inside the Deal room main tab.
+// Unified Docs + panel with compact sub-tabs (Docs, Messages, Records, Comps) inside the Docs + main tab.
 export function DealRoomPanel({ tabs = [], active, onSelect, children }) {
   return (
     <div data-deal-room="true" data-deal-room-subtab={active} className="space-y-3">
       <div
         role="tablist"
-        aria-label="Deal room sections"
+        aria-label="Docs + sections"
         className="flex flex-nowrap items-center gap-1 overflow-x-auto rounded-2xl border border-line bg-white p-1"
       >
         {tabs.map((t) => {
@@ -227,7 +227,7 @@ export function DealRoomPanel({ tabs = [], active, onSelect, children }) {
           );
         })}
       </div>
-      <div role="tabpanel" aria-label={tabs.find((t) => t.key === active)?.label || 'Deal Room'}>
+      <div role="tabpanel" aria-label={tabs.find((t) => t.key === active)?.label || 'Docs +'}>
         {children}
       </div>
     </div>

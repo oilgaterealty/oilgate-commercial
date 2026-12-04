@@ -70,7 +70,7 @@ test('JumpNav renders Alt Offer as a normal pill with gold text that fills blue 
     sections: [
       ['offer', 'The Offer', 0],
       ['loan', 'Your Loan', 0],
-      ['deal-room', 'Deal Room', 2],
+      ['deal-room', 'Docs +', 2],
       ['seller-financing', 'Alt Offer', 0, 'gold-text'],
     ],
     active: 'offer',

@@ -154,7 +154,7 @@ test('v5 comps tab and tables are hidden from seller and viewer; lender reads th
   assert.match(lenderSrc, /<Comps deal=\{deal\} me=\{me\} role="lender"/);
   const rev = readFileSync(new URL('../src/views/Reviewer.jsx', import.meta.url), 'utf8');
   // Reviewer gets Overview, The offer (collapsed Rent & value), Comps; viewer gets Overview only; Ideas removed.
-  assert.match(rev, /const sections = viewer\s*\?\s*\[\['overview', 'Overview'\]\]\s*:\s*\[\s*\['overview', 'Overview'\],\s*\['offers', 'The Offer'\],\s*\['comps', 'Comps'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Deal Room'\],?\s*\];/);
+  assert.match(rev, /const sections = viewer\s*\?\s*\[\['overview', 'Overview'\]\]\s*:\s*\[\s*\['overview', 'Overview'\],\s*\['offers', 'The Offer'\],\s*\['comps', 'Comps'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Docs \+'\],?\s*\];/);
   assert.match(rev, /!viewer &&[\s\S]*?<Comps /);
   assert.doesNotMatch(rev, /StrategyIdeas|sec-ideas|data-section="ideas"/);
 });

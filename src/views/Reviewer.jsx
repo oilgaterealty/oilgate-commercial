@@ -197,7 +197,7 @@ const PANEL_TITLES = {
   photos: 'Photos by unit',
 };
 
-// Reviewer (4 tabs: Overview, The offer, Comps, Deal room) and Viewer (1 tab: Overview).
+// Reviewer (4 tabs: Overview, The offer, Comps, Docs +) and Viewer (1 tab: Overview).
 export default function Reviewer({ deal, me, member, role, preview, tab }) {
   const [rows, load] = useUploads(deal);
   const [leadGuide, setLeadGuide] = useState(null);
@@ -275,7 +275,7 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
         ['offers', 'The Offer'],
         ['comps', 'Comps'],
         ['sheet', 'Sheet'],
-        ['deal-room', 'Deal Room'],
+        ['deal-room', 'Docs +'],
       ];
   const basePath = preview ? `#/d/${deal.slug}/view/${role}` : `#/d/${deal.slug}`;
   const { activeSection, jumpTo: scrollJumpTo } = useSectionScroll(tab, sections, {

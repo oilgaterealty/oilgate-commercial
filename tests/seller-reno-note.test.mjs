@@ -201,7 +201,7 @@ test('seller page uses 3 focused tabs (The offer, Your loan, Deal room) with Cov
   assert.match(src, /<JumpNav/);
   assert.match(src, /'The Offer'/);
   assert.match(src, /'Your Loan'/);
-  assert.match(src, /'Deal Room'/);
+  assert.match(src, /'Docs \+'/);
   assert.doesNotMatch(src, /role="tab"[^>]*>Photos/);
   assert.match(src, /<Cover items=\{gallery\.items\} compact flatGrid open=\{photoViewerOpen\} onOpenChange=\{setPhotoViewerOpen\} \/>/);
   assert.match(src, /<DealRoomPanel/);

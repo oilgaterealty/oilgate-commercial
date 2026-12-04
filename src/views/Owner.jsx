@@ -64,7 +64,7 @@ const BASE_SECTIONS = [
   ['walkthrough', 'Walkthrough'],
   ['tenants', 'Tenants'],
   ['sheet', 'Sheet'],
-  ['deal-room', 'Deal Room'],
+  ['deal-room', 'Docs +'],
 ];
 const SECTIONS = BASE_SECTIONS;
 

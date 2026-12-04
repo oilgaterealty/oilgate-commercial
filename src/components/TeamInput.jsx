@@ -233,7 +233,7 @@ export function TeamInbox({ deal }) {
   );
 }
 
-// Owner badge for the Deal Room tab.
+// Owner badge for the Docs + tab.
 export function useTeamInputBadge(deal, enabled) {
   const { rows } = useSubmissions(deal, { enabled });
   return waitingCount(rows);

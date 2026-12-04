@@ -255,7 +255,7 @@ const SECTIONS = [
   ['plan', 'The Plan'],
   ['comps', 'Comps'],
   ['sheet', 'Sheet'],
-  ['deal-room', 'Deal Room'],
+  ['deal-room', 'Docs +'],
 ];
 
 const PANEL_ALIASES = {
@@ -276,7 +276,7 @@ const DEAL_ROOM_ALIASES = {
 
 const LENS_DRIVEN_SECTIONS = new Set(['overview', 'terms', 'plan']);
 
-// Consolidated 4-tab lender workspace (Overview, Your terms, The plan, Deal room) across Bridge, Private, and DSCR.
+// Consolidated 4-tab lender workspace (Overview, Your terms, The plan, Docs +) across Bridge, Private, and DSCR.
 export default function Lender({ deal, me, member = null, preview, tab, initialLens = 'bridge', urlLens = '', privateProtections = null }) {
   const root = preview ? `#/d/${deal.slug}/view/lender` : `#/d/${deal.slug}`;
   const [panel, setPanel] = useState(() => PANEL_ALIASES[tab] || null);

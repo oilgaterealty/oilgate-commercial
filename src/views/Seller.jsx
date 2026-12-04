@@ -22,7 +22,7 @@ const LEVELS = [
 const SECTIONS = [
   ['offer', 'The Offer'],
   ['loan', 'Your Loan'],
-  ['deal-room', 'Deal Room'],
+  ['deal-room', 'Docs +'],
   ['seller-financing', 'Alt Offer', 0, 'gold-text'],
 ];
 

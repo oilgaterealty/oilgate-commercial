@@ -1,5 +1,5 @@
 // Team input: realtors, reviewers and lenders save comps, proposed numbers, lender terms and notes.
-// Saving IS sending: the owner sees every save right away in the Deal Room's Team Input tab.
+// Saving IS sending: the owner sees every save right away in the Docs + Team Input tab.
 // Every write goes through validated database functions (migration 0057); nobody writes the table directly.
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase.js';

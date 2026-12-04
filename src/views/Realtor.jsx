@@ -136,7 +136,7 @@ const SECTIONS = [
   ['overview', 'Overview'],
   ['offers', 'The Offer'],
   ['walkthrough', 'Walkthrough'],
-  ['deal-room', 'Deal Room'],
+  ['deal-room', 'Docs +'],
 ];
 
 const PANEL_ALIASES = {
@@ -228,7 +228,7 @@ function RealtorOverview({ deal, me, preview, root, onJump, onOpenPanel, offerSt
   );
 }
 
-// Consolidated 4-tab realtor workspace: Overview, The offer, Walkthrough, Deal room.
+// Consolidated 4-tab realtor workspace: Overview, The offer, Walkthrough, Docs +.
 // "readable" lifts small text to phone-friendly sizes (see index.css).
 export default function Realtor({ deal, me, member, preview = false, tab }) {
   const paySelection = useRealtorPaySelection(deal.id, me);
