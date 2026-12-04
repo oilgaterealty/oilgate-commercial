@@ -16,7 +16,7 @@ export default defineConfig(({ mode }) => {
           if (VITE_SITE_KIND !== 'owner') return;
           return [
             { tag: 'link', attrs: { rel: 'manifest', href: './deals.webmanifest' } },
-            { tag: 'link', attrs: { rel: 'icon', type: 'image/png', href: './icons/oilgate-deals-192.png?v=3' } },
+            { tag: 'link', attrs: { rel: 'icon', type: 'image/png', href: './icons/oilgate-deals-favicon-32.png?v=4', sizes: '32x32' } },
           ];
         },
       },

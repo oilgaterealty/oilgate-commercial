@@ -50,14 +50,7 @@ export default function Home({ session, urlLens = '' }) {
           <div className="h-1 w-full bg-[#c49a52]" />
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 sm:py-5">
             <div className="flex min-w-0 items-center gap-3">
-              <span aria-hidden="true" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#c49a52]/50 bg-white/5 text-[#e2be7d]">
-                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M4 20V9l5-3v14" />
-                  <path d="M9 20V4l6 3v13" />
-                  <path d="M15 20v-8l5 2v6" />
-                  <path d="M2 20h20" />
-                </svg>
-              </span>
+              <img src="./brand/oilgate-commercial-icon.png" alt="" aria-hidden="true" width="40" height="40" className="h-10 w-10 shrink-0" />
               <h1 className="min-w-0 font-display text-xl font-semibold tracking-tight text-white sm:text-3xl">
                 {SITE_BRAND}
               </h1>

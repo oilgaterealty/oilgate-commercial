@@ -80,19 +80,8 @@ export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '
   );
 
   const brandBanner = (
-    <div className="mb-4 overflow-hidden rounded-2xl border border-[#223552] bg-[#0f1b2d] text-white">
-      <div className="h-1 w-full bg-[#c49a52]" />
-      <div className="flex items-center gap-2.5 px-4 py-3">
-        <span aria-hidden="true" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#c49a52]/50 bg-white/5 text-[#e2be7d]">
-          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M4 20V9l5-3v14" />
-            <path d="M9 20V4l6 3v13" />
-            <path d="M15 20v-8l5 2v6" />
-            <path d="M2 20h20" />
-          </svg>
-        </span>
-        <span className="font-display text-base font-semibold tracking-tight sm:text-lg">{SITE_BRAND}</span>
-      </div>
+    <div className="mb-4">
+      <img src="./brand/oilgate-commercial-deals-header.webp" alt={SITE_BRAND} width="1200" height="260" className="block h-auto w-full" />
     </div>
   );
 

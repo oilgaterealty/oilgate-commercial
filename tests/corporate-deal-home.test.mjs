@@ -73,7 +73,7 @@ test('site branding is Oilgate Commercial Deals across HTML, manifests, and Home
 
   const vite = read('vite.config.js');
   assert.match(vite, /\.\/deals\.webmanifest/);
-  assert.match(vite, /\.\/icons\/oilgate-deals-192\.png/);
+  assert.match(vite, /\.\/icons\/oilgate-deals-favicon-32\.png/);
 });
 
 test('Home, SignIn, RequestAccess, and DealRoom implement the general deal-picker flow cleanly', () => {
