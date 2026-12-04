@@ -25,10 +25,35 @@ function syncProforma() {
     var width = grid.reduce(function (w, r) { return Math.max(w, r.length); }, 1);
     var rows = grid.map(function (r) { var out = r.slice(); while (out.length < width) out.push(''); return out; });
     var sheet = book.getSheetByName(name) || book.insertSheet(name);
-    sheet.clearContents();
+    sheet.clear();
     sheet.getRange(1, 1, rows.length, width).setValues(rows);
+    styleTab(sheet, rows, width);
   });
   return feed.syncedAt;
+}
+
+// Same look on every tab: navy title and section bars, bold column headers, numbers right-aligned.
+function styleTab(sheet, rows, width) {
+  var NAVY = '#0f1b2d', GOLD = '#c49a52', HEAD = '#eee8da';
+  sheet.getRange(1, 1, rows.length, width).setFontFamily('Arial').setFontSize(10).setVerticalAlignment('middle');
+  if (width > 1) sheet.getRange(1, 2, rows.length, width - 1).setHorizontalAlignment('right');
+  sheet.getRange(1, 1, 1, width).merge().setBackground(NAVY).setFontColor('#ffffff').setFontWeight('bold').setFontSize(13).setHorizontalAlignment('center');
+  sheet.getRange(2, 1, 1, width).merge().setFontColor('#5b6577').setFontStyle('italic').setHorizontalAlignment('center').setWrap(true);
+  var headers = { 'Line item': 1, 'Metric': 1, 'Section': 1 };
+  for (var i = 2; i < rows.length; i++) {
+    var r = rows[i], first = String(r[0] || ''), rest = r.slice(1).join('');
+    if (headers[first]) {
+      sheet.getRange(i + 1, 1, 1, width).setBackground(HEAD).setFontWeight('bold');
+    } else if (first && !rest && i + 1 < rows.length && headers[String(rows[i + 1][0] || '')]) {
+      sheet.getRange(i + 1, 1, 1, width).merge().setBackground(NAVY).setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('left');
+      sheet.getRange(i + 1, 1, 1, width).setBorder(true, null, null, null, null, null, GOLD, SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+    } else if (first && !rest && first.length > 60) {
+      sheet.getRange(i + 1, 1, 1, width).merge().setWrap(true).setFontColor('#5b6577').setHorizontalAlignment('left');
+    }
+  }
+  sheet.setColumnWidth(1, 330);
+  for (var c = 2; c <= width; c++) sheet.setColumnWidth(c, 190);
+  sheet.setFrozenRows(0);
 }
 
 // Called by the deal app's database right after a number changes.
