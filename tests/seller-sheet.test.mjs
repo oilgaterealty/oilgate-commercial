@@ -31,7 +31,7 @@ test('Sheet renders native financial tables and both safe external links without
     return require(id);
   });
   const html = renderToStaticMarkup(React.createElement(mod.exports.NativeProformaSheet, input));
-  const base = 'https://docs.google.com/spreadsheets/d/1AGDbIhEwjoQREIPnnLJddh2MT0WwFikf-ZWwDi7DRiM';
+  const base = 'https://docs.google.com/spreadsheets/d/1_hiNc_I6LOdqLjUpn5RK0DM8SGvU-AcZhaaN-PLJP_M';
   assert.doesNotMatch(html, /<iframe/);
   assert.ok(html.includes(`href="${base}/edit?usp=sharing"`));
   assert.ok(html.includes(`href="${base}/copy"`));
@@ -99,6 +99,6 @@ test('Sheet is wired only into the three requested roles and seller bundle guard
     assert.match(source, /\['sheet', 'Sheet'\]/);
     assert.match(source, /<ProformaSheetView/);
   }
-  for (const file of ['Seller', 'Realtor']) assert.doesNotMatch(read(`src/views/${file}.jsx`), /ProformaSheetView|1AGDbIhEwjoQREIPnnLJddh2MT0WwFikf-ZWwDi7DRiM|\['sheet', 'Sheet'\]/);
+  for (const file of ['Seller', 'Realtor']) assert.doesNotMatch(read(`src/views/${file}.jsx`), /ProformaSheetView|1_hiNc_I6LOdqLjUpn5RK0DM8SGvU-AcZhaaN-PLJP_M|\['sheet', 'Sheet'\]/);
   assert.match(read('scripts/check-realtor-bundles.mjs'), /Seller proforma sheet leak/);
 });

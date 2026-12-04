@@ -854,7 +854,7 @@ async function main() {
         if (t.role === 'seller') {
           const badge = page.locator('[data-photo-count-badge]');
           if (await badge.innerText() !== '3 photos' || !walkthroughRequests.length || await page.locator('img[src*="team-photo"],img[src*="unshared-"]').count()) failures.push({ view: t.label, check: 'seller-selected-photos-only', detail: JSON.stringify({ viewport, walkthroughRequests }) });
-          if (await page.locator('iframe[src*="1AGDbIhEwjoQREIPnnLJddh2MT0WwFikf-ZWwDi7DRiM"]').count()) failures.push({ view: t.label, check: 'seller-sheet-isolation', detail: 'Sheet iframe exists' });
+          if (await page.locator('iframe[src*="1_hiNc_I6LOdqLjUpn5RK0DM8SGvU-AcZhaaN-PLJP_M"]').count()) failures.push({ view: t.label, check: 'seller-sheet-isolation', detail: 'Sheet iframe exists' });
         } else if ((['reviewer', 'lender', 'realtor'].includes(t.role) || t.label === 'owner-walkthrough') && !walkthroughRequests.some((url) => url.includes('commercial_walkthrough_photos'))) {
           failures.push({ view: t.label, check: 'team-walkthrough-preserved', detail: 'No walkthrough photo query' });
         }

@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase.js';
 import { buildProformaSheetData } from '../lib/proformaSheet.js';
 import { buildProformaTables } from '../lib/proformaTables.js';
 
-const SHEET_BASE = 'https://docs.google.com/spreadsheets/d/1AGDbIhEwjoQREIPnnLJddh2MT0WwFikf-ZWwDi7DRiM';
+const SHEET_BASE = 'https://docs.google.com/spreadsheets/d/1_hiNc_I6LOdqLjUpn5RK0DM8SGvU-AcZhaaN-PLJP_M';
 
 
 function SheetTable({ title, columns = ['Amount'], rows }) {
