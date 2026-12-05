@@ -151,11 +151,35 @@ export function People({ deal }) {
       ({ data, error }) => setSignins(error || !Array.isArray(data) ? false : data),
       () => setSignins(false),
     );
-  const load = () => {
-    supabase.from('commercial_members').select('*').eq('deal_id', deal.id).order('created_at').then(({ data }) => setRows((data || []).filter((r) => !isTestAccount(r))));
+  const [loadFailed, setLoadFailed] = useState(false);
+  // An expired sign-in (phone waking up) makes the database answer with an empty list, not an error.
+  // So an empty answer is checked again after refreshing the sign-in before we believe it.
+  const fetchMembers = () => supabase.from('commercial_members').select('*').eq('deal_id', deal.id).order('created_at');
+  const load = async () => {
     loadSignins();
+    try {
+      let { data, error } = await fetchMembers();
+      if (error || !data || data.length === 0) {
+        await supabase.auth.refreshSession().catch(() => {});
+        ({ data, error } = await fetchMembers());
+      }
+      if (error) { setLoadFailed(true); return; }
+      setLoadFailed(false);
+      setRows((data || []).filter((r) => !isTestAccount(r)));
+    } catch {
+      setLoadFailed(true);
+    }
   };
   useEffect(() => { load(); }, [deal.id]);
+  // Reload when the sign-in refreshes or the app comes back to the front.
+  useEffect(() => {
+    const { data: sub } = supabase.auth.onAuthStateChange((evt) => {
+      if (evt === 'TOKEN_REFRESHED' || evt === 'SIGNED_IN') load();
+    });
+    const onShow = () => { if (document.visibilityState === 'visible') load(); };
+    document.addEventListener('visibilitychange', onShow);
+    return () => { sub?.subscription?.unsubscribe?.(); document.removeEventListener('visibilitychange', onShow); };
+  }, [deal.id]);
   // Who has actually opened their page: one view is logged per person per hour when they open the deal.
   useEffect(() => {
     supabase.from('commercial_activity').select('actor_email,actor_name,is_test,created_at').eq('deal_id', deal.id).eq('kind', 'view').order('created_at', { ascending: false }).limit(2000)
@@ -261,7 +285,7 @@ export function People({ deal }) {
       {deal.slug === 'charlotte' && <AccessRequests dealId={deal.id} onApproved={load} />}
       <Card>
         <CardTitle>People</CardTitle>
-        {!rows ? <Empty>Loading…</Empty> : rows.length === 0 ? <Empty>Only you so far.</Empty> : (
+        {loadFailed && !rows?.length ? <Empty>Couldn't load people. <button type="button" className="font-medium underline" onClick={load}>Try again</button></Empty> : !rows ? <Empty>Loading…</Empty> : rows.length === 0 ? <Empty>Only you so far.</Empty> : (
           <ul className="divide-y divide-line">
             {rows.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
