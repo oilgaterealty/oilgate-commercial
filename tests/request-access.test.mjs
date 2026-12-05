@@ -36,3 +36,14 @@ test('request page is its own step and keeps the sign-in context line', () => {
   const owner = read('src/views/Owner.jsx');
   assert.match(owner, /setRole\(r, e\.target\.value\)/);
 });
+
+test('sign-up asks for a name, and anyone signed in without one is asked before their page opens', () => {
+  const signIn = read('src/views/SignIn.jsx');
+  assert.match(signIn, /placeholder="Your name"/);
+  assert.match(signIn, /data: \{ full_name: name\.trim\(\) \}/);
+  const app = read('src/App.jsx');
+  assert.match(app, /!isOwner && !sessionName\(session\) && !namedNow\) return <NamePrompt/);
+  const mig = read('supabase/migrations/0063_name_only_invites.sql');
+  assert.match(mig, /name or email required/);
+  assert.match(mig, /commercial_set_my_name/);
+});

@@ -36,7 +36,9 @@ function loadJsx(file, mocks, reactImpl = React) {
 
 test('Owner page removes Private links UI while keeping Open viewer link, invites, and access requests', () => {
   const owner = read('src/views/Owner.jsx');
-  assert.doesNotMatch(owner, /Private links|RoleLinks|roleLinkUrl|commercial_role_links|commercial_create_role_link|commercial_revoke_role_link/);
+  assert.doesNotMatch(owner, /Private links|RoleLinks|commercial_role_links|commercial_revoke_role_link/);
+  // Dec 5 2026: invite by name only (no email) makes a one-time link from the Invite form itself.
+  assert.match(owner, /commercial_create_role_link[\s\S]*p_recipient_email: null/);
   assert.match(owner, /<OpenViewerLink\b/);
   assert.match(owner, /<AccessRequests\b/);
   assert.match(owner, /Invite someone/);

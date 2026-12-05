@@ -28,6 +28,7 @@ export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '
     || (typeof window !== 'undefined' ? readLensFromLocation(window.location.hash, window.location.search) : '')
     || readStoredLenderLens();
   const [email, setEmail] = useState('');
+  const [name, setName] = useState('');
   const [state, setState] = useState('');
   const [role, setRole] = useState(() => {
     if (!requestingAccess) return '';
@@ -59,7 +60,7 @@ export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '
     if (requestingAccess && role) saveRequestRole(role);
     remember(activeLens);
     setState('Sending…');
-    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: redirect(activeLens), shouldCreateUser: true } });
+    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: redirect(activeLens), shouldCreateUser: true, data: { full_name: name.trim() } } });
     setState(error ? 'That link couldn’t be sent. Try again in a minute.' : 'Check your email for the link.');
   };
 
@@ -70,6 +71,7 @@ export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '
       </Button>
       <div className="flex items-center gap-3 text-xs text-ink-soft"><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></div>
       <form onSubmit={link} className="space-y-3">
+        <Field required autoComplete="name" maxLength={120} placeholder="Your name" value={name} disabled={blocked} onChange={(e) => setName(e.target.value)} />
         <Field type="email" required placeholder="you@email.com" value={email} disabled={blocked} onChange={(e) => setEmail(e.target.value)} />
         <Button kind="secondary" className="w-full" type="submit" disabled={blocked}>
           {requestingAccess ? 'Email me a link to send it' : 'Email me a sign-in link'}

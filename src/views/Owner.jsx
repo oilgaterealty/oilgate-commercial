@@ -16,8 +16,8 @@ import {
   signinActionLabel,
   signinRoleLabel,
 } from '../lib/signinActivity.js';
-import { SITE_KIND, canAccessCityRecords, memberPageUrl, openViewerUrl } from '../lib/site.js';
-import { LENDER_LENS_LABELS, LENDER_LENS_OPTIONS, normalizeLenderLens } from '../lib/lenderLens.js';
+import { SITE_KIND, canAccessCityRecords, memberPageUrl, openViewerUrl, roleLinkUrl } from '../lib/site.js';
+import { LENDER_LENS_LABELS, LENDER_LENS_OPTIONS, normalizeLenderLens, appendLensToHash } from '../lib/lenderLens.js';
 import { summarizeOpenViews } from '../lib/openViewer.js';
 import { Card, CardTitle, Button, Field, Empty, InfoTip, JumpNav, OverlayTrigger } from '../components/Shell.jsx';
 import { DealRoomPanel, InPagePanel } from '../components/OverlaySheet.jsx';
@@ -198,9 +198,24 @@ export function People({ deal }) {
       : <span className="rounded-full bg-warm-soft px-2 py-0.5 text-xs font-medium text-ink-soft">Not opened yet</span>;
   };
 
+  const [inviteLink, setInviteLink] = useState('');
   const add = async (e) => {
     e.preventDefault();
-    setErr('');
+    setErr(''); setDone(''); setInviteLink('');
+    // No email: make a one-time invite link with their name. Whoever opens it first signs in and gets this role.
+    if (!f.email.trim()) {
+      const name = f.display_name.trim();
+      if (!name) return setErr('Type their name or their email.');
+      const { data: tok, error } = await supabase.rpc('commercial_create_role_link', { p_deal: deal.id, p_role: f.role, p_label: name, p_recipient_email: null, p_expires_days: 14 });
+      if (error || !tok) return setErr(error?.message || 'Couldn’t make the invite link.');
+      const lens = f.role === 'lender' ? (normalizeLenderLens(f.lens) || 'bridge') : '';
+      const url = lens ? roleLinkUrl(tok, f.role).replace(/#.*$/, (h) => appendLensToHash(h, lens)) : roleLinkUrl(tok, f.role);
+      setInviteLink(url);
+      navigator.clipboard?.writeText(url).catch(() => {});
+      setDone(`Invite link for ${name} copied. Send it to them. It works once and lasts 14 days.`);
+      setF({ email: '', role: 'realtor', display_name: '', company: '', lens: 'bridge' });
+      return;
+    }
     const defaultLens = f.role === 'lender' ? (normalizeLenderLens(f.lens) || 'bridge') : null;
     const row = {
       deal_id: deal.id,
@@ -302,8 +317,9 @@ export function People({ deal }) {
       <Card>
         <CardTitle>Invite someone</CardTitle>
         <form onSubmit={add} className="space-y-3">
-          <Field type="email" required placeholder="Their email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
-          <Field placeholder="Name (optional)" value={f.display_name} onChange={(e) => setF({ ...f, display_name: e.target.value })} />
+          <Field placeholder="Their name" maxLength={80} value={f.display_name} onChange={(e) => setF({ ...f, display_name: e.target.value })} />
+          <Field type="email" placeholder="Their email (optional)" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+          {!f.email.trim() && <p className="text-xs text-ink-soft">No email? Invite makes a one-time link with their name for you to text them.</p>}
           <select aria-label="Role" className="min-h-[40px] w-full rounded-xl border border-line bg-white px-3 py-2" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
             <option value="realtor">Realtor: deal, offers, walkthrough, tenants, messages, files</option>
             <option value="seller">Seller: the seller page only</option>
@@ -336,8 +352,16 @@ export function People({ deal }) {
             </>
           )}
           {err && <p className="text-sm text-red-700">{err}</p>}
-          <Button type="submit" className="w-full">Invite</Button>
+          <Button type="submit" className="w-full">{f.email.trim() ? 'Invite' : 'Invite by name'}</Button>
           {done && <p className="text-sm text-green-800">{done}</p>}
+          {inviteLink && (
+            <div className="space-y-2">
+              <input readOnly value={inviteLink} aria-label="Invite link" onFocus={(e) => e.target.select()} className="min-h-[40px] w-full rounded-xl border border-line bg-paper px-3 py-2 text-xs" />
+              {typeof navigator !== 'undefined' && navigator.share && (
+                <Button kind="secondary" className="w-full" onClick={() => navigator.share({ url: inviteLink }).catch(() => {})}>Share link</Button>
+              )}
+            </div>
+          )}
           <button
             type="button"
             onClick={() => {

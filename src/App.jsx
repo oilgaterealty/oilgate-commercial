@@ -18,6 +18,7 @@ import Join from './views/Join.jsx';
 import RequestAccess from './views/RequestAccess.jsx';
 import Shell, { Button, Card, Empty } from './components/Shell.jsx';
 import MyPageLink from './components/MyPageLink.jsx';
+import NamePrompt, { sessionName } from './components/NamePrompt.jsx';
 
 const OpenViewer =
   import.meta.env.VITE_SITE_KIND === 'seller' || import.meta.env.VITE_SITE_KIND === 'owner'
@@ -30,6 +31,7 @@ export default function App({ framedOwner = false }) {
   const route = useHashRoute();
   const [session, setSession] = useState(undefined);
   const [isOwner, setIsOwner] = useState(undefined);
+  const [namedNow, setNamedNow] = useState('');
   const popupRef = useRef(null);
   const urlLens = typeof window !== 'undefined' ? readLensFromLocation(window.location.hash, window.location.search) : '';
 
@@ -113,6 +115,7 @@ export default function App({ framedOwner = false }) {
       </Shell>
     );
   }
+  if (!isOwner && !sessionName(session) && !namedNow) return <NamePrompt session={session} onDone={setNamedNow} />;
   if (!isOwner && rules.guestsAllowed && requestAccessAllowed(SITE_KIND) && route.name === 'request-access') return <RequestAccess key={session.user.id} session={session} urlLens={urlLens} />;
   if (route.name === 'join') return <Join token={route.token} session={session} urlLens={urlLens} />;
   return route.name === 'deal'
