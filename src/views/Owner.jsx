@@ -388,10 +388,12 @@ export function People({ deal }) {
           )}
           <button
             type="button"
-            onClick={() => {
+            onClick={(e) => {
+              // A name with no email: the link must let that person in, so make the one-time invite link.
+              if (f.display_name.trim() && !f.email.trim()) return add(e);
               const chosenLens = f.role === 'lender' ? f.lens : '';
               navigator.clipboard?.writeText(memberPageUrl(f.role, deal.slug, chosenLens));
-              setDone(f.role === 'lender' ? `${LENDER_LENS_LABELS[f.lens]} link copied.` : 'Link copied.');
+              setDone(`${f.role === 'lender' ? `${LENDER_LENS_LABELS[f.lens]} link` : 'Link'} copied. It opens only for people already on the site. For someone new, type their name first.`);
             }}
             className="min-h-[40px] w-full rounded-xl border border-line px-3 py-2 text-sm hover:border-ink"
           >
