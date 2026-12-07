@@ -412,7 +412,7 @@ test('openViewerFacts allows only verified keys for charlotte and matches exact 
   assert.equal(c.building.stats.length, 4);
   assert.deepEqual(
     c.building.stats.map((s) => s.value),
-    ['1919', '10,800 sq ft', '10 apartments', '~810 sq ft avg'],
+    ['1919', '10,800 sq ft', '10 apartments', '~620–675 sq ft avg'],
   );
   assert.equal(c.neighborhood.name, 'Highland Square, Akron');
   assert.equal(c.neighborhood.walkScore.value, 79);

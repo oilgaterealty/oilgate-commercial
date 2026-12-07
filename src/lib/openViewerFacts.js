@@ -8,7 +8,7 @@ export const OPEN_VIEWER_FACTS = Object.freeze({
         Object.freeze({ key: 'built', label: 'Built', value: '1919' }),
         Object.freeze({ key: 'size', label: 'Building', value: '10,800 sq ft' }),
         Object.freeze({ key: 'units', label: 'Units', value: '10 apartments' }),
-        Object.freeze({ key: 'avgSize', label: 'Average unit', value: '~810 sq ft avg' }),
+        Object.freeze({ key: 'avgSize', label: 'Average unit', value: '~620–675 sq ft avg' }),
       ]),
       sources: Object.freeze([
         'Summit County Fiscal Office commercial property card, parcel 6801234',

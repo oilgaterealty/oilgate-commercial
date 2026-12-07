@@ -17,10 +17,10 @@ export function buildProformaTables(data, tab, base = {}) {
       tables: [
         { title: 'Comp summary', columns: ['Rent / mo', 'Rent / SF'], rows: rentCompBenchmarks.map((c) => ({ label: `${c.label} · ${c.count} comps`, values: [cash(c.rent), `$${c.perSf.toFixed(2)}`] })) },
         { title: 'Subject · 23–27 Charlotte', columns: ['Amount'], rows: [
-          row('Base rent / unit / month', cash(data.rent)), row('Modeled average unit size', '810 SF'), row('Subject base rent / SF', `$${(data.rent / 810).toFixed(2)}`),
+          row('Base rent / unit / month', cash(data.rent)), row('Average unit size', '~675 SF listed · ~620 SF measured'), row('Subject base rent / SF', `$${(data.rent / 675).toFixed(2)} listed · $${(data.rent / 620).toFixed(2)} measured`),
         ] },
       ],
-      note: `At ${cash(data.rent)}/month, the subject’s base rent is ${data.rent < rentCompBenchmarks[0].rent ? 'below' : 'at or above'} the surveyed 2BR average of ${cash(rentCompBenchmarks[0].rent)}/month. Wi-Fi and water bill-back are separate. The ~810 SF average comes from the Summit County commercial card (~8,100 SF residential across 10 units); individual units remain unmeasured. Rent/SF benchmarks use only comps with reported square footage.`,
+      note: `At ${cash(data.rent)}/month, the subject’s base rent is ${data.rent < rentCompBenchmarks[0].rent ? 'below' : 'at or above'} the surveyed 2BR average of ${cash(rentCompBenchmarks[0].rent)}/month. Wi-Fi and water bill-back are separate. Unit size: the seller's listings show ~675 SF; Unit 8 measured ~620 SF on the Nov 23 walkthrough, and the other units are still unmeasured. Rent/SF benchmarks use only comps with reported square footage.`,
     };
   }
   const { snapshot: s, withContingency, calc, repairs } = data;

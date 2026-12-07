@@ -842,7 +842,7 @@ async function main() {
                 if (actual === null || Math.abs(actual - value) > 1) failures.push({ view: t.label, check: 'sheet-canonical-parity', detail: `${label}: ${name}: ${actual} vs ${value}` });
               }
             }
-            if (label === 'Rent Comps' && (!text.includes('810 SF') || !text.includes('unmeasured'))) failures.push({ view: t.label, check: 'sheet-sf-caveat', detail: text });
+            if (label === 'Rent Comps' && (!text.includes('675 SF') || !text.includes('unmeasured'))) failures.push({ view: t.label, check: 'sheet-sf-caveat', detail: text });
             const overflow = await sheet.evaluate((el) => el.scrollWidth > el.clientWidth || document.documentElement.scrollWidth > innerWidth);
             if (overflow) failures.push({ view: t.label, check: 'sheet-overflow', detail: `${label} ${viewport.width}` });
             await sheet.screenshot({ path: `../${t.label}-${label.replaceAll(' ', '-')}-${viewport.width}.png` });
