@@ -39,16 +39,19 @@ export default function OpenViewer({ slug, token, tab }) {
 
   useEffect(() => {
     let alive = true;
-    if (!isOpenViewerToken(token) || !supabase) {
+    const hasToken = isOpenViewerToken(token);
+    if ((token && !hasToken) || !supabase) {
       setState({ loading: false, snapshot: null });
       return () => { alive = false; };
     }
 
     (async () => {
-      const { data, error } = await supabase.rpc('commercial_open_viewer', { p_token: token });
+      const { data, error } = hasToken
+        ? await supabase.rpc('commercial_open_viewer', { p_token: token })
+        : await supabase.rpc('commercial_open_viewer_public', { p_slug: slug || 'charlotte' });
       if (!alive) return;
       const snapshot = error ? null : filterOpenViewerSnapshot(data);
-      if (!snapshot || snapshot.deal.slug !== slug) {
+      if (!snapshot || (slug && snapshot.deal.slug !== slug)) {
         setState({ loading: false, snapshot: null });
         return;
       }
@@ -58,7 +61,7 @@ export default function OpenViewer({ slug, token, tab }) {
       const loadPhotos = (async () => {
         try {
           const { data: signed, error: fnError } = await supabase.functions.invoke('open-viewer-photos', {
-            body: { token },
+            body: hasToken ? { token } : { slug: snapshot.deal.slug },
           });
           if (!alive || fnError || !signed) return;
           setState((prev) => (prev.snapshot ? { ...prev, snapshot: mergeOpenViewerPhotoUrls(prev.snapshot, signed) } : prev));
@@ -67,14 +70,16 @@ export default function OpenViewer({ slug, token, tab }) {
         }
       })();
 
-      const logView = (async () => {
-        try {
-          const visitor = getOrCreateVisitorId();
-          await supabase.rpc('commercial_open_log_view', { p_token: token, p_visitor: visitor });
-        } catch {
-          // view counter is best-effort
-        }
-      })();
+      const logView = hasToken
+        ? (async () => {
+            try {
+              const visitor = getOrCreateVisitorId();
+              await supabase.rpc('commercial_open_log_view', { p_token: token, p_visitor: visitor });
+            } catch {
+              // view counter is best-effort
+            }
+          })()
+        : Promise.resolve();
 
       await Promise.allSettled([loadPhotos, logView]);
     })();
@@ -165,14 +170,23 @@ export default function OpenViewer({ slug, token, tab }) {
       return;
     }
     setSubmitState('sending');
-    const { data, error } = await supabase.rpc('commercial_open_request_access', {
-      p_token: token,
-      p_name: check.values.name,
-      p_company: check.values.role === 'lender' ? check.values.company : '',
-      p_email: check.values.email,
-      p_role: check.values.role,
-      p_note: check.values.note,
-    });
+    const { data, error } = isOpenViewerToken(token)
+      ? await supabase.rpc('commercial_open_request_access', {
+          p_token: token,
+          p_name: check.values.name,
+          p_company: check.values.role === 'lender' ? check.values.company : '',
+          p_email: check.values.email,
+          p_role: check.values.role,
+          p_note: check.values.note,
+        })
+      : await supabase.rpc('commercial_open_request_access_public', {
+          p_slug: deal.slug || slug || 'charlotte',
+          p_name: check.values.name,
+          p_company: check.values.role === 'lender' ? check.values.company : '',
+          p_email: check.values.email,
+          p_role: check.values.role,
+          p_note: check.values.note,
+        });
     if (error) {
       setSubmitState('error');
       return;

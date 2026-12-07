@@ -394,7 +394,7 @@ test('open-viewer-photos edge function reads key only from Deno.env, validates t
 
   // OpenViewer client calls the function once via invoke, merges by id, and never signs directly or polls.
   const ov = read('src/views/OpenViewer.jsx');
-  assert.match(ov, /supabase\.functions\.invoke\(\s*'open-viewer-photos'\s*,\s*\{\s*body:\s*\{\s*token\s*\}/);
+  assert.match(ov, /supabase\.functions\.invoke\(\s*'open-viewer-photos'\s*,\s*\{\s*body:\s*hasToken \? \{\s*token\s*\} : \{\s*slug: snapshot\.deal\.slug\s*\}/);
   assert.match(ov, /mergeOpenViewerPhotoUrls/);
   assert.doesNotMatch(ov, /createSignedUrls/);
   assert.doesNotMatch(ov, /setInterval/);

@@ -51,7 +51,9 @@ Deno.serve(async (req: Request) => {
     }
 
     const token = typeof body?.token === 'string' ? body.token : '';
-    if (!TOKEN_RE.test(token)) {
+    const slug = typeof body?.slug === 'string' ? body.slug.trim().toLowerCase() : '';
+    const hasToken = TOKEN_RE.test(token);
+    if (!hasToken && !/^[a-z0-9-]{1,64}$/.test(slug)) {
       return json({ error: 'invalid_token' }, 400);
     }
 
@@ -65,9 +67,9 @@ Deno.serve(async (req: Request) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    const { data: snapshot, error: rpcError } = await client.rpc('commercial_open_viewer', {
-      p_token: token,
-    });
+    const { data: snapshot, error: rpcError } = hasToken
+      ? await client.rpc('commercial_open_viewer', { p_token: token })
+      : await client.rpc('commercial_open_viewer_public', { p_slug: slug });
     if (rpcError) {
       return json({ error: 'unavailable' }, 500);
     }
