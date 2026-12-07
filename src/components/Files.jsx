@@ -125,7 +125,10 @@ export async function setUpload(r, patch, onChange, onError, client = supabase) 
 // Share toggles for one uploaded photo, as overlay / viewer buttons. Only Seller sharing is toggled on photos.
 export function uploadShareButtons(r, owner, onChange, onError) {
   if (!owner) return [];
-  return [{ key: 'seller', icon: 'S', label: 'Share with seller', pressed: r.visibility === 'seller', onClick: () => void setUpload(r, { visibility: r.visibility === 'seller' ? 'team' : 'seller' }, onChange, onError) }];
+  return [
+    { key: 'seller', icon: 'S', label: 'Share with seller', pressed: r.visibility === 'seller', onClick: () => void setUpload(r, { visibility: r.visibility === 'seller' ? 'team' : 'seller' }, onChange, onError) },
+    { key: 'public_viewer', icon: 'P', label: 'Public viewer', pressed: Boolean(r.share_public_viewer), onClick: () => void setUpload(r, { share_public_viewer: !r.share_public_viewer }, onChange, onError) },
+  ];
 }
 
 export function ShareChips({ r, onChange, owner, preview = false }) {
@@ -151,6 +154,7 @@ export function ShareChips({ r, onChange, owner, preview = false }) {
     <div className="space-y-1">
       <div className="flex flex-wrap gap-1">
         {chip(r.visibility === 'seller', 'Seller', () => set({ visibility: r.visibility === 'seller' ? 'team' : 'seller' }))}
+        {isPhoto && owner && chip(Boolean(r.share_public_viewer), 'Public viewer', () => set({ share_public_viewer: !r.share_public_viewer }))}
         {!isPhoto && owner && AUD.map(([k, l]) => chip((r.audience || []).includes(k), l, () => set(toggleAudience(r, k))))}
       </div>
       {saveError && <p role="alert" className="text-xs font-medium text-red-700">{saveError}</p>}

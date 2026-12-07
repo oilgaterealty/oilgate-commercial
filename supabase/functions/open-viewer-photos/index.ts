@@ -24,6 +24,8 @@ function json(body: unknown, status = 200): Response {
 type SnapshotRow = {
   id?: unknown;
   storage_path?: unknown;
+  featured?: unknown;
+  share_public_viewer?: unknown;
 };
 
 type SignedItem = {
@@ -77,12 +79,18 @@ Deno.serve(async (req: Request) => {
       return json({ photos: [] }, 404);
     }
 
-    const rawPhotos = Array.isArray((snapshot as { photos?: unknown }).photos)
+    const rawPhotosAll = Array.isArray((snapshot as { photos?: unknown }).photos)
       ? ((snapshot as { photos: SnapshotRow[] }).photos)
       : [];
-    const rawWalkthrough = Array.isArray((snapshot as { walkthrough_photos?: unknown }).walkthrough_photos)
+    const rawWalkthroughAll = Array.isArray((snapshot as { walkthrough_photos?: unknown }).walkthrough_photos)
       ? ((snapshot as { walkthrough_photos: SnapshotRow[] }).walkthrough_photos)
       : [];
+    const rawPhotos = hasToken
+      ? rawPhotosAll
+      : rawPhotosAll.filter((row) => row?.featured === true || row?.share_public_viewer === true);
+    const rawWalkthrough = hasToken
+      ? rawWalkthroughAll
+      : rawWalkthroughAll.filter((row) => row?.share_public_viewer === true);
 
     const uniquePaths: string[] = [];
     const seen = new Set<string>();

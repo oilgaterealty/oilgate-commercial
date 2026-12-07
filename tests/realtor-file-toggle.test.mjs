@@ -160,7 +160,7 @@ test('setUpload writes realtor into audience and surfaces save failures via onEr
   assert.equal(failChanged, 0);
 
   const ownerButtons = uploadShareButtons(row, true, () => {}, () => {});
-  assert.deepEqual(ownerButtons.map((b) => b.key), ['seller']);
+  assert.deepEqual(ownerButtons.map((b) => b.key), ['seller', 'public_viewer']);
   const nonOwnerButtons = uploadShareButtons(row, false, () => {}, () => {});
   assert.deepEqual(nonOwnerButtons.map((b) => b.key), []);
 });

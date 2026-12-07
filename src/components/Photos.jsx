@@ -6,7 +6,7 @@ import { ROOMS, AREA_ROOMS, sharedPhotos, spaceLabel } from '../lib/leaseUp.js';
 import { coverOf } from '../lib/v63.js';
 import { seenBy } from '../lib/visibility.js';
 import PhotoViewer, { ThumbOverlay } from './PhotoViewer.jsx';
-import { canShareSellerPhoto, isSellerShared, saveSellerPhotoShare } from '../lib/sellerPhotoShare.js';
+import { canShareSellerPhoto, isSellerShared, isPublicViewerShared, saveSellerPhotoShare, savePublicViewerPhotoShare } from '../lib/sellerPhotoShare.js';
 
 const IMAGES = 'image/jpeg,image/png,image/webp,image/heic';
 const roomName = (k) => [...ROOMS, ...AREA_ROOMS].find(([x]) => x === k)?.[1] || k;
@@ -19,10 +19,11 @@ export function useDealGallery(deal, role, preview = false, { includeWalkthrough
   const [walkPhotos, setWalkPhotos] = useState([]);
   const [walkVideos, setWalkVideos] = useState([]);
   const [shareOverrides, setShareOverrides] = useState({});
+  const [publicShareOverrides, setPublicShareOverrides] = useState({});
   const [shareBusy, setShareBusy] = useState(false);
   const [shareError, setShareError] = useState('');
   const sharing = useRef(false);
-  useEffect(() => { setShareOverrides({}); setShareError(''); }, [deal?.id, role, preview]);
+  useEffect(() => { setShareOverrides({}); setPublicShareOverrides({}); setShareError(''); }, [deal?.id, role, preview]);
   const toggleSellerShare = async (item) => {
     if (!canShareSellerPhoto(role, preview) || sharing.current) return;
     const previous = shareOverrides[item.id] ?? isSellerShared(item);
@@ -49,6 +50,28 @@ export function useDealGallery(deal, role, preview = false, { includeWalkthrough
       setShareBusy(false);
     }
   };
+  const togglePublicViewerShare = async (item) => {
+    if (!canShareSellerPhoto(role, preview) || sharing.current || item.type === 'video') return;
+    const previous = publicShareOverrides[item.id] ?? isPublicViewerShared(item);
+    sharing.current = true;
+    setShareBusy(true);
+    setShareError('');
+    setPublicShareOverrides((current) => ({ ...current, [item.id]: !previous }));
+    try {
+      await savePublicViewerPhotoShare(supabase, item, !previous, role, preview);
+      if (item.source === 'upload') await (reloadUploads || reload)();
+      else {
+        setWalkPhotos((list) => list.map((row) => (row.id === item.id ? { ...row, share_public_viewer: !previous } : row)));
+      }
+    } catch (error) {
+      setPublicShareOverrides((current) => ({ ...current, [item.id]: previous }));
+      setShareError(error.message || 'Could not save sharing change. Please retry.');
+    } finally {
+      setPublicShareOverrides((current) => { const next = { ...current }; delete next[item.id]; return next; });
+      sharing.current = false;
+      setShareBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!deal?.id || !includeWalkthrough) {
@@ -60,7 +83,7 @@ export function useDealGallery(deal, role, preview = false, { includeWalkthrough
     (async () => {
       let pq = supabase
         .from('commercial_walkthrough_photos')
-        .select(`id,unit_number,room,storage_path,created_at${role === 'owner' || role === 'seller' || preview ? ',share_seller' : ''}`)
+        .select(`id,unit_number,room,storage_path,created_at${role === 'owner' || role === 'seller' || preview ? ',share_seller' : ''}${role === 'owner' ? ',share_public_viewer' : ''}`)
         .eq('deal_id', deal.id)
         .order('unit_number')
         .order('created_at');
@@ -102,6 +125,7 @@ export function useDealGallery(deal, role, preview = false, { includeWalkthrough
             alt: `${spaceLabel(p.unit_number)}${p.room && p.room !== 'general' ? ` · ${roomName(p.room)}` : ''}`,
             type: 'photo',
             share_seller: p.share_seller,
+            share_public_viewer: p.share_public_viewer,
           })),
       );
       setWalkVideos(
@@ -144,18 +168,33 @@ export function useDealGallery(deal, role, preview = false, { includeWalkthrough
       type: 'photo',
     }));
     return [...uploadItems, ...walkPhotos, ...walkVideos].map((item) => {
+      let next = item;
       const shared = shareOverrides[item.id];
-      if (shared === undefined) return item;
-      return item.source === 'upload'
-        ? { ...item, upload: { ...item.upload, visibility: shared ? 'seller' : 'team' } }
-        : { ...item, share_seller: shared };
+      if (shared !== undefined) {
+        next = next.source === 'upload'
+          ? { ...next, upload: { ...next.upload, visibility: shared ? 'seller' : 'team' } }
+          : { ...next, share_seller: shared };
+      }
+      const pubShared = publicShareOverrides[item.id];
+      if (pubShared !== undefined) {
+        next = next.source === 'upload'
+          ? { ...next, upload: { ...next.upload, share_public_viewer: pubShared } }
+          : { ...next, share_public_viewer: pubShared };
+      }
+      return next;
     });
-  }, [visibleUploads, walkPhotos, walkVideos, shareOverrides]);
+  }, [visibleUploads, walkPhotos, walkVideos, shareOverrides, publicShareOverrides]);
 
-  const shareActions = canShareSellerPhoto(role, preview) ? (item) => [{
-    key: 'seller', icon: 'S', label: 'Share with seller', pressed: isSellerShared(item),
-    disabled: shareBusy, onClick: () => void toggleSellerShare(item),
-  }] : undefined;
+  const shareActions = canShareSellerPhoto(role, preview) ? (item) => [
+    {
+      key: 'seller', icon: 'S', label: 'Share with seller', pressed: isSellerShared(item),
+      disabled: shareBusy, onClick: () => void toggleSellerShare(item),
+    },
+    ...(item.type !== 'video' ? [{
+      key: 'public_viewer', icon: 'P', label: 'Public viewer', pressed: isPublicViewerShared(item),
+      disabled: shareBusy, onClick: () => void togglePublicViewerShare(item),
+    }] : []),
+  ] : undefined;
   return { items, uploadRows: visibleUploads, allRows: rows, count: items.length, reload, toggleSellerShare, shareBusy, shareError, shareActions };
 }
 

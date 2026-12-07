@@ -9,7 +9,7 @@ import { SITE_KIND, canAccessDealPlan } from '../lib/site.js';
 import { Button, Card, Empty, InfoTip } from './Shell.jsx';
 import PhotoViewer, { ThumbOverlay } from './PhotoViewer.jsx';
 import { DictatedField } from './Dictation.jsx';
-import { WALK_SHARES, saveWalkShare, walkShareButtons } from '../lib/walkShare.js';
+import { WALK_SHARES, walkSharesFor, saveWalkShare, walkShareButtons } from '../lib/walkShare.js';
 
 // Owner-only dynamic import so public and seller builds never query or bundle readiness.
 const loadReadinessLib =
@@ -197,7 +197,7 @@ export default function UnitGallery({ deal, me, role, preview, unitSummaries = n
     }
     let live = true;
     Promise.all([
-      supabase.from('commercial_walkthrough_photos').select(`id,unit_number,room,storage_path,author_role,author_name,created_at${role === 'owner' ? ',share_seller' : ''}`).eq('deal_id', deal.id).order('created_at'),
+      supabase.from('commercial_walkthrough_photos').select(`id,unit_number,room,storage_path,author_role,author_name,created_at${role === 'owner' ? ',share_seller,share_public_viewer' : ''}`).eq('deal_id', deal.id).order('created_at'),
       supabase.from('commercial_walkthrough_videos').select('*').eq('deal_id', deal.id).order('created_at'),
     ]).then(([p, v]) => {
       if (!live) return;
@@ -248,7 +248,7 @@ export default function UnitGallery({ deal, me, role, preview, unitSummaries = n
   };
   const shareBoxes = (row, kind) => (
     <div className="flex flex-wrap gap-x-3 gap-y-1 px-1 py-1.5 text-xs">
-      {WALK_SHARES.map(([field, , , label]) => (
+      {walkSharesFor(kind).map(([field, , , label]) => (
         <label key={field} className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5"><input type="checkbox" className="h-5 w-5 rounded border-line accent-ink" disabled={shareBusy} checked={Boolean(row[field])} onChange={() => void toggleShare(row, field, kind)} />{label}</label>
       ))}
     </div>

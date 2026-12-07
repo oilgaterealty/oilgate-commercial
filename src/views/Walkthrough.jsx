@@ -2248,6 +2248,7 @@ export default function Walkthrough({ deal, me, role, preview }) {
                       {role === 'owner' && !preview && (
                         <div className="flex flex-wrap gap-x-3 gap-y-1 border-t border-line px-2 py-1.5 text-xs">
                           <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5"><input type="checkbox" className="h-5 w-5 rounded border-line accent-ink" checked={Boolean(p.share_seller)} onChange={() => void toggleShare(p, 'share_seller')} />Share with seller</label>
+                          <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5"><input type="checkbox" className="h-5 w-5 rounded border-line accent-ink" checked={Boolean(p.share_public_viewer)} onChange={() => void toggleShare(p, 'share_public_viewer')} />Public viewer</label>
                         </div>
                       )}
                     </li>

@@ -54,12 +54,12 @@ test('seller table: Paid to you, Buyer pays bills, "Covered?"', () => {
 });
 
 test('photos by unit share the same way as the walkthrough', async () => {
-  assert.deepEqual(WALK_SHARES.map(([f]) => f), ['share_seller']);
+  assert.deepEqual(WALK_SHARES.map(([f]) => f), ['share_seller', 'share_public_viewer']);
   assert.equal(walkTable('video'), 'commercial_walkthrough_videos');
   assert.equal(walkTable('photo'), 'commercial_walkthrough_photos');
   const calls = [];
   const btns = walkShareButtons({ id: 'a', share_seller: true }, (row, field) => calls.push([row.id, field]));
-  assert.deepEqual(btns.map((b) => [b.key, b.pressed]), [['seller', true]]);
+  assert.deepEqual(btns.map((b) => [b.key, b.pressed]), [['seller', true], ['public_viewer', false]]);
   btns[0].onClick();
   assert.deepEqual(calls, [['a', 'share_seller']]);
   const seen = [];

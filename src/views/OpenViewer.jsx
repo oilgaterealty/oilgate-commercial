@@ -87,6 +87,7 @@ export default function OpenViewer({ slug, token, tab }) {
     return () => { alive = false; };
   }, [slug, token]);
 
+  const isPublicView = !isOpenViewerToken(token);
   const snapshot = state.snapshot;
   const coverPhotos = photosOf(snapshot?.photos);
   const walkthroughPhotos = snapshot?.walkthroughPhotos || [];
@@ -122,24 +123,26 @@ export default function OpenViewer({ slug, token, tab }) {
     for (const wp of walkthroughPhotos) {
       if (!wp?.url) continue;
       const u = wp.unit_number;
-      const gLabel = u ? spaceLabel(u) : 'Property';
+      const gLabel = isPublicView ? 'Property' : (u ? spaceLabel(u) : 'Property');
       pushItem({
         url: wp.url,
-        alt: `${gLabel}${wp.room && wp.room !== 'general' ? ` · ${roomName(wp.room)}` : ''}`,
-        group: u ? `unit-${u}` : 'property',
+        alt: isPublicView
+          ? 'Property photo'
+          : `${gLabel}${wp.room && wp.room !== 'general' ? ` ? ${roomName(wp.room)}` : ''}`,
+        group: isPublicView ? 'property' : (u ? `unit-${u}` : 'property'),
         groupLabel: gLabel,
         type: 'photo',
       });
     }
     return out;
-  }, [snapshot, featuredPhoto, coverPhotos, walkthroughPhotos]);
+  }, [isPublicView, snapshot, featuredPhoto, coverPhotos, walkthroughPhotos]);
 
   useEffect(() => {
     if (tab === 'photos') {
-      if (walkthroughPhotos.length > 0) setUnitGalleryOpen(true);
+      if (!isPublicView && walkthroughPhotos.length > 0) setUnitGalleryOpen(true);
       else if (galleryItems.length > 0) setHeroOpen(0);
     }
-  }, [tab, galleryItems.length, walkthroughPhotos.length]);
+  }, [tab, isPublicView, galleryItems.length, walkthroughPhotos.length]);
 
   if (state.loading) {
     return <Shell><Empty>Loading…</Empty></Shell>;
@@ -218,9 +221,11 @@ export default function OpenViewer({ slug, token, tab }) {
       )}
     >
       <div className="space-y-3">
-        <InPagePanel open={unitGalleryOpen} kind="photos" title="Photos by unit" backLabel="Overview" onClose={() => setUnitGalleryOpen(false)}>
-          <UnitGallery deal={deal} role="viewer" preview snapshotPhotos={walkthroughPhotos} />
-        </InPagePanel>
+        {!isPublicView && (
+          <InPagePanel open={unitGalleryOpen} kind="photos" title="Photos by unit" backLabel="Overview" onClose={() => setUnitGalleryOpen(false)}>
+            <UnitGallery deal={deal} role="viewer" preview snapshotPhotos={walkthroughPhotos} />
+          </InPagePanel>
+        )}
 
         {!unitGalleryOpen && (
           <>
@@ -256,7 +261,7 @@ export default function OpenViewer({ slug, token, tab }) {
                   items={galleryItems}
                   index={heroOpen}
                   onIndex={setHeroOpen}
-                  onOpenUnitGallery={walkthroughPhotos.length > 0 ? () => setUnitGalleryOpen(true) : undefined}
+                  onOpenUnitGallery={!isPublicView && walkthroughPhotos.length > 0 ? () => setUnitGalleryOpen(true) : undefined}
                 />
               </section>
             )}

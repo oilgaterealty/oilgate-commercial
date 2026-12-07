@@ -213,7 +213,7 @@ test('A, B, C, D, E, F, H, J structural & UI guards across all role views', () =
   assert.match(workBoard, /Done \(\{doneRows\.length\}\)/);
 
   // E: All photos visible to lender/non-seller; seller-only checkbox; initialGrid for lender & reviewer; flatGrid for seller
-  assert.deepEqual(WALK_SHARES.map(([f]) => f), ['share_seller']);
+  assert.deepEqual(WALK_SHARES.map(([f]) => f), ['share_seller', 'share_public_viewer']);
   assert.deepEqual(sharedPhotos('lender', [{ id: 1 }, { id: 2, share_seller: true }]).map((x) => x.id), [1, 2]);
   assert.match(lender, /initialGrid/);
   assert.match(reviewer, /initialGrid/);
