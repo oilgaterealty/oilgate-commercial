@@ -293,7 +293,7 @@ async function installMockRoutes(page, fixture, role) {
     expires_in: 3600,
     expires_at: Math.floor(Date.now() / 1000) + 3600,
     refresh_token: 'mock-refresh-token',
-    user: { id: userId, email, role: 'authenticated', aud: 'authenticated' },
+    user: { id: userId, email, role: 'authenticated', aud: 'authenticated', user_metadata: { full_name: `${role} fixture` } },
   };
 
   await page.addInitScript((sess) => {
