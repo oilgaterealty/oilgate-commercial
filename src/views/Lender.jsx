@@ -737,7 +737,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                         <dt className="text-[11px] text-white/65">Term</dt>
                         <dd className="mt-0.5 whitespace-nowrap font-display text-sm font-semibold text-white sm:text-lg">
                           <OverlayTrigger lines={pkg.bridgeTermsRows.find((r) => r.key === 'term')?.overlay || []} className="text-white whitespace-nowrap">
-                            {pkg.termMonths} months
+                            {pkg.loanTermMonths || pkg.termMonths} months
                           </OverlayTrigger>
                         </dd>
                       </div>

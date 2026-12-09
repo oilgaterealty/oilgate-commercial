@@ -181,7 +181,7 @@ export function wantedTerms(program, guide, base, offer = null) {
       rate: `${pkg.ratePct}% IO · non-Dutch · ${money(pkg.initialMonthlyInterest)}/mo at close`,
       points: `${pkg.pointsPct} ${pointsWord} · rolled into the loan · Fee ${money(pkg.points)}`,
       processing: `${money(pkg.processing)} · rolled into the loan`,
-      term: `${pkg.termMonths} months`,
+      term: `${pkg.loanTermMonths || pkg.termMonths} months`,
       deferred_interest: pkg.deferredMonths > 0 ? `${pkg.deferredMonths} months · rolled into the loan (due at payoff)` : 'None',
       rehab_draws: pkg.repairs > 0 ? `Repairs ${money(pkg.repairs)} in draws (non-Dutch)` : 'In draws (non-Dutch)',
       draw_fee: pkg.drawFeeDisplay,

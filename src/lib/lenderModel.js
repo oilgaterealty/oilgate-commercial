@@ -351,6 +351,12 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
   const ratePct = firstSet(base?.bridgeRate, gb.ratePct) ?? LENDER_DEFAULTS.bridgeRate;
   const deferredMonths = firstSet(base?.bridgeDeferredMonths, gb.deferredMonths) ?? LENDER_DEFAULTS.bridgeDeferredMonths;
   const termMonths = pos(base?.bridgeTermMonths, gb.termMonths, LENDER_DEFAULTS.bridgeTermMonths);
+  // Loan maturity can be longer than the planned refi month (owner, Dec 9 2026: 24-month term, refi aimed at 18).
+  // Interest still runs only to the refi month (termMonths), since there is no prepayment penalty.
+  const loanTermMonths = Math.max(termMonths, Math.round(num(base?.bridgeLoanTermMonths, 0)));
+  const termWords = loanTermMonths > termMonths
+    ? `${loanTermMonths}-month bridge term, refinance planned at month ${termMonths}. Interest is counted only until the refinance.`
+    : `${termMonths}-month bridge term.`;
   const prepayment = firstText(base?.bridgePrepayment, gb.prepayment, x.bridgePrepayment, LENDER_DEFAULTS.bridgePrepayment);
   const extensionCount = firstSet(base?.bridgeExtensionCount, gb.extensionCount, x.bridgeExtensionCount) ?? LENDER_DEFAULTS.bridgeExtensionCount;
   const extensionMonths = pos(base?.bridgeExtensionMonths, gb.extensionMonths, x.bridgeExtensionMonths, LENDER_DEFAULTS.bridgeExtensionMonths);
@@ -807,20 +813,20 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
     {
       key: 'termAndExtension',
       label: 'Term & extension',
-      value: termMonths,
-      display: extensionCount > 0 ? `${termMonths} mo + ${extensionDisplay}` : `${termMonths} months`,
+      value: loanTermMonths,
+      display: extensionCount > 0 ? `${loanTermMonths} mo + ${extensionDisplay}` : `${loanTermMonths} months`,
       overlay: [
         extensionCount > 0
-          ? `${termMonths}-month bridge term with ${extensionCount} ${extensionCount === 1 ? 'extension' : 'extensions'} of ${extensionMonths} months at ${extensionFeePct}%.`
-          : `${termMonths}-month bridge term.`,
+          ? `${termWords} ${extensionCount} ${extensionCount === 1 ? 'extension' : 'extensions'} of ${extensionMonths} months at ${extensionFeePct}%.`
+          : termWords,
       ],
       items: [
         {
           key: 'term',
           label: 'Loan term',
-          value: termMonths,
-          display: `${termMonths} months`,
-          overlay: [`${termMonths}-month bridge term.`],
+          value: loanTermMonths,
+          display: `${loanTermMonths} months`,
+          overlay: [termWords],
         },
         {
           key: 'extension',
@@ -1093,6 +1099,7 @@ export function buildLenderPackage({ deal = null, plan = null, base = {}, offer 
     deferredMonths,
     deferredInterest,
     termMonths,
+    loanTermMonths,
     prepayment,
     extension: {
       count: extensionCount,
