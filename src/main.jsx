@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App.jsx';
+import OilgateFamilyFooter from './components/OilgateFamilyFooter.jsx';
 import { SITE_KIND } from './lib/site.js';
 import { isAllowedFrameParent, isSelfFramed } from './lib/frameAuth.js';
 import { installNumberInputGuard } from './lib/numberInputGuard.js';
@@ -32,5 +33,10 @@ if (framed && !allowedFramedOwner && !selfFramed) {
   if (SITE_KIND === 'owner') root.replaceChildren();
   else root.textContent = 'Open this page directly.';
 } else {
-  createRoot(root).render(<StrictMode><App framedOwner={allowedFramedOwner} /></StrictMode>);
+  createRoot(root).render(
+    <StrictMode>
+      <App framedOwner={allowedFramedOwner} />
+      {SITE_KIND !== 'owner' && <OilgateFamilyFooter />}
+    </StrictMode>,
+  );
 }
