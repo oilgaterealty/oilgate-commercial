@@ -21,7 +21,7 @@ import MyPageLink from './components/MyPageLink.jsx';
 import NamePrompt, { sessionName } from './components/NamePrompt.jsx';
 
 const OpenViewer =
-  import.meta.env.VITE_SITE_KIND === 'seller' || import.meta.env.VITE_SITE_KIND === 'owner'
+  import.meta.env.VITE_SITE_KIND === 'owner'
     ? null
     : lazy(() => import('./views/OpenViewer.jsx'));
 

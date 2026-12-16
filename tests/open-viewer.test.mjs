@@ -236,7 +236,7 @@ test('route parser and site helpers distinguish open viewer tokens from owner pr
   assert.equal(openViewerUrl('charlotte', token), `${GUEST_SITE}#/d/charlotte/view/${token}`);
   assert.equal(openViewerAllowed('public'), true);
   assert.equal(openViewerAllowed(''), true);
-  assert.equal(openViewerAllowed('seller'), false);
+  assert.equal(openViewerAllowed('seller'), true);
   assert.equal(openViewerAllowed('owner'), false);
 });
 

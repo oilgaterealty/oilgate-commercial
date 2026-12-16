@@ -37,7 +37,7 @@ export const memberPageUrl = (role, slug, lens = '') => {
 // Open viewer links: #/d/<slug>/view/<token>. 32+ URL-safe chars made server-side.
 export const isOpenViewerToken = (t) => /^[A-Za-z0-9_-]{32,128}$/.test(t || '');
 export const openViewerUrl = (slug, token) => `${GUEST_SITE}#/d/${slug}/view/${token}`;
-export const openViewerAllowed = (kind) => kind !== 'seller' && kind !== 'owner';
+export const openViewerAllowed = (kind) => kind !== 'owner';
 
 // Which roles may open their page on this build.
 export const roleAllowedHere = (kind, role) => {
