@@ -7,8 +7,8 @@ import { appendLensToHash, normalizeLenderLens, readLensFromLocation, readStored
 
 import { SITE_KIND } from '../lib/site.js';
 import { SITE_BRAND } from '../lib/dealsHome.js';
-import { POPUP_QUERY_PARAM, isPopupSignInFlow } from '../lib/frameAuth.js';
-import { ownerPopupUrl, popupProvider, startProviderSignIn } from '../lib/ogIdSignIn.js';
+import { POPUP_QUERY_PARAM, claimPopupFlow, isPopupSignInFlow } from '../lib/frameAuth.js';
+import { hasCallbackParams, popupProvider, startProviderSignIn } from '../lib/ogIdSignIn.js';
 
 // The one OG-ID login card, in this site's colors with its own logo (served from this site).
 export const COMMERCIAL_THEME = ogIdLoginTheme({
@@ -22,9 +22,11 @@ export const COMMERCIAL_THEME = ogIdLoginTheme({
   primary: '#14213d',
 });
 
-// The owner's private site only signs in people who already have an account. The shared and
-// seller sites let a visitor's first sign-in create one (then the role and name steps follow).
-export const EMAIL_CREATES_ACCOUNT = SITE_KIND !== 'owner';
+// Only the shared (public) and seller sites let a visitor's first sign-in create an account (then
+// the role and name steps follow). Every other build, including the owner's private site and a
+// build with no site kind set, only signs in people who already have one.
+export const emailCreatesAccount = (kind) => /^(?:public|seller)$/.test(kind || '');
+export const EMAIL_CREATES_ACCOUNT = emailCreatesAccount(SITE_KIND);
 
 const redirect = (lens = '') => {
   const base = window.location.origin + window.location.pathname;
@@ -96,7 +98,11 @@ export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '
     setError(''); setState('');
     // The owner site inside its allowed parent frame: the existing popup signs in, opened
     // straight from the click so the browser allows it.
-    if (framedOwnerPopup) { framedOwnerPopup(ownerPopupUrl(kind)); return; }
+    if (framedOwnerPopup) {
+      const message = framedOwnerPopup(kind);
+      if (message) setError(message);
+      return;
+    }
     if (requestingAccess && role) saveRequestRole(role);
     remember(activeLens);
     setBusy(true);
@@ -105,11 +111,12 @@ export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '
     });
   };
 
-  // In the owner popup this site opened: start the chosen sign-in by itself.
+  // In the owner popup this site opened (its opener is this same site): claim the one-time flow id,
+  // then start the chosen sign-in by itself. A foreign link claims nothing and starts nothing.
   useEffect(() => {
-    if (autoStarted.current || framedOwnerPopup || SITE_KIND !== 'owner' || !isPopupSignInFlow(window)) return;
+    if (autoStarted.current || framedOwnerPopup || SITE_KIND !== 'owner' || hasCallbackParams(window)) return;
     const kind = popupProvider(window);
-    if (!kind) return;
+    if (!kind || !claimPopupFlow(window)) return;
     autoStarted.current = true;
     provider(kind);
   }, []);

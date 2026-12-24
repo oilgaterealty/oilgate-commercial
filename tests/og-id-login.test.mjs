@@ -47,7 +47,8 @@ test('OG-ID is Supabase provider custom:oilgate; Google is google', () => {
 });
 
 test('owner site never creates accounts and answers the same; public sites create them', () => {
-  assert.match(signIn, /export const EMAIL_CREATES_ACCOUNT = SITE_KIND !== 'owner';/);
+  assert.match(signIn, /export const emailCreatesAccount = \(kind\) => \/\^\(\?:public\|seller\)\$\/\.test\(kind \|\| ''\);/);
+  assert.match(signIn, /export const EMAIL_CREATES_ACCOUNT = emailCreatesAccount\(SITE_KIND\);/);
   assert.match(signIn, /shouldCreateUser: EMAIL_CREATES_ACCOUNT/);
   assert.match(signIn, /!otpError \|\| \(otpError\.status && otpError\.status < 500\)/);
   assert.match(signIn, /If that email has an account, a sign-in link is on its way\./);
@@ -77,8 +78,8 @@ test('same window: top level navigates itself, same-site frame navigates the top
 
 test('framed owner popup carries the chosen provider and only starts for this site', () => {
   const win = { location: { origin: 'https://o.test', pathname: '/' } };
-  assert.equal(ownerPopupUrl('google', win), 'https://o.test/?popup_signin=1&provider=google');
-  assert.equal(ownerPopupUrl('bogus', win), 'https://o.test/?popup_signin=1&provider=oilgate');
+  assert.equal(ownerPopupUrl('google', 'f1', win), 'https://o.test/?popup_signin=1&provider=google&flow=f1');
+  assert.equal(ownerPopupUrl('bogus', 'f2', win), 'https://o.test/?popup_signin=1&provider=oilgate&flow=f2');
   const mine = { location: { origin: 'https://o.test', search: '?popup_signin=1&provider=oilgate' }, opener: { location: { origin: 'https://o.test' } } };
   assert.equal(popupProvider(mine), 'oilgate');
   const other = { location: { origin: 'https://o.test', search: '?popup_signin=1&provider=oilgate' }, opener: { location: { get origin() { throw new Error('x'); } } } };

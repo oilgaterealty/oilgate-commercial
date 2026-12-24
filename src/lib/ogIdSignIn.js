@@ -60,10 +60,22 @@ export async function startProviderSignIn(client, kind, redirectTo) {
   return '';
 }
 
-// The owner site inside its allowed parent frame: the popup address for one provider.
-export function ownerPopupUrl(kind, win = window) {
+// The owner site inside its allowed parent frame: the popup address for one provider, carrying
+// the one-time flow id the framed page waits for.
+export function ownerPopupUrl(kind, flow, win = window) {
   const provider = OG_ID_PROVIDERS.includes(kind) ? kind : 'oilgate';
-  return `${win.location.origin}${win.location.pathname}?${POPUP_QUERY_PARAM}=1&provider=${provider}`;
+  return `${win.location.origin}${win.location.pathname}?${POPUP_QUERY_PARAM}=1&provider=${provider}&flow=${encodeURIComponent(flow)}`;
+}
+
+// True when the address is the provider's way back (code or token): never restart a sign-in then.
+export function hasCallbackParams(win = window) {
+  try {
+    const params = new URLSearchParams(win.location.search || '');
+    const hash = win.location.hash || '';
+    return params.has('code') || params.has('error') || hash.includes('access_token=') || hash.includes('error=');
+  } catch {
+    return false;
+  }
 }
 
 // The provider a popup was opened for, only when this site's own page opened it (another site can
