@@ -13,6 +13,7 @@ import RequestAccess from './views/RequestAccess.jsx';
 import Shell, { Card, Empty } from './components/Shell.jsx';
 import MyPageLink from './components/MyPageLink.jsx';
 import NamePrompt, { sessionName } from './components/NamePrompt.jsx';
+import OilgateFamilyFooter from './components/OilgateFamilyFooter.jsx';
 
 const OpenViewer =
   import.meta.env.VITE_SITE_KIND === 'owner'
@@ -69,49 +70,53 @@ export default function App({ framedOwner = false }) {
     return () => { cancelled = true; };
   }, [userId]);
 
-  if (!configured) return <Shell><p className="text-ink-soft">This site isn't connected to its database yet.</p></Shell>;
-  if (route.name === 'open-viewer') {
-    if (!openViewerAllowed(SITE_KIND) || !OpenViewer) return <Closed text="Open the link you were sent." />;
-    return (
-      <Suspense fallback={<Shell><p className="text-ink-soft">Loading…</p></Shell>}>
-        <OpenViewer slug={route.slug} token={route.token} tab={route.tab} />
-      </Suspense>
-    );
-  }
-  if (session === undefined) return <Shell><p className="text-ink-soft">Loading…</p></Shell>;
-  if (!session) {
-    if (framedOwner) {
-      // Inside the allowed parent frame: the same OG-ID card; its buttons open the sign-in popup
-      // (popup_signin=1, the chosen provider and a one-time flow id). Only the session answering
-      // that flow is accepted. Returns an error message when the popup was blocked.
-      const openPopup = (kind) => {
-        popupRef.current?.stop();
-        const opened = openOwnerPopup({
-          buildUrl: (flow) => ownerPopupUrl(kind, flow),
-          onSession: (tokens) => { supabase.auth.setSession(tokens); },
-        });
-        popupRef.current = opened.ok ? opened : null;
-        return opened.error;
-      };
-      return <SignIn canRequestAccess={false} requestingAccess={false} urlLens={urlLens} framedOwnerPopup={openPopup} />;
+  const showingSignIn = configured && route.name !== 'open-viewer' && session === null;
+  const content = (() => {
+    if (!configured) return <Shell><p className="text-ink-soft">This site isn't connected to its database yet.</p></Shell>;
+    if (route.name === 'open-viewer') {
+      if (!openViewerAllowed(SITE_KIND) || !OpenViewer) return <Closed text="Open the link you were sent." />;
+      return (
+        <Suspense fallback={<Shell><p className="text-ink-soft">Loading…</p></Shell>}>
+          <OpenViewer slug={route.slug} token={route.token} tab={route.tab} />
+        </Suspense>
+      );
     }
-    return <SignIn canRequestAccess={rules.guestsAllowed && requestAccessAllowed(SITE_KIND) && route.name !== 'join'} requestingAccess={route.name === 'request-access' && rules.guestsAllowed && requestAccessAllowed(SITE_KIND)} urlLens={urlLens} />;
-  }
-  if (isOwner === undefined) return <Shell session={session}><p className="text-ink-soft">Loading…</p></Shell>;
-  if (isOwner && !rules.ownerAllowed) return <Closed session={session} text="You’re signed in as the buyer. Your page opens only at your private address." />;
-  if (!isOwner && !rules.guestsAllowed) {
-    return (
-      <Shell session={session} head={<h1 className="font-display text-3xl font-semibold">Wrong address</h1>}>
-        <MyPageLink session={session} fallback="This email hasn’t been given access yet. If you were just approved, use the link in your approval email." />
-      </Shell>
-    );
-  }
-  if (!isOwner && !sessionName(session) && !namedNow) return <NamePrompt session={session} onDone={setNamedNow} />;
-  if (!isOwner && rules.guestsAllowed && requestAccessAllowed(SITE_KIND) && route.name === 'request-access') return <RequestAccess key={session.user.id} session={session} urlLens={urlLens} />;
-  if (route.name === 'join') return <Join token={route.token} session={session} urlLens={urlLens} />;
-  return route.name === 'deal'
-    ? <DealRoom key={`${session.user.id}:${route.slug}`} slug={route.slug} tab={route.tab} sub={route.sub} session={session} urlLens={urlLens} />
-    : <Home session={session} urlLens={urlLens} />;
+    if (session === undefined) return <Shell><p className="text-ink-soft">Loading…</p></Shell>;
+    if (!session) {
+      if (framedOwner) {
+        // Inside the allowed parent frame: the same OG-ID card; its buttons open the sign-in popup
+        // (popup_signin=1, the chosen provider and a one-time flow id). Only the session answering
+        // that flow is accepted. Returns an error message when the popup was blocked.
+        const openPopup = (kind) => {
+          popupRef.current?.stop();
+          const opened = openOwnerPopup({
+            buildUrl: (flow) => ownerPopupUrl(kind, flow),
+            onSession: (tokens) => { supabase.auth.setSession(tokens); },
+          });
+          popupRef.current = opened.ok ? opened : null;
+          return opened.error;
+        };
+        return <SignIn canRequestAccess={false} requestingAccess={false} urlLens={urlLens} framedOwnerPopup={openPopup} />;
+      }
+      return <SignIn canRequestAccess={rules.guestsAllowed && requestAccessAllowed(SITE_KIND) && route.name !== 'join'} requestingAccess={route.name === 'request-access' && rules.guestsAllowed && requestAccessAllowed(SITE_KIND)} urlLens={urlLens} />;
+    }
+    if (isOwner === undefined) return <Shell session={session}><p className="text-ink-soft">Loading…</p></Shell>;
+    if (isOwner && !rules.ownerAllowed) return <Closed session={session} text="You’re signed in as the buyer. Your page opens only at your private address." />;
+    if (!isOwner && !rules.guestsAllowed) {
+      return (
+        <Shell session={session} head={<h1 className="font-display text-3xl font-semibold">Wrong address</h1>}>
+          <MyPageLink session={session} fallback="This email hasn’t been given access yet. If you were just approved, use the link in your approval email." />
+        </Shell>
+      );
+    }
+    if (!isOwner && !sessionName(session) && !namedNow) return <NamePrompt session={session} onDone={setNamedNow} />;
+    if (!isOwner && rules.guestsAllowed && requestAccessAllowed(SITE_KIND) && route.name === 'request-access') return <RequestAccess key={session.user.id} session={session} urlLens={urlLens} />;
+    if (route.name === 'join') return <Join token={route.token} session={session} urlLens={urlLens} />;
+    return route.name === 'deal'
+      ? <DealRoom key={`${session.user.id}:${route.slug}`} slug={route.slug} tab={route.tab} sub={route.sub} session={session} urlLens={urlLens} />
+      : <Home session={session} urlLens={urlLens} />;
+  })();
+  return SITE_KIND === 'owner' || showingSignIn ? content : <>{content}<OilgateFamilyFooter /></>;
 }
 
 function Closed({ session, text }) {

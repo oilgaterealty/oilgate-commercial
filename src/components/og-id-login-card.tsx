@@ -10,13 +10,61 @@
 // (class prefix "ogl-") rendered through React's <style> hoisting, so the file works in any
 // React 19 app. Presentational only: no auth logic lives here. The page passes handlers, a busy
 // flag, notices and an optional email form; it keeps every redirect and access check itself.
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { OgIdInstallButton } from "./og-id-install";
 
 /** Where the shared brand logos are served. Every Oilgate app loads them from here. */
 export const OG_ID_BRAND_ORIGIN = "https://oilgateai.com";
 export const OG_ID_PRIVACY_URL = "https://oilgateai.com/privacy";
 export const OG_ID_TERMS_URL = "https://oilgateai.com/terms";
+
+export type OgIdParentBrand = "crew" | "ai" | "realty" | "commercial" | "vr";
+
+/** Real logo files from public/brand/logos/ only. "-dark" variants are white for dark cards. */
+export const OG_ID_PARENT_LOGOS: Readonly<
+  Record<OgIdParentBrand, { name: string; lightSrc: string; darkSrc: string }>
+> = {
+  crew: {
+    name: "Oilgate Crew",
+    lightSrc: "/brand/logos/crew-mark.png",
+    darkSrc: "/brand/logos/crew-mark-dark.png",
+  },
+  ai: {
+    name: "Oilgate AI",
+    lightSrc: "/brand/logos/ai-mark.png",
+    darkSrc: "/brand/logos/ai-mark.png",
+  },
+  realty: {
+    name: "Oilgate Realty",
+    lightSrc: "/brand/logos/realty-mark.png",
+    darkSrc: "/brand/logos/realty-mark-dark.png",
+  },
+  commercial: {
+    name: "Oilgate Commercial",
+    lightSrc: "/brand/logos/commercial-mark.png",
+    darkSrc: "/brand/logos/commercial-mark.png",
+  },
+  vr: {
+    name: "Oilgate Vacation Rentals",
+    lightSrc: "/brand/logos/vr-mark.png",
+    darkSrc: "/brand/logos/vr-mark-dark.png",
+  },
+};
+
+export function defaultParentsForTheme(themeKey: string): readonly OgIdParentBrand[] {
+  return themeKey === "realty" ? ["crew", "realty"] : ["crew", "ai"];
+}
+
+export function isDarkCardColor(cardBg: string): boolean {
+  const clean = /^#([0-9a-f]{6})$/i.exec(cardBg.trim());
+  if (!clean) return false;
+  const hex = clean[1];
+  const r = Number.parseInt(hex.slice(0, 2), 16);
+  const g = Number.parseInt(hex.slice(2, 4), 16);
+  const b = Number.parseInt(hex.slice(4, 6), 16);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 140;
+}
 
 /**
  * TEMPORARY OG-ID logo (a fingerprint). The owner will design the real one: swap it here and
@@ -247,6 +295,10 @@ const CSS = `
 .ogl-footer-links{margin:10px 0 0;font-size:13px;line-height:20px;color:var(--ogl-muted)}
 .ogl-footer-links a{color:var(--ogl-muted);text-decoration:underline;text-underline-offset:2px;display:inline-block;padding:2px 4px;border-radius:4px}
 .ogl-footer-links a:hover{color:var(--ogl-ink)}
+.ogl-install{margin-top:14px;display:flex;justify-content:center}
+.ogl-parents{margin-top:12px;padding-top:12px;border-top:1px solid var(--ogl-border);display:flex;flex-wrap:nowrap;align-items:center;justify-content:center;gap:10px}
+.ogl-parent-img{display:block;height:22px;width:auto;max-width:104px;object-fit:contain;flex:0 1 auto}
+.ogl-parent-x{color:#C9A227;font:600 11px/1 ${SYSTEM_SANS};user-select:none;flex:none}
 .ogl-page :focus-visible{outline:3px solid var(--ogl-focus);outline-offset:2px}
 .ogl-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 @media (prefers-reduced-motion:reduce){.ogl-page *{transition:none!important;animation:none!important}}
@@ -313,7 +365,54 @@ type ShellProps = {
   testId?: string;
   /** "wide" (560px) only for content pages such as the OG-ID account page. Sign-in stays 400px. */
   size?: "default" | "wide";
+  /** Parent-company marks at the foot of the card (max 3). null hides the row; omitted uses the theme default. */
+  parents?: readonly OgIdParentBrand[] | null;
 };
+
+function ParentLogoRow({
+  parents,
+  dark,
+  brandOrigin,
+}: {
+  parents: readonly OgIdParentBrand[];
+  dark: boolean;
+  brandOrigin: string;
+}) {
+  const [failed, setFailed] = useState<readonly string[]>([]);
+  const visible = [...new Set(parents)]
+    .filter((key) => key in OG_ID_PARENT_LOGOS && !failed.includes(key))
+    .slice(0, 3);
+
+  if (visible.length === 0) return null;
+
+  return (
+    <div className="ogl-parents" data-testid="ogl-parents" role="list" aria-label="Oilgate family">
+      {visible.map((key, index) => {
+        const brand = OG_ID_PARENT_LOGOS[key];
+        const src = resolveSrc(dark ? brand.darkSrc : brand.lightSrc, brandOrigin);
+        return (
+          <Fragment key={key}>
+            {index > 0 ? (
+              <span className="ogl-parent-x" aria-hidden="true">
+                {"\u00D7"}
+              </span>
+            ) : null}
+            <img
+              className="ogl-parent-img"
+              role="listitem"
+              src={src}
+              alt={brand.name}
+              height={22}
+              onError={() =>
+                setFailed((prev) => (prev.includes(key) ? prev : [...prev, key]))
+              }
+            />
+          </Fragment>
+        );
+      })}
+    </div>
+  );
+}
 
 function LogoAndName({ theme, appName, preview, brandOrigin }: { theme: OgIdLoginTheme; appName: string; preview: boolean; brandOrigin: string }) {
   const [logoFailed, setLogoFailed] = useState(false);
@@ -380,10 +479,13 @@ export function OgIdLoginShell({
   termsHref = OG_ID_TERMS_URL,
   testId,
   size = "default",
+  parents,
 }: ShellProps) {
   const theme = resolveTheme(themeIn);
   const name = appName ?? theme.appName;
   const Card = preview ? "section" : "main";
+  const resolvedParents = parents === undefined ? defaultParentsForTheme(theme.key) : parents;
+  const darkCard = isDarkCardColor(theme.cardBg);
   return (
     <div
       className="ogl-page"
@@ -409,6 +511,9 @@ export function OgIdLoginShell({
           <p className="ogl-footer-links">
             <a href={privacyHref}>Privacy</a> {"\u00B7"} <a href={termsHref}>Terms</a>
           </p>
+          {resolvedParents && resolvedParents.length > 0 ? (
+            <ParentLogoRow parents={resolvedParents} dark={darkCard} brandOrigin={brandOrigin} />
+          ) : null}
         </footer>
       </Card>
     </div>
@@ -424,6 +529,8 @@ export type OgIdLoginCardProps = ShellProps & {
   onGoogle?: () => void;
   /** The app's email box and its "Email Me a Sign-In Link" button. Always visible, never a password. */
   emailSlot?: ReactNode;
+  /** Shows the permanent Install App control (default true). Pass false on consent/callback pages. */
+  showInstall?: boolean;
 };
 
 /** The shared login card. Same structure, sizes and wording in every app; colors come from the theme. */
@@ -432,11 +539,13 @@ export function OgIdLoginCard({
   onOgId,
   onGoogle,
   emailSlot,
+  showInstall = true,
   children,
   ...shell
 }: OgIdLoginCardProps) {
   const theme = resolveTheme(shell.theme);
   const preview = shell.preview ?? false;
+  const name = shell.appName ?? theme.appName;
   const showOgId = theme.ogIdButton !== false;
   const press = (fn?: () => void) => () => {
     if (preview || busy) return;
@@ -469,6 +578,11 @@ export function OgIdLoginCard({
         </>
       ) : null}
       {children ? <div className="ogl-extra">{children}</div> : null}
+      {showInstall ? (
+        <div className="ogl-install">
+          <OgIdInstallButton preview={preview} appName={name} />
+        </div>
+      ) : null}
     </OgIdLoginShell>
   );
 }

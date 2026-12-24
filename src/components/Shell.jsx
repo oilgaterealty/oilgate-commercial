@@ -4,6 +4,7 @@ import { buyerTag, sellerTag, viewingRole } from '../lib/people.js';
 import { supabase } from '../lib/supabase.js';
 import { GLOSSARY, abbrLines } from '../lib/glossary.js';
 import { DictatedField } from './Dictation.jsx';
+import { OgIdInstallButton } from './og-id-install.tsx';
 
 // One compact top row: street + city/state on the left, gear/role + sign out on the right. No brand bar.
 export default function Shell({ children, session, head, role, wide, headerAction = null }) {
@@ -30,6 +31,9 @@ export function Account({ session, role }) {
     <div className="flex flex-nowrap items-center gap-1.5 text-xs text-ink-soft sm:gap-2.5 sm:text-sm">
       {role && <span className="shrink-0 rounded-full bg-warm-soft px-2 py-0.5 text-[11px] font-medium text-ink sm:text-xs">{role}</span>}
       <span className="hidden max-w-[200px] truncate md:inline">{session.user.email}</span>
+      <span className="shrink-0" style={{ '--ogi-radius': '9999px' }}>
+        <OgIdInstallButton appName="Oilgate Commercial Deals" className="whitespace-nowrap" />
+      </span>
       <button className="inline-flex min-h-[36px] shrink-0 items-center whitespace-nowrap underline-offset-4 hover:underline" onClick={() => supabase.auth.signOut()}>Sign out</button>
     </div>
   );

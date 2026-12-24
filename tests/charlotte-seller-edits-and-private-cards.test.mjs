@@ -63,6 +63,7 @@ test('JumpNav renders Alt Offer as a normal pill with gold text that fills blue 
     '../lib/supabase.js': { supabase: {} },
     '../lib/glossary.js': { GLOSSARY: {}, abbrLines: () => [] },
     './Dictation.jsx': { DictatedField: (p) => React.createElement('input', p) },
+    './og-id-install.tsx': { OgIdInstallButton: () => React.createElement('button', { type: 'button' }, 'Install App') },
     '../lib/voice.js': { voiceForRole: () => ({}), translateSellerCopy: (t) => t },
   });
 

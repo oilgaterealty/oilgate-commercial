@@ -13,10 +13,14 @@ export default defineConfig(({ mode }) => {
       {
         name: 'oilgate-deals-owner-install',
         transformIndexHtml() {
-          if (VITE_SITE_KIND !== 'owner') return;
+          if (VITE_SITE_KIND === 'owner') {
+            return [
+              { tag: 'link', attrs: { rel: 'manifest', href: './deals.webmanifest' } },
+              { tag: 'link', attrs: { rel: 'icon', type: 'image/png', href: './icons/oilgate-deals-favicon-32.png?v=7', sizes: '32x32' } },
+            ];
+          }
           return [
-            { tag: 'link', attrs: { rel: 'manifest', href: './deals.webmanifest' } },
-            { tag: 'link', attrs: { rel: 'icon', type: 'image/png', href: './icons/oilgate-deals-favicon-32.png?v=7', sizes: '32x32' } },
+            { tag: 'link', attrs: { rel: 'manifest', href: './charlotte.webmanifest' } },
           ];
         },
       },

@@ -5,6 +5,7 @@ import { Card, CardTitle, Button, Field, Empty } from '../components/Shell.jsx';
 import { appendLensToHash, normalizeLenderLens, readStoredLenderLens } from '../lib/lenderLens.js';
 import { SITE_KIND, requestAccessAllowed } from '../lib/site.js';
 import { SITE_BRAND, filterDeals, formatDealLocation, sortDealsForPicker, statusLabel } from '../lib/dealsHome.js';
+import { OgIdInstallButton } from '../components/og-id-install.tsx';
 
 export default function Home({ session, urlLens = '' }) {
   const activeLens = normalizeLenderLens(urlLens) || readStoredLenderLens();
@@ -68,8 +69,22 @@ export default function Home({ session, urlLens = '' }) {
                 </button>
               )}
               {session && (
-                <div className="flex items-center gap-2.5 text-xs sm:text-sm">
+                <div className="flex items-center gap-2 text-xs sm:gap-2.5 sm:text-sm">
                   <span className="hidden max-w-[200px] truncate text-white/75 md:inline">{session.user.email}</span>
+                  <span
+                    className="shrink-0"
+                    style={{
+                      '--ogi-border': 'rgba(255,255,255,0.2)',
+                      '--ogi-bg': 'rgba(255,255,255,0.1)',
+                      '--ogi-ink': '#ffffff',
+                      '--ogi-hover': 'rgba(255,255,255,0.2)',
+                      '--ogi-hover-ink': '#ffffff',
+                      '--ogi-hover-border': 'rgba(255,255,255,0.35)',
+                      '--ogi-radius': '12px',
+                    }}
+                  >
+                    <OgIdInstallButton appName={SITE_BRAND} className="whitespace-nowrap" />
+                  </span>
                   <button
                     type="button"
                     className="inline-flex min-h-[36px] shrink-0 items-center whitespace-nowrap rounded-xl border border-white/20 bg-white/10 px-3 text-xs font-medium text-white transition hover:bg-white/20"

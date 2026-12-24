@@ -2,11 +2,12 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App.jsx';
-import OilgateFamilyFooter from './components/OilgateFamilyFooter.jsx';
+import { captureOgIdInstallPrompt } from './components/og-id-install.tsx';
 import { SITE_KIND } from './lib/site.js';
 import { isAllowedFrameParent, isSelfFramed } from './lib/frameAuth.js';
 import { installNumberInputGuard } from './lib/numberInputGuard.js';
 
+captureOgIdInstallPrompt();
 installNumberInputGuard();
 
 // Refuse to run inside another site's frame (GitHub Pages can't send a frame-blocking header).
@@ -36,7 +37,6 @@ if (framed && !allowedFramedOwner && !selfFramed) {
   createRoot(root).render(
     <StrictMode>
       <App framedOwner={allowedFramedOwner} />
-      {SITE_KIND !== 'owner' && <OilgateFamilyFooter />}
     </StrictMode>,
   );
 }

@@ -28,6 +28,7 @@ function loadShell() {
     if (spec === '../lib/people.js') return people;
     if (spec === '../lib/supabase.js') return { supabase: {} };
     if (spec === './Dictation.jsx') return { DictatedField: (p) => React.createElement('input', p) };
+    if (spec === './og-id-install.tsx') return { OgIdInstallButton: () => React.createElement('button', { type: 'button' }, 'Install App') };
     if (spec === './GlossaryTerm.jsx') return { Abbr: ({ children, term }) => children || term, GlossaryText: ({ text }) => text ?? null, normalizeGlossaryKey: (t) => t };
     if (spec === '../lib/glossary.js') return { GLOSSARY: {}, abbrLines: () => [] };
     if (spec === '../lib/voice.js') return { voiceForRole: () => ({}), translateSellerCopy: (t) => t };

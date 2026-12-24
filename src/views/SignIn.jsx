@@ -10,17 +10,24 @@ import { SITE_BRAND } from '../lib/dealsHome.js';
 import { POPUP_QUERY_PARAM, claimPopupFlow, isPopupSignInFlow } from '../lib/frameAuth.js';
 import { hasCallbackParams, popupProvider, startProviderSignIn } from '../lib/ogIdSignIn.js';
 
+const COMMERCIAL_ICON_SRC =
+  typeof window !== 'undefined'
+    ? new URL('./brand/oilgate-commercial-icon.png', window.location.href).href
+    : './brand/oilgate-commercial-icon.png';
+
 // The one OG-ID login card, in this site's colors with its own logo (served from this site).
 export const COMMERCIAL_THEME = ogIdLoginTheme({
   ...OG_ID_LOGIN_THEMES.realty,
   key: 'commercial',
   appName: SITE_BRAND,
-  logo: { kind: 'mark', src: './brand/oilgate-commercial-icon.png', alt: '' },
+  logo: { kind: 'mark', src: COMMERCIAL_ICON_SRC, alt: '' },
   name: { kind: 'text', family: '"Fraunces", ui-serif, Georgia, serif', weight: 600, size: 28 },
   pageBg: 'linear-gradient(155deg,#0f1a33 0%,#14213d 60%,#22355e 100%)',
   ink: '#14213d',
   primary: '#14213d',
 });
+
+const COMMERCIAL_PARENTS = ['crew', 'commercial', 'realty'];
 
 // Only the shared (public) and seller sites let a visitor's first sign-in create an account (then
 // the role and name steps follow). Every other build, including the owner's private site and a
@@ -151,7 +158,7 @@ export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '
     return (
       <OgIdLoginCard
         theme={COMMERCIAL_THEME}
-        brandOrigin=""
+        parents={COMMERCIAL_PARENTS}
         busy={busy || blocked}
         onOgId={() => provider('oilgate')}
         onGoogle={() => provider('google')}
@@ -175,7 +182,7 @@ export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '
   return (
     <OgIdLoginCard
       theme={COMMERCIAL_THEME}
-      brandOrigin=""
+      parents={COMMERCIAL_PARENTS}
       busy={busy}
       onOgId={() => provider('oilgate')}
       onGoogle={() => provider('google')}
