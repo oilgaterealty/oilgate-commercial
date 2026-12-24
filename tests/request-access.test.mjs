@@ -27,20 +27,20 @@ test('the picked role is stored, read back and cleared', () => {
   clearRequestRole(broken);
 });
 
-test('request page is its own step and keeps the sign-in context line', () => {
+test('request page keeps its role step, then the OG-ID card options as step 2', () => {
   const signIn = read('src/views/SignIn.jsx');
-  assert.match(signIn, /Request access<\/h1>/);
-  assert.match(signIn, /1\. Your role/);
-  assert.match(signIn, /2\. Verify your email and send/);
-  assert.match(signIn, /Sign in to see the property page you were invited to\./);
+  assert.match(signIn, /if \(requestingAccess\) \{\s*return \(\s*<OgIdLoginCard/);
+  assert.match(signIn, /1\. Your Role/);
+  assert.match(signIn, /<RoleChoice value=\{role\} onChange=\{pick\} \/>/);
+  assert.match(signIn, /2\. Verify Your Email and Send/);
+  assert.match(signIn, /busy=\{busy \|\| blocked\}/);
   const owner = read('src/views/Owner.jsx');
   assert.match(owner, /setRole\(r, e\.target\.value\)/);
 });
 
-test('sign-up asks for a name, and anyone signed in without one is asked before their page opens', () => {
+test('the name is asked once after sign-in (not on the login card), before any page opens', () => {
   const signIn = read('src/views/SignIn.jsx');
-  assert.match(signIn, /placeholder="Your name"/);
-  assert.match(signIn, /data: \{ full_name: name\.trim\(\) \}/);
+  assert.doesNotMatch(signIn, /placeholder="Your name"/);
   const app = read('src/App.jsx');
   assert.match(app, /!isOwner && !sessionName\(session\) && !namedNow\) return <NamePrompt/);
   const mig = read('supabase/migrations/0063_name_only_invites.sql');

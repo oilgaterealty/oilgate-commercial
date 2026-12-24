@@ -4,7 +4,6 @@ import { useHashRoute } from './lib/useHashRoute.js';
 import { SITE_KIND, siteRules, requestAccessAllowed, openViewerAllowed } from './lib/site.js';
 import { readLensFromLocation, saveStoredLenderLens } from './lib/lenderLens.js';
 import {
-  POPUP_QUERY_PARAM,
   clearPopupSignInFlow,
   deliverPopupSession,
   isPopupSignInFlow,
@@ -16,7 +15,7 @@ import Home from './views/Home.jsx';
 import DealRoom from './views/DealRoom.jsx';
 import Join from './views/Join.jsx';
 import RequestAccess from './views/RequestAccess.jsx';
-import Shell, { Button, Card, Empty } from './components/Shell.jsx';
+import Shell, { Card, Empty } from './components/Shell.jsx';
 import MyPageLink from './components/MyPageLink.jsx';
 import NamePrompt, { sessionName } from './components/NamePrompt.jsx';
 
@@ -90,19 +89,12 @@ export default function App({ framedOwner = false }) {
   if (session === undefined) return <Shell><p className="text-ink-soft">Loading…</p></Shell>;
   if (!session) {
     if (framedOwner) {
-      const openPopup = () => {
-        const target = `${window.location.origin}${window.location.pathname}?${POPUP_QUERY_PARAM}=1`;
+      // Inside the allowed parent frame: the same OG-ID card; its buttons open the sign-in popup
+      // (popup_signin=1 plus the chosen provider), which hands the session back below.
+      const openPopup = (target) => {
         popupRef.current = window.open(target, 'og-owner-signin', 'popup=yes,width=500,height=640');
       };
-      return (
-        <Shell>
-          <div className="mx-auto max-w-xs pt-12">
-            <Card className="flex justify-center">
-              <Button onClick={openPopup}>Sign in</Button>
-            </Card>
-          </div>
-        </Shell>
-      );
+      return <SignIn canRequestAccess={false} requestingAccess={false} urlLens={urlLens} framedOwnerPopup={openPopup} />;
     }
     return <SignIn canRequestAccess={rules.guestsAllowed && requestAccessAllowed(SITE_KIND) && route.name !== 'join'} requestingAccess={route.name === 'request-access' && rules.guestsAllowed && requestAccessAllowed(SITE_KIND)} urlLens={urlLens} />;
   }

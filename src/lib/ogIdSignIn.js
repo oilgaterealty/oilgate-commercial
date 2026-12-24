@@ -1,0 +1,80 @@
+// OG-ID sign-in: "Continue With OG-ID" (Supabase provider custom:oilgate) and "Continue With
+// Google", in the same window. Same method as oilgate-realty-os (src/app/AuthContext.tsx,
+// src/lib/og-id-kit.ts):
+// - Top level: Supabase leaves this page and comes back to it.
+// - Inside a frame of this same site (the Oilgate Phone View): the TOP window goes to sign-in,
+//   in the same browser tab (Google refuses to load inside a frame). The PKCE verifier is saved
+//   in this origin's storage, which the top window shares.
+// - The owner site inside its allowed parent frame keeps its existing popup (frameAuth.js); the
+//   popup starts the chosen sign-in by itself (see SignIn.jsx) and hands the session back.
+// OG-ID never grants access: the owner check and each role's own rules still decide.
+import { POPUP_QUERY_PARAM } from './frameAuth.js';
+
+export const OG_ID_PROVIDERS = ['oilgate', 'google'];
+
+export const supabaseProvider = (kind) => (kind === 'oilgate' ? 'custom:oilgate' : 'google');
+
+function framed(win) {
+  try {
+    return win.self !== win.top;
+  } catch {
+    return true;
+  }
+}
+
+// The window a sign-in should navigate: this window at top level, the outer window when every
+// frame above is this same site, null inside another site's frame.
+export function signInWindow(win = window) {
+  if (!framed(win)) return win;
+  try {
+    let outer = win;
+    while (outer !== outer.parent) {
+      outer = outer.parent;
+      if (outer.location.origin !== win.location.origin) return null;
+    }
+    if (outer !== win) return outer;
+  } catch {
+    // The outer window is another site.
+  }
+  return null;
+}
+
+// Starts a provider sign-in. Returns an error message, or '' when it started.
+export async function startProviderSignIn(client, kind, redirectTo) {
+  const target = signInWindow();
+  if (!target) return 'Open this page directly to sign in.';
+  const inFrame = target !== window;
+  const { data, error } = await client.auth.signInWithOAuth({
+    provider: supabaseProvider(kind),
+    options: {
+      redirectTo,
+      ...(kind === 'google' ? { queryParams: { prompt: 'select_account' } } : {}),
+      ...(inFrame ? { skipBrowserRedirect: true } : {}),
+    },
+  });
+  if (error) return kind === 'google' ? 'Google sign-in isn’t available yet. Use the email link below.' : 'OG-ID sign-in isn’t available yet. Use the email link below.';
+  if (inFrame) {
+    if (!data?.url) return 'Sign-in could not start. Try again.';
+    target.location.assign(data.url);
+  }
+  return '';
+}
+
+// The owner site inside its allowed parent frame: the popup address for one provider.
+export function ownerPopupUrl(kind, win = window) {
+  const provider = OG_ID_PROVIDERS.includes(kind) ? kind : 'oilgate';
+  return `${win.location.origin}${win.location.pathname}?${POPUP_QUERY_PARAM}=1&provider=${provider}`;
+}
+
+// The provider a popup was opened for, only when this site's own page opened it (another site can
+// open the address too, but reading its opener's origin then throws).
+export function popupProvider(win = window) {
+  try {
+    const raw = new URLSearchParams(win.location.search).get('provider');
+    if (!OG_ID_PROVIDERS.includes(raw)) return '';
+    if (!win.opener || win.opener.location.origin !== win.location.origin) return '';
+    return raw;
+  } catch {
+    return '';
+  }
+}

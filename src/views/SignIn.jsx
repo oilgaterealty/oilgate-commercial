@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
-import Shell, { Card, Button, Field, InfoTip } from '../components/Shell.jsx';
+import { OG_ID_LOGIN_THEMES, OgIdLoginCard, OgIdLoginNotice, ogIdLoginTheme } from '../components/og-id-login-card.tsx';
 import RoleChoice from '../components/RoleChoice.jsx';
 import { readRequestRole, saveRequestRole } from '../lib/requestRoles.js';
 import { appendLensToHash, normalizeLenderLens, readLensFromLocation, readStoredLenderLens, saveStoredLenderLens } from '../lib/lenderLens.js';
@@ -8,6 +8,23 @@ import { appendLensToHash, normalizeLenderLens, readLensFromLocation, readStored
 import { SITE_KIND } from '../lib/site.js';
 import { SITE_BRAND } from '../lib/dealsHome.js';
 import { POPUP_QUERY_PARAM, isPopupSignInFlow } from '../lib/frameAuth.js';
+import { ownerPopupUrl, popupProvider, startProviderSignIn } from '../lib/ogIdSignIn.js';
+
+// The one OG-ID login card, in this site's colors with its own logo (served from this site).
+export const COMMERCIAL_THEME = ogIdLoginTheme({
+  ...OG_ID_LOGIN_THEMES.realty,
+  key: 'commercial',
+  appName: SITE_BRAND,
+  logo: { kind: 'mark', src: './brand/oilgate-commercial-icon.png', alt: '' },
+  name: { kind: 'text', family: '"Fraunces", ui-serif, Georgia, serif', weight: 600, size: 28 },
+  pageBg: 'linear-gradient(155deg,#0f1a33 0%,#14213d 60%,#22355e 100%)',
+  ink: '#14213d',
+  primary: '#14213d',
+});
+
+// The owner's private site only signs in people who already have an account. The shared and
+// seller sites let a visitor's first sign-in create one (then the role and name steps follow).
+export const EMAIL_CREATES_ACCOUNT = SITE_KIND !== 'owner';
 
 const redirect = (lens = '') => {
   const base = window.location.origin + window.location.pathname;
@@ -23,13 +40,40 @@ const remember = (lens = '') => {
   if (lens) saveStoredLenderLens(lens);
 };
 
-export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '' }) {
+// The email box: always visible, never a password.
+function EmailBox({ email, setEmail, onSubmit, disabled }) {
+  return (
+    <form className="ogl-form" onSubmit={onSubmit} noValidate>
+      <label className="ogl-label" htmlFor="signin-email">
+        <span className="ogl-sr">Email</span>
+        <input
+          id="signin-email"
+          className="ogl-input"
+          name="email"
+          type="email"
+          autoComplete="email"
+          placeholder="Email address"
+          value={email}
+          disabled={disabled}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+        />
+      </label>
+      <button type="submit" className="ogl-btn ogl-btn--second" disabled={disabled}>Email Me a Sign-In Link</button>
+    </form>
+  );
+}
+
+export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '', framedOwnerPopup = null }) {
   const activeLens = normalizeLenderLens(urlLens)
     || (typeof window !== 'undefined' ? readLensFromLocation(window.location.hash, window.location.search) : '')
     || readStoredLenderLens();
+  // Never prefilled: no email address is shown to a signed-out visitor.
   const [email, setEmail] = useState('');
-  const [name, setName] = useState('');
   const [state, setState] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const autoStarted = useRef(false);
   const [role, setRole] = useState(() => {
     if (!requestingAccess) return '';
     const stored = readRequestRole();
@@ -47,83 +91,91 @@ export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '
 
   const pick = (r) => { setRole(r); saveRequestRole(r); };
 
-  const google = async () => {
+  const provider = (kind) => {
     if (blocked) return;
+    setError(''); setState('');
+    // The owner site inside its allowed parent frame: the existing popup signs in, opened
+    // straight from the click so the browser allows it.
+    if (framedOwnerPopup) { framedOwnerPopup(ownerPopupUrl(kind)); return; }
     if (requestingAccess && role) saveRequestRole(role);
     remember(activeLens);
-    const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirect(activeLens) } });
-    if (error) setState('Google sign-in isn’t available yet. Use the email link below.');
+    setBusy(true);
+    void startProviderSignIn(supabase, kind, redirect(activeLens)).then((message) => {
+      if (message) { setError(message); setBusy(false); }
+    });
   };
+
+  // In the owner popup this site opened: start the chosen sign-in by itself.
+  useEffect(() => {
+    if (autoStarted.current || framedOwnerPopup || SITE_KIND !== 'owner' || !isPopupSignInFlow(window)) return;
+    const kind = popupProvider(window);
+    if (!kind) return;
+    autoStarted.current = true;
+    provider(kind);
+  }, []);
+
   const link = async (e) => {
     e.preventDefault();
     if (blocked) return;
+    const trimmed = email.trim();
+    if (!trimmed) { setError('Enter your email address.'); return; }
     if (requestingAccess && role) saveRequestRole(role);
     remember(activeLens);
-    setState('Sending…');
-    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: redirect(activeLens), shouldCreateUser: true, data: { full_name: name.trim() } } });
-    setState(error ? 'That link couldn’t be sent. Try again in a minute.' : 'Check your email for the link.');
+    setBusy(true); setError(''); setState('');
+    const { error: otpError } = await supabase.auth.signInWithOtp({ email: trimmed, options: { emailRedirectTo: redirect(activeLens), shouldCreateUser: EMAIL_CREATES_ACCOUNT } });
+    setBusy(false);
+    // Same answer whether or not the account exists, so nobody can look up who has one.
+    if (!otpError || (otpError.status && otpError.status < 500)) {
+      setEmail('');
+      setState(EMAIL_CREATES_ACCOUNT ? 'Check your email for the link.' : 'If that email has an account, a sign-in link is on its way.');
+      return;
+    }
+    setError('That link couldn’t be sent. Try again in a minute.');
   };
 
-  const signInButtons = (
+  const statusNotices = (
     <>
-      <Button className="w-full" onClick={google} disabled={blocked}>
-        {requestingAccess ? 'Send request with Google' : 'Continue with Google'}
-      </Button>
-      <div className="flex items-center gap-3 text-xs text-ink-soft"><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></div>
-      <form onSubmit={link} className="space-y-3">
-        <Field required autoComplete="name" maxLength={120} placeholder="Your name" value={name} disabled={blocked} onChange={(e) => setName(e.target.value)} />
-        <Field type="email" required placeholder="you@email.com" value={email} disabled={blocked} onChange={(e) => setEmail(e.target.value)} />
-        <Button kind="secondary" className="w-full" type="submit" disabled={blocked}>
-          {requestingAccess ? 'Email me a link to send it' : 'Email me a sign-in link'}
-        </Button>
-      </form>
-      {state && <p role="status" className="text-sm text-ink">{state}</p>}
+      {state && <OgIdLoginNotice tone="info" role="status"><span>{state}</span></OgIdLoginNotice>}
+      {error && <OgIdLoginNotice tone="error"><span>{error}</span></OgIdLoginNotice>}
     </>
-  );
-
-  const brandBanner = (
-    <div className="mb-4 overflow-hidden rounded-2xl" style={{ aspectRatio: '1536 / 346' }}>
-      {/* The logo file is shown untouched; the frame only trims its plain navy margins and rounds the corners. */}
-      <img src="./brand/oilgate-commercial-deals-header.png?v=7" alt={SITE_BRAND} width="1536" height="1024" className="block h-full w-full object-cover" style={{ objectPosition: '50% 44%' }} />
-    </div>
   );
 
   if (requestingAccess) {
     return (
-      <Shell>
-        <div className="mx-auto max-w-md pt-4">
-          {brandBanner}
-          <div className="flex items-center gap-3">
-            <h1 className="font-display text-4xl font-semibold tracking-tight">Request access</h1>
-            <InfoTip label="How to request access" lines={['Pick your role, then verify your email.']} />
-          </div>
-          <Card className="mt-5 space-y-5">
-            <section className="space-y-2">
-              <h2 className="text-sm font-semibold text-ink">1. Your role</h2>
+      <OgIdLoginCard
+        theme={COMMERCIAL_THEME}
+        brandOrigin=""
+        busy={busy || blocked}
+        onOgId={() => provider('oilgate')}
+        onGoogle={() => provider('google')}
+        notices={
+          <>
+            <section className="space-y-2" aria-labelledby="request-role">
+              <h2 id="request-role" className="text-sm font-semibold text-ink">1. Your Role</h2>
               <RoleChoice value={role} onChange={pick} />
             </section>
-            <section className={`space-y-4 transition ${blocked ? 'opacity-50' : ''}`}>
-              <h2 className="text-sm font-semibold text-ink">2. Verify your email and send</h2>
-              {signInButtons}
-            </section>
-          </Card>
-          <a className="mt-3 inline-flex text-sm font-medium underline-offset-2 hover:underline" href={appendLensToHash('#/', activeLens)}>Back to sign in</a>
-        </div>
-      </Shell>
+            <h2 className={`text-sm font-semibold text-ink ${blocked ? 'opacity-50' : ''}`}>2. Verify Your Email and Send</h2>
+            {statusNotices}
+          </>
+        }
+        emailSlot={<EmailBox email={email} setEmail={setEmail} onSubmit={link} disabled={busy || blocked} />}
+      >
+        <a className="ogl-textbtn" href={appendLensToHash('#/', activeLens)}>Back to Sign In</a>
+      </OgIdLoginCard>
     );
   }
 
   return (
-    <Shell>
-      <div className="mx-auto max-w-md pt-4">
-        {brandBanner}
-        <div className="flex items-center gap-3">
-          <h1 className="font-display text-4xl font-semibold tracking-tight">Welcome</h1>
-          <InfoTip label="Signing in" lines={['Sign in to see the property page you were invited to.']} />
-        </div>
-        <Card className="mt-5 space-y-4">{signInButtons}</Card>
-        {canRequestAccess && <a className="mt-3 inline-flex rounded-xl border border-line bg-white px-4 py-2 text-sm font-medium hover:bg-warm-soft" href={appendLensToHash('#/request-access', activeLens)}>Request access</a>}
-      </div>
-    </Shell>
+    <OgIdLoginCard
+      theme={COMMERCIAL_THEME}
+      brandOrigin=""
+      busy={busy}
+      onOgId={() => provider('oilgate')}
+      onGoogle={() => provider('google')}
+      notices={state || error ? statusNotices : null}
+      emailSlot={<EmailBox email={email} setEmail={setEmail} onSubmit={link} disabled={busy} />}
+    >
+      {canRequestAccess && <a className="ogl-textbtn" href={appendLensToHash('#/request-access', activeLens)}>Request Access</a>}
+    </OgIdLoginCard>
   );
 }

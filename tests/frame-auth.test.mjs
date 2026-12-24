@@ -98,6 +98,8 @@ test('main.jsx and App.jsx keep framed owner sign-in minimal with no hardcoded h
   const app = read('src/App.jsx');
   assert.match(main, /VITE_FRAME_PARENT/);
   assert.match(main, /window\.top !== window\.self/);
-  assert.match(app, /if \(framedOwner\)[\s\S]*<Button onClick=\{openPopup\}>Sign in<\/Button>/);
+  // Framed owner: the same OG-ID card; its buttons open the existing sign-in popup.
+  assert.match(app, /if \(framedOwner\)[\s\S]*<SignIn [^>]*framedOwnerPopup=\{openPopup\}/);
+  assert.match(app, /window\.open\(target, 'og-owner-signin'/);
   assert.doesNotMatch(app + main + read('src/lib/frameAuth.js'), /chatgpt\.site|oilgate-super-lab/i);
 });
