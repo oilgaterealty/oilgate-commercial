@@ -120,6 +120,8 @@ export function clearPopupSignInFlow(win = typeof window !== 'undefined' ? windo
 export function deliverPopupSession(session, win = typeof window !== 'undefined' ? window : null) {
   if (!win || !session?.access_token || !session?.refresh_token) return false;
   if (!hasPopupMarker(win)) return false;
+  // Already signed in here: the sign-in page never mounted, so remember the flow now.
+  claimPopupFlow(win);
   const flow = storedFlow(win);
   if (!flow) return false;
   clearPopupSignInFlow(win);

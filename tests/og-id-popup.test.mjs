@@ -154,3 +154,16 @@ test('account creation is allowlisted to the public and seller builds', async ()
   assert.equal(fn(''), false, 'unset build fails closed');
   assert.equal(fn(undefined), false);
 });
+
+test('an already signed-in popup still hands over: deliver claims the flow itself', () => {
+  const posted = [];
+  const win = {
+    location: { origin: ORIGIN, search: '?popup_signin=1&provider=oilgate&flow=f-signed-in' },
+    opener: { location: { origin: ORIGIN }, closed: false, postMessage: (m) => posted.push(m) },
+    sessionStorage: storage(),
+    close: () => {},
+    setTimeout: () => 0,
+  };
+  assert.equal(deliverPopupSession(session, win), true);
+  assert.equal(posted[0].flow, 'f-signed-in');
+});
