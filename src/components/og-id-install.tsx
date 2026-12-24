@@ -73,7 +73,8 @@ const CSS = `
 .ogi-dialog{box-sizing:border-box;width:min(380px,100%);max-height:calc(100dvh - 32px);overflow-y:auto;padding:22px 20px 18px;border-radius:16px;border:1px solid var(--ogi-dialog-border,#243241);background:var(--ogi-dialog-bg,#0B1015);color:var(--ogi-dialog-ink,#F3F6F9);font-family:${SYSTEM_SANS};box-shadow:0 24px 60px rgba(0,0,0,0.45);text-align:left}
 .ogi-dialog *,.ogi-dialog *::before,.ogi-dialog *::after{box-sizing:border-box}
 .ogi-dialog-title{margin:0;font-size:18px;line-height:1.3;font-weight:700;color:inherit}
-.ogi-steps{margin:14px 0 18px;padding-left:20px;display:grid;gap:10px;font-size:15px;line-height:1.45;color:inherit}
+.ogi-steps{margin:14px 0 18px;padding-left:22px;list-style:decimal outside;display:grid;gap:10px;font-size:15px;line-height:1.45;color:inherit}
+.ogi-steps li{display:list-item}
 .ogi-dialog-actions{display:flex;justify-content:flex-end}
 .ogi-close{appearance:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:88px;padding:0 18px;border-radius:10px;border:1px solid var(--ogi-dialog-border,#34424F);background:var(--ogi-close-bg,#15202B);color:var(--ogi-dialog-ink,#F3F6F9);font:600 15px/1.2 ${SYSTEM_SANS};cursor:pointer}
 .ogi-close:hover{filter:brightness(1.12)}
@@ -234,8 +235,7 @@ export function getInstallInstructions(
         browser,
         title: `Install ${label}`,
         steps: [
-          "Click the install icon on the right side of the address bar.",
-          "Or open the browser menu and choose Install app.",
+          "Click the install icon on the right side of the address bar, or open the browser menu and choose Install app.",
           "Click Install to confirm.",
         ],
       };
@@ -274,7 +274,7 @@ export function captureOgIdInstallPrompt(): void {
   };
 
   const onInstalled = () => {
-    state.installed = true;
+    state.installed = isInstalledApp(window);
     state.prompt = null;
     state.overlayOpen = false;
     removeFallbackDialog();
