@@ -4,6 +4,115 @@
  */
 (function () {
   if (typeof window === 'undefined' || window.__OILGATE_TELEMETRY_LOADED__) return;
+
+  // Silent on local dev, loopback, private networks, link-local, mDNS .local, and file: origins.
+  function isSilentOrigin(loc) {
+    if (!loc) return true;
+    var proto = String(loc.protocol || '').toLowerCase();
+    if (proto !== 'http:' && proto !== 'https:') return true;
+    var h = String(loc.hostname || '')
+      .toLowerCase()
+      .replace(/^\[|\]$/g, '')
+      .replace(/\.$/, '');
+    if (!h) return true;
+    if (h === 'localhost' || /\.localhost$/.test(h) || /\.local$/.test(h)) return true;
+    if (h === '0.0.0.0' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+    if (h === '::1' || h === '0:0:0:0:0:0:0:1') return true;
+    if (/^fe[89ab][0-9a-f]:/i.test(h) || /^f[cd][0-9a-f]{2}:/i.test(h)) return true;
+    if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+    if (/^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+    if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+    if (/^169\.254\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+    if (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+    return false;
+  }
+
+  // OG-ID: never on sign-in, join, invite, reset, account or callback pages (including hash
+  // routes like #/join/...), or on any address holding a code or token.
+  var AUTH_SEGMENT_RE = /(^|\/)(sso|account|ogid-callback|login|signin|sign-in|join|invite|reset|auth)(\/|$)/i;
+  var AUTH_PARAM_RE = /(^|[?&#])(code|state|token|access_token|refresh_token|id_token|provider_token|provider_refresh_token|token_hash|error_description|ogid_[^=&#?]*)=/i;
+
+  function isAuthAddress() {
+    if (AUTH_SEGMENT_RE.test(location.pathname || '/')) return true;
+    var hashPath = (location.hash || '').replace(/^#/, '').split('?')[0];
+    if (hashPath && AUTH_SEGMENT_RE.test(hashPath)) return true;
+    if (AUTH_PARAM_RE.test((location.search || '') + (location.hash || ''))) return true;
+    return false;
+  }
+
+  // Replace random-looking path or hash segments of 20+ chars with ":id" while preserving
+  // normal lowercase hyphenated route slugs (e.g. /buy/property-intelligence).
+  function isRandomSegment(seg) {
+    if (!seg || seg.length < 20 || !/^[A-Za-z0-9._~-]+$/.test(seg)) return false;
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(seg)) return true;
+    if (/^[0-9a-f]{20,}$/i.test(seg)) return true;
+    if (/^\d{20,}$/.test(seg)) return true;
+    if (/[0-9]/.test(seg) && /[A-Za-z]/.test(seg)) return true;
+    if (/[A-Z]/.test(seg) && /[a-z]/.test(seg)) return true;
+    if (seg.indexOf('-') === -1 && /[._]/.test(seg)) return true;
+    return false;
+  }
+
+  function scrubPath(pathStr) {
+    if (!pathStr) return pathStr;
+    return String(pathStr)
+      .split('/')
+      .map(function (seg) {
+        return isRandomSegment(seg) ? ':id' : seg;
+      })
+      .join('/');
+  }
+
+  // Round 3, I: every address that leaves this page (telemetry path, referrer, GA, feedback)
+  // loses its code, state, token and ogid_* fields and 20+ char random segments first.
+  var SECRET_FIELD_RE = /^(code|state|token|access_token|refresh_token|id_token|provider_token|provider_refresh_token|token_hash|token_type|expires_in|expires_at|error|error_code|error_description|ogid_.*)$/i;
+  function cleanFields(part) {
+    if (!part || part.indexOf('=') === -1) return part;
+    var lead = part.charAt(0) === '?' || part.charAt(0) === '#' ? part.charAt(0) : '';
+    var params = new URLSearchParams(lead ? part.slice(1) : part);
+    var found = false;
+    var keep = new URLSearchParams();
+    params.forEach(function (v, k) {
+      if (SECRET_FIELD_RE.test(k)) found = true;
+      else keep.append(k, v);
+    });
+    if (!found) return part;
+    var rest = keep.toString();
+    return rest ? lead + rest : '';
+  }
+
+  function cleanHash(hash) {
+    if (!hash) return '';
+    if (/^#\//.test(hash)) {
+      var q = hash.indexOf('?');
+      var routePart = q !== -1 ? hash.slice(0, q) : hash;
+      var queryPart = q !== -1 ? hash.slice(q) : '';
+      return '#' + scrubPath(routePart.slice(1)) + cleanFields(queryPart);
+    }
+    if (hash.indexOf('=') !== -1) {
+      var eqQ = /^#[^=?]*\?/.test(hash) ? hash.indexOf('?') : -1;
+      if (eqQ !== -1) {
+        return cleanHash(hash.slice(0, eqQ)) + cleanFields(hash.slice(eqQ));
+      }
+      return cleanFields(hash);
+    }
+    var frag = hash.slice(1);
+    return isRandomSegment(frag) ? '#:id' : hash;
+  }
+
+  function cleanAddress(value) {
+    var text = String(value || '');
+    if (!text) return '';
+    try {
+      var u = new URL(text, location.origin);
+      var absolute = /^[a-z][a-z0-9+.-]*:/i.test(text);
+      return (absolute ? u.origin : '') + scrubPath(u.pathname) + cleanFields(u.search) + cleanHash(u.hash);
+    } catch {
+      return scrubPath(text.split(/[?#]/)[0]);
+    }
+  }
+
+  if (window.__OILGATE_TELEMETRY_OFF__ || isSilentOrigin(location) || isAuthAddress()) return;
   window.__OILGATE_TELEMETRY_LOADED__ = true;
 
   var scriptEl = document.currentScript || document.querySelector('script[src*="oilgate-telemetry.js"]');
@@ -11,13 +120,21 @@
   var SURFACE = (scriptEl && scriptEl.getAttribute('data-surface')) || 'public';
   var GA4_ID = (scriptEl && scriptEl.getAttribute('data-ga4')) || window.__OILGATE_GA4_ID__ || '';
   var CF_TOKEN = (scriptEl && scriptEl.getAttribute('data-cf-beacon')) || window.__OILGATE_CF_BEACON_TOKEN__ || '';
+  var FEEDBACK_OFF = String((scriptEl && scriptEl.getAttribute('data-feedback')) || '').toLowerCase() === 'off';
 
   var HUB_URL = 'https://qapbcjvcslablonfpuyd.supabase.co';
   var HUB_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFhcGJjanZjc2xhYmxvbmZwdXlkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxNTAyNDIsImV4cCI6MjExMTcyNjI0Mn0.JStGdcXfiqTfa0hmxblTsRut-oS5k_9g8gCl8SxKAYc';
   var INTERNAL_RE = /(\/oilgate-admin|\/admin|\/ops|\/str\b|\/internal|\/command-center|\/switches|\/botmaker|\/security)/i;
 
-  function isInternalRoute(p) {
-    if (INTERNAL_RE.test(p || '')) return true; return /^(admin|ops|internal)$/i.test(SURFACE);
+  function isInternalHost(hostname) {
+    return /(^|\.)oggenerationalwealth\.com$/i.test(String(hostname || '').replace(/\.$/, ''));
+  }
+
+  function isInternalRoute(p, host) {
+    var h = host !== undefined ? host : location.hostname;
+    if (isInternalHost(h)) return true;
+    if (INTERNAL_RE.test(p || '')) return true;
+    return /(^|[-_+])(ops|internal)$/i.test(SURFACE) || /^admin$/i.test(SURFACE);
   }
 
   function getSessionHash() {
@@ -29,12 +146,13 @@
         sessionStorage.setItem(k, v);
       }
       return v;
-    } catch (_) {
+    } catch {
       return 'anon';
     }
   }
 
   function postHub(table, payload) {
+    if (isSilentOrigin(location) || isAuthAddress()) return Promise.resolve();
     try {
       return fetch(HUB_URL + '/rest/v1/' + table, {
         method: 'POST',
@@ -47,22 +165,30 @@
         },
         body: JSON.stringify(payload),
       });
-    } catch (_) {
+    } catch {
       return Promise.resolve();
     }
   }
 
   function track(eventType, metadata) {
+    if (isSilentOrigin(location) || isAuthAddress()) return Promise.resolve();
     var pathStr = (location.pathname || '/') + (location.hash || '');
+    var meta = {};
+    if (metadata && typeof metadata === 'object') {
+      for (var k in metadata) {
+        if (Object.prototype.hasOwnProperty.call(metadata, k)) meta[k] = metadata[k];
+      }
+    }
+    meta.host = location.host || '';
     return postHub('telemetry_events', {
       fleet_slug: FLEET,
       app_surface: SURFACE,
       event_type: String(eventType || 'page_view').slice(0, 64),
-      path: pathStr.slice(0, 500),
-      referrer: (document.referrer || '').slice(0, 500),
+      path: cleanAddress(pathStr).slice(0, 500),
+      referrer: cleanAddress(document.referrer || '').slice(0, 500),
       session_hash: getSessionHash(),
-      is_internal: isInternalRoute(pathStr),
-      metadata: metadata && typeof metadata === 'object' ? metadata : {},
+      is_internal: isInternalRoute(pathStr, location.hostname),
+      metadata: meta,
     });
   }
 
@@ -70,11 +196,20 @@
 
   var VALID_GA4 = /^G-[A-Z0-9]{6,14}$/.test(GA4_ID);
   var ga4Loaded = false;
-  function syncGa4Gate() {
-    if (!VALID_GA4) return false;
-    var internal = isInternalRoute(location.pathname || '/');
+
+  // gtag('config', ...) fires 1 automatic page_view on initial load (even when send_page_view:false
+  // is passed to Google Tag's GA4 container), and 0 automatic page_views on SPA route changes.
+  // So we send config on initial load only (sentOnInit: true) and manual page_view on later route changes.
+  function syncGa4Gate(cleanPagePath, cleanPageLoc, pageTitle) {
+    if (!VALID_GA4) return { allowed: false, sentOnInit: false };
+    if (isSilentOrigin(location) || isAuthAddress()) {
+      window['ga-disable-' + GA4_ID] = true;
+      return { allowed: false, sentOnInit: false };
+    }
+    var internal = isInternalRoute((location.pathname || '/') + (location.hash || ''), location.hostname);
     window['ga-disable-' + GA4_ID] = internal;
-    if (!internal && !ga4Loaded) {
+    if (internal) return { allowed: false, sentOnInit: false };
+    if (!ga4Loaded) {
       ga4Loaded = true;
       var gs = document.createElement('script');
       gs.async = true;
@@ -83,44 +218,39 @@
       window.dataLayer = window.dataLayer || [];
       window.gtag = function () { window.dataLayer.push(arguments); };
       window.gtag('js', new Date());
-      window.gtag('config', GA4_ID, { anonymize_ip: true, send_page_view: false });
+      window.gtag('config', GA4_ID, {
+        anonymize_ip: true,
+        page_path: cleanPagePath,
+        page_location: cleanPageLoc,
+        page_title: pageTitle,
+      });
+      return { allowed: true, sentOnInit: true };
     }
-    return !internal;
+    return { allowed: true, sentOnInit: false };
   }
 
   var lastPath = '';
   function trackPageView() {
+    if (isSilentOrigin(location) || isAuthAddress()) {
+      if (VALID_GA4) window['ga-disable-' + GA4_ID] = true;
+      return;
+    }
     var cur = (location.pathname || '/') + (location.hash || '');
-    var allowGa4 = syncGa4Gate();
+    var hashRoute = location.hash && location.hash.indexOf('#/') === 0 ? location.hash : '';
+    var title = (document.title || '').slice(0, 140);
+    var cleanPagePath = cleanAddress((location.pathname || '/') + (location.search || '') + hashRoute);
+    var cleanPageLoc = cleanAddress(location.href);
+    var ga = syncGa4Gate(cleanPagePath, cleanPageLoc, title);
     if (cur === lastPath) return;
     lastPath = cur;
-    track('page_view', { title: (document.title || '').slice(0, 140) });
-    if (allowGa4 && typeof window.gtag === 'function') {
+    track('page_view', { title: title });
+    if (ga.allowed && !ga.sentOnInit && typeof window.gtag === 'function') {
       window.gtag('event', 'page_view', {
-        page_path: (location.pathname || '/') + (location.search || ''),
-        page_location: location.href,
-        page_title: (document.title || '').slice(0, 140),
+        page_path: cleanPagePath,
+        page_location: cleanPageLoc,
+        page_title: title,
       });
     }
-  }
-  trackPageView();
-  window.addEventListener('popstate', trackPageView);
-  window.addEventListener('hashchange', trackPageView);
-  var origPush = history.pushState;
-  if (typeof origPush === 'function') {
-    history.pushState = function () {
-      var ret = origPush.apply(this, arguments);
-      setTimeout(trackPageView, 0);
-      return ret;
-    };
-  }
-  var origReplace = history.replaceState;
-  if (typeof origReplace === 'function') {
-    history.replaceState = function () {
-      var ret = origReplace.apply(this, arguments);
-      setTimeout(trackPageView, 0);
-      return ret;
-    };
   }
 
   // Optional Cloudflare Web Analytics hook (silently no-op until real 32-hex token is set)
@@ -133,11 +263,15 @@
   }
 
   // Tiny, inconspicuous Vision-owned Support/Feedback trigger (UI Law v4/v5: 28x28, zero bulky pills)
+  function shouldHideFeedback() {
+    var pathStr = (location.pathname || '/') + (location.hash || '');
+    return FEEDBACK_OFF || isSilentOrigin(location) || isInternalRoute(pathStr, location.hostname) || isAuthAddress();
+  }
+
   function syncFeedbackVisibility() {
-    var internal = isInternalRoute(location.pathname);
     var btn = document.getElementById('og-vision-fb-btn');
     var backdrop = document.getElementById('og-vision-fb-backdrop');
-    if (internal) {
+    if (shouldHideFeedback()) {
       if (btn) btn.remove();
       if (backdrop) backdrop.remove();
       return;
@@ -146,7 +280,7 @@
   }
 
   function mountFeedbackWidget() {
-    if (!document.body || isInternalRoute(location.pathname) || document.getElementById('og-vision-fb-btn')) return;
+    if (!document.body || shouldHideFeedback() || document.getElementById('og-vision-fb-btn')) return;
     var style = document.createElement('style');
     style.textContent = [
       '#og-vision-fb-btn{position:fixed;right:12px;bottom:12px;z-index:2147483000;width:28px;height:28px;border-radius:9999px;border:1px solid rgba(128,128,128,.35);background:rgba(15,23,42,.72);color:#f8fafc;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;opacity:.52;transition:opacity .18s ease,transform .18s ease;backdrop-filter:blur(6px);padding:0;font-family:system-ui,-apple-system,sans-serif;}',
@@ -205,17 +339,22 @@
       var msg = (form.message.value || '').trim();
       if (!msg) return;
       status.textContent = 'Sending...';
+      var pathStr = (location.pathname || '/') + (location.hash || '');
       postHub('support_feedback', {
         fleet_slug: FLEET,
         app_surface: SURFACE,
-        page_url: location.href.slice(0, 600),
+        page_url: cleanAddress(location.href).slice(0, 600),
         category: form.category.value || 'bug',
         message: msg.slice(0, 2000),
         contact_email: (form.contact_email.value || '').trim().slice(0, 160) || null,
         user_agent: (navigator.userAgent || '').slice(0, 300),
         status: 'new',
         owner_section: '28-security-vision',
-        metadata: { source: 'oilgate-telemetry-widget', is_internal: isInternalRoute(location.pathname) },
+        metadata: {
+          source: 'oilgate-telemetry-widget',
+          host: location.host || '',
+          is_internal: isInternalRoute(pathStr, location.hostname),
+        },
       }).then(function (res) {
         if (res && res.ok) {
           status.textContent = 'Sent to Vision triage.';
@@ -233,27 +372,33 @@
     document.body.appendChild(backdrop);
   }
 
+  function onRouteChange() {
+    trackPageView();
+    syncFeedbackVisibility();
+  }
+
+  trackPageView();
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', syncFeedbackVisibility);
   } else {
     syncFeedbackVisibility();
   }
-  window.addEventListener('popstate', syncFeedbackVisibility);
-  window.addEventListener('hashchange', syncFeedbackVisibility);
-  var _origPush = history.pushState;
-  if (typeof _origPush === 'function') {
+  window.addEventListener('popstate', onRouteChange);
+  window.addEventListener('hashchange', onRouteChange);
+  var origPush = history.pushState;
+  if (typeof origPush === 'function') {
     history.pushState = function () {
-      var res = _origPush.apply(this, arguments);
-      setTimeout(syncFeedbackVisibility, 0);
-      return res;
+      var ret = origPush.apply(this, arguments);
+      setTimeout(onRouteChange, 0);
+      return ret;
     };
   }
-  var _origReplace = history.replaceState;
-  if (typeof _origReplace === 'function') {
+  var origReplace = history.replaceState;
+  if (typeof origReplace === 'function') {
     history.replaceState = function () {
-      var res = _origReplace.apply(this, arguments);
-      setTimeout(syncFeedbackVisibility, 0);
-      return res;
+      var ret = origReplace.apply(this, arguments);
+      setTimeout(onRouteChange, 0);
+      return ret;
     };
   }
 })();
