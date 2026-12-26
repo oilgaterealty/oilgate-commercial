@@ -112,6 +112,26 @@
     }
   }
 
+  function getRouteHash(hash) {
+    var h = String(hash || '');
+    return h.indexOf('#/') === 0 ? h : '';
+  }
+
+  function getRoutePath() {
+    return (location.pathname || '/') + getRouteHash(location.hash);
+  }
+
+  function getCleanPageLocation() {
+    var hashRoute = getRouteHash(location.hash);
+    try {
+      var u = new URL(location.href);
+      u.hash = hashRoute;
+      return cleanAddress(u.href);
+    } catch {
+      return cleanAddress((location.origin || '') + (location.pathname || '/') + (location.search || '') + hashRoute);
+    }
+  }
+
   if (window.__OILGATE_TELEMETRY_OFF__ || isSilentOrigin(location) || isAuthAddress()) return;
   window.__OILGATE_TELEMETRY_LOADED__ = true;
 
@@ -172,7 +192,7 @@
 
   function track(eventType, metadata) {
     if (isSilentOrigin(location) || isAuthAddress()) return Promise.resolve();
-    var pathStr = (location.pathname || '/') + (location.hash || '');
+    var pathStr = getRoutePath();
     var meta = {};
     if (metadata && typeof metadata === 'object') {
       for (var k in metadata) {
@@ -206,7 +226,7 @@
       window['ga-disable-' + GA4_ID] = true;
       return { allowed: false, sentOnInit: false };
     }
-    var internal = isInternalRoute((location.pathname || '/') + (location.hash || ''), location.hostname);
+    var internal = isInternalRoute(getRoutePath(), location.hostname);
     window['ga-disable-' + GA4_ID] = internal;
     if (internal) return { allowed: false, sentOnInit: false };
     if (!ga4Loaded) {
@@ -235,11 +255,11 @@
       if (VALID_GA4) window['ga-disable-' + GA4_ID] = true;
       return;
     }
-    var cur = (location.pathname || '/') + (location.hash || '');
-    var hashRoute = location.hash && location.hash.indexOf('#/') === 0 ? location.hash : '';
+    var cur = getRoutePath();
+    var hashRoute = getRouteHash(location.hash);
     var title = (document.title || '').slice(0, 140);
     var cleanPagePath = cleanAddress((location.pathname || '/') + (location.search || '') + hashRoute);
-    var cleanPageLoc = cleanAddress(location.href);
+    var cleanPageLoc = getCleanPageLocation();
     var ga = syncGa4Gate(cleanPagePath, cleanPageLoc, title);
     if (cur === lastPath) return;
     lastPath = cur;
@@ -264,7 +284,7 @@
 
   // Tiny, inconspicuous Vision-owned Support/Feedback trigger (UI Law v4/v5: 28x28, zero bulky pills)
   function shouldHideFeedback() {
-    var pathStr = (location.pathname || '/') + (location.hash || '');
+    var pathStr = getRoutePath();
     return FEEDBACK_OFF || isSilentOrigin(location) || isInternalRoute(pathStr, location.hostname) || isAuthAddress();
   }
 
@@ -339,7 +359,7 @@
       var msg = (form.message.value || '').trim();
       if (!msg) return;
       status.textContent = 'Sending...';
-      var pathStr = (location.pathname || '/') + (location.hash || '');
+      var pathStr = getRoutePath();
       postHub('support_feedback', {
         fleet_slug: FLEET,
         app_surface: SURFACE,
