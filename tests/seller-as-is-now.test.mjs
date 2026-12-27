@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { sellerAsIsNow } from '../src/lib/dealplan.js';
+import { sellerAsIsNow } from '../src/acquisitions/lib/dealplan.js';
 
 const base = {
   rent: 1000, units: 10, valueCapRate: 9, emptyUnitUtilMo: 0,
@@ -35,7 +35,7 @@ test('no rent or no operating costs: nothing is made up', () => {
 });
 
 test('seller offer card shows price "(or whatever you owe)", worth today and red monthly loss, and drops the old tiles', () => {
-  const src = readFileSync(new URL('../src/views/Seller.jsx', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/acquisitions/views/Seller.jsx', import.meta.url), 'utf8');
   assert.match(src, /\(or whatever you owe\)/);
   assert.match(src, /What it’s worth today/);
   assert.match(src, /You’re losing each month/);
@@ -49,7 +49,7 @@ test('seller offer card shows price "(or whatever you owe)", worth today and red
 });
 
 test('seller tiles: green for good numbers, red worth range on one line, reasons moved into See the math', () => {
-  const src = readFileSync(new URL('../src/views/Seller.jsx', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/acquisitions/views/Seller.jsx', import.meta.url), 'utf8');
   assert.match(src, /key: 'price'[^\n]*tone: 'good'/);
   assert.match(src, /key: 'worth'[^\n]*tone: 'bad', nowrap: true/);
   assert.match(src, /Buyer pays <span className="text-emerald-700">3%<\/span>/);
@@ -63,13 +63,18 @@ test('Charlotte bridge ask carries no draw fee', () => {
   assert.match(sql, /'bridgeDrawFee', 0/);
 });
 
-test('monthly loss counts his Fahey Bank loan payment and water', () => {
+test('monthly loss counts existing lender loan payment and water', () => {
   const r = sellerAsIsNow(
     { units: 10, rent: 1000, valueCapRate: 9, opex: { taxesAnnual: 13544, insuranceAnnual: 6500, commonAreaUtilitiesAnnual: 1800, snowLawnAnnual: 3000, rentalRegPerUnitAnnual: 15, waterSewerTrashAnnual: 12000, vacancyPct: 5, repairsMaintPct: 8, reservesPerUnitAnnual: 450 } },
     { sellerLoanBalance: 275000, sellerLoanRate: 8, sellerLoanYears: 25 },
   );
-  assert.equal(r.lossLines[0], 'Fahey Bank loan payment: $2,122/mo');
+  assert.equal(r.lossLines[0], 'Existing lender loan payment: $2,122/mo');
   assert.ok(r.lossLines.includes('Water, sewer and trash: $1,000/mo'));
   assert.equal(r.monthlyLoss, 5205);
   assert.ok(!r.lossLines.some((l) => /Before your/.test(l)));
+  const named = sellerAsIsNow(
+    { units: 10, rent: 1000, valueCapRate: 9, opex: { taxesAnnual: 13544, insuranceAnnual: 6500, commonAreaUtilitiesAnnual: 1800, snowLawnAnnual: 3000, rentalRegPerUnitAnnual: 15, waterSewerTrashAnnual: 12000, vacancyPct: 5, repairsMaintPct: 8, reservesPerUnitAnnual: 450 } },
+    { sellerLoanBalance: 275000, sellerLoanRate: 8, sellerLoanYears: 25, sellerLoanLender: 'Sample Bank' },
+  );
+  assert.equal(named.lossLines[0], 'Sample Bank loan payment: $2,122/mo');
 });

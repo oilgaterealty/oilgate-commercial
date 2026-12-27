@@ -107,8 +107,8 @@ export const EXTENSION_FEES = ['0%', '0.25%', '0.5%', '1%', '1.25%'];
 
 export const COLLATERAL_QUESTION = {
   key: 'both_parcels',
-  label: 'Both parcels (23 & 27 Charlotte)',
-  prompt: 'Do you need both parcels, 23 and 27 Charlotte, as collateral?',
+  label: 'All parcels as collateral',
+  prompt: 'Do you require all parcels of the subject property as collateral?',
   choices: ['Yes', 'No'],
 };
 
@@ -869,7 +869,7 @@ export default function LenderTerms({
             </div>
           )}
           <span className="rounded-full bg-paper px-3 py-1 text-xs font-medium text-ink">
-            23 &amp; 27 Charlotte · {pkg.units} units · {summaryBadge}
+            {deal?.title || 'Subject property'} · {pkg.units} units · {summaryBadge}
           </span>
         </div>
 

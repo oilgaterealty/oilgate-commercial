@@ -57,19 +57,19 @@ test('0018 locks down offers to owner-only table access and exposes at most one 
   const getLeadBlock = sql0018.match(/create or replace function commercial_access_private\.get_lead_offer[\s\S]*?\$\$;/i)?.[0] || '';
   assert.doesNotMatch(getLeadBlock, /\bo\.note\b/);
 
-  const dealStore = read('src/lib/dealStore.js');
+  const dealStore = read('src/acquisitions/lib/dealStore.js');
   assert.match(dealStore, /commercial_get_lead_offer/);
   assert.match(dealStore, /x\.is_lead && Boolean\(x\['share_' \+ onlyShared\]\)/);
   assert.match(dealStore, /\.map\(\(\{ note: _n, \.\.\.rest \}\) => rest\)/);
-  assert.match(read('src/lib/useDealModel.js'), /from '\.\/dealStore\.js'/);
+  assert.match(read('src/acquisitions/lib/useDealModel.js'), /from '\.\/dealStore\.js'/);
 
-  const offersSrc = read('src/views/Offers.jsx');
+  const offersSrc = read('src/acquisitions/views/Offers.jsx');
   assert.match(offersSrc, /commercial_set_lead_offer/);
   assert.doesNotMatch(offersSrc, /share_lead_guest/);
   assert.match(offersSrc, /\{owner && offers\.length > 0 && view === 'table' && <OptionTable/);
   assert.match(offersSrc, /\{owner && \(\s*<div className="flex flex-wrap items-center gap-2">/);
 
-  const lenderSrc = read('src/views/Lender.jsx');
+  const lenderSrc = read('src/acquisitions/views/Lender.jsx');
   assert.doesNotMatch(lenderSrc, /Every option we looked at/);
 });
 
@@ -97,7 +97,7 @@ test('0018 enforces recipient-bound, expiring, single-use, revocable links and r
   assert.match(reqSrc, /p_requested_role: r\b/);
   assert.doesNotMatch(reqSrc, /lead_guest/);
 
-  const accSrc = read('src/components/AccessRequests.jsx');
+  const accSrc = read('src/acquisitions/components/AccessRequests.jsx');
   assert.match(accSrc, /row\.requested_role/);
   assert.doesNotMatch(accSrc, /'lead_guest'/);
 
@@ -108,10 +108,10 @@ test('0018 enforces recipient-bound, expiring, single-use, revocable links and r
 });
 
 test('lead_guest role is removed from UI; viewer gets photos + property facts only', async () => {
-  const dealRoomSrc = read('src/views/DealRoom.jsx');
+  const dealRoomSrc = read('src/acquisitions/views/DealRoom.jsx');
   assert.doesNotMatch(dealRoomSrc, /lead_guest|LeadGuest/);
 
-  const reviewerSrc = read('src/views/Reviewer.jsx');
+  const reviewerSrc = read('src/acquisitions/views/Reviewer.jsx');
   assert.match(reviewerSrc, /data-headline-purchase/);
   assert.match(reviewerSrc, /<PropertyFacts\b/);
   assert.doesNotMatch(reviewerSrc, /10-unit residential property/);
@@ -134,24 +134,24 @@ test('0018 scopes lender City Records to city_records prefix/folder and updates 
   assert.match(termsReadPol, /public\.commercial_member_role\(deal_id\) = 'owner'/);
   assert.match(termsReadPol, /lender_uid = auth\.uid\(\)/);
 
-  const lenderSrc = read('src/views/Lender.jsx');
+  const lenderSrc = read('src/acquisitions/views/Lender.jsx');
   assert.match(lenderSrc, /key:\s*'documents',\s*label:\s*'Docs'/);
-  assert.match(lenderSrc, /const showRecords = canAccessCityRecords/);
+  assert.match(lenderSrc, /const showRecords = host\.canAccessCityRecords/);
   assert.match(lenderSrc, /<CityRecords /);
 
-  const formatMod = await import('../src/lib/format.js');
-  const v63Mod = await import('../src/lib/v63.js');
+  const formatMod = await import('../src/acquisitions/lib/format.js');
+  const v63Mod = await import('../src/acquisitions/lib/v63.js');
   const Card = ({ children }) => React.createElement('section', null, children);
   const CardTitle = ({ children }) => React.createElement('h2', null, children);
   const Button = ({ children, ...p }) => React.createElement('button', p, children);
   const Empty = ({ children }) => React.createElement('p', null, children);
-  const ltMod = loadJsxWithMocks('src/views/LenderTerms.jsx', {
+  const ltMod = loadJsxWithMocks('src/acquisitions/views/LenderTerms.jsx', {
     '../components/Dictation.jsx': { DictatedField: ({ as: Tag = 'input', ...p }) => React.createElement(Tag, p) },
     '../lib/supabase.js': { supabase: { from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }), then: () => {} }) }) }) } },
     '../lib/format.js': formatMod,
     '../lib/v63.js': v63Mod,
-    '../lib/dealmath.js': await import('../src/lib/dealmath.js'),
-    '../lib/lenderModel.js': await import('../src/lib/lenderModel.js'),
+    '../lib/dealmath.js': await import('../src/acquisitions/lib/dealmath.js'),
+    '../lib/lenderModel.js': await import('../src/acquisitions/lib/lenderModel.js'),
     '../components/Shell.jsx': { Card, CardTitle, Button, Empty },
     '../components/Messages.jsx': { sendToOwner: async () => null },
   });
@@ -181,7 +181,7 @@ test('0018 grants private own-row strategy ideas to both realtor and reviewer', 
   assert.match(sql0018, /commercial_strategy_ideas_member_own_insert[\s\S]*author_role = public\.commercial_member_role\(deal_id\)/);
   assert.match(sql0018, /commercial_strategy_ideas_member_own_delete[\s\S]*in \('realtor','reviewer'\) and author_uid = auth\.uid\(\)/);
 
-  const { v5Access } = await import('../src/lib/leaseUp.js');
+  const { v5Access } = await import('../src/acquisitions/lib/leaseUp.js');
   assert.equal(v5Access('realtor').ideas, true);
   assert.equal(v5Access('reviewer').ideas, true);
   assert.equal(v5Access('lender').ideas, false);

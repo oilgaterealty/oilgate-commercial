@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase, BUCKET } from '../lib/supabase.js';
-import { SITE_KIND, canAccessCityRecords } from '../lib/site.js';
+import { useAcquisitionsHost } from '../host.js';
 import { collectRecordPaths, normalizeCityRecords } from '../lib/cityRecords.js';
 import { Card, Empty } from '../components/Shell.jsx';
 import CityRecordsView from '../components/CityRecordsView.jsx';
@@ -8,7 +8,8 @@ import CityRecordsView from '../components/CityRecordsView.jsx';
 export { CityRecordsView };
 
 export default function CityRecords({ deal, role, preview = false }) {
-  const allowed = canAccessCityRecords(SITE_KIND, role, preview);
+  const host = useAcquisitionsHost();
+  const allowed = host.canAccessCityRecords(host.siteKind, role, preview);
   const [data, setData] = useState(null);
   const [signedUrls, setSignedUrls] = useState({});
   const [pinnedId, setPinnedId] = useState(null);

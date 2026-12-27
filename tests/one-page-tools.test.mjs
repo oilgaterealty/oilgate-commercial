@@ -13,41 +13,22 @@ import { createRequire } from 'node:module';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
-import { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, buildLeadStory, applyGuideRefi, sharedRefiStory, evaluate, grade, money, operating, pct, valueSummary } from '../src/lib/dealmath.js';
-import { buildFallbackRentValue, buildLenderPackage, LENDER_LENSES } from '../src/lib/lenderModel.js';
-import { effectiveMarketRange } from '../src/lib/rangeValue.js';
-import { plain } from '../src/lib/plain.js';
-import { breakEvenCount } from '../src/lib/occupancy.js';
-import * as glossaryLib from '../src/lib/glossary.js';
-import * as realtorFeeLib from '../src/lib/realtorFee.js';
-import * as realtorPayLib from '../src/lib/realtorPaySelection.js';
-import * as signinLib from '../src/lib/signinActivity.js';
+import { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, buildLeadStory, applyGuideRefi, sharedRefiStory, evaluate, grade, money, operating, pct, valueSummary } from '../src/acquisitions/lib/dealmath.js';
+import { buildFallbackRentValue, buildLenderPackage, LENDER_LENSES } from '../src/acquisitions/lib/lenderModel.js';
+import { effectiveMarketRange } from '../src/acquisitions/lib/rangeValue.js';
+import { plain } from '../src/acquisitions/lib/plain.js';
+import { breakEvenCount } from '../src/acquisitions/lib/occupancy.js';
+import * as glossaryLib from '../src/acquisitions/lib/glossary.js';
+import * as realtorFeeLib from '../src/acquisitions/lib/realtorFee.js';
+import * as realtorPayLib from '../src/acquisitions/lib/realtorPaySelection.js';
+import * as signinLib from '../src/acquisitions/lib/signinActivity.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
-
-function loadJsx(file, mocks) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  let src = read(file).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
-  const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return React;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec === '../components/ProformaSheetView.jsx') return { __esModule: true, default: () => null };
-    if (spec === '../lib/realtorFee.js') return realtorFeeLib;
-    if (spec === '../lib/realtorPaySelection.js') return realtorPayLib;
-    if (spec === '../lib/signinActivity.js') return signinLib;
-    if (spec === '../lib/useRealtorPaySelection.js') return { useRealtorPaySelection: () => ({}) };
-    if (spec in mocks) return mocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
 
 const SHELL_MOCK = {
   __esModule: true,
@@ -91,19 +72,19 @@ async function makeOfferMocks(touched = false) {
     }),
     rpc: async () => ({ data: null, error: null }),
   };
-  const opexLib = await import('../src/lib/opex.js');
-  const operatingBreakdownMod = loadJsx('src/components/OperatingBreakdown.jsx', {
+  const opexLib = await import('../src/acquisitions/lib/opex.js');
+  const operatingBreakdownMod = loadJsx('src/acquisitions/components/OperatingBreakdown.jsx', {
     './Shell.jsx': SHELL_MOCK,
     '../lib/dealmath.js': { money },
     '../lib/opex.js': opexLib,
   });
-  const costSummaryMod = loadJsx('src/components/CostSummary.jsx', { './Shell.jsx': SHELL_MOCK });
-  const unitsGuideMod = loadJsx('src/components/UnitsRentedGuide.jsx', {
+  const costSummaryMod = loadJsx('src/acquisitions/components/CostSummary.jsx', { './Shell.jsx': SHELL_MOCK });
+  const unitsGuideMod = loadJsx('src/acquisitions/components/UnitsRentedGuide.jsx', {
     './CostSummary.jsx': costSummaryMod.default,
     './Shell.jsx': SHELL_MOCK,
     '../lib/dealmath.js': { money },
   });
-  const switchesMod = loadJsx('src/components/Switches.jsx', {
+  const switchesMod = loadJsx('src/acquisitions/components/Switches.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
     '../lib/dealmath.js': { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, evaluate, money, operating, pct, valueSummary },
     '../lib/rangeValue.js': { operatingBreakdownFor: () => null },
@@ -112,7 +93,7 @@ async function makeOfferMocks(touched = false) {
     './OperatingBreakdown.jsx': operatingBreakdownMod,
     './Shell.jsx': SHELL_MOCK,
   });
-  const offersMod = loadJsx('src/views/Offers.jsx', {
+  const offersMod = loadJsx('src/acquisitions/views/Offers.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
     '../components/Dictation.jsx': { DictatedField: ({ as: Tag = 'input', ...p }) => React.createElement(Tag, p) },
     '../lib/supabase.js': { supabase: supabaseStub },
@@ -157,7 +138,7 @@ async function makeOfferMocks(touched = false) {
 test('reviewer and lender render Offers and SendWhatIf on one page without saving', async () => {
   const { offersMod, switchesMod, unitsGuideMod, costSummaryMod, supabaseStub } = await makeOfferMocks(true);
 
-  const reviewerMod = loadJsx('src/views/Reviewer.jsx', {
+  const reviewerMod = loadJsx('src/acquisitions/views/Reviewer.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
     './Comps.jsx': { __esModule: true, default: () => React.createElement('div', { 'data-mock': 'Comps' }) },
     './Offers.jsx': offersMod,
@@ -224,7 +205,7 @@ test('reviewer and lender render Offers and SendWhatIf on one page without savin
   const viewerPhotosHtml = renderToStaticMarkup(React.createElement(reviewerMod.default, { deal: DEAL, me: ME, role: 'viewer', preview: false, tab: 'photos' }));
   assert.match(viewerPhotosHtml, /data-mock="UnitGallery"/);
 
-  const lenderWhatIfMod = loadJsx('src/components/LenderWhatIf.jsx', {
+  const lenderWhatIfMod = loadJsx('src/acquisitions/components/LenderWhatIf.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
     '../lib/dealmath.js': { money },
     '../lib/lenderModel.js': { buildLenderPackage },
@@ -232,7 +213,7 @@ test('reviewer and lender render Offers and SendWhatIf on one page without savin
     './Shell.jsx': SHELL_MOCK,
   });
 
-  const lenderMod = loadJsx('src/views/Lender.jsx', {
+  const lenderMod = loadJsx('src/acquisitions/views/Lender.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
     '../lib/supabase.js': { supabase: supabaseStub },
     '../lib/dealmath.js': { evaluate, money, valueSummary },
@@ -286,7 +267,7 @@ test('reviewer and lender render Offers and SendWhatIf on one page without savin
 
 test('realtor renders WorkBoard, SellerPulse, Latest, SellerOffer, and WhatIfNumbers with Tenants hidden', async () => {
   const { switchesMod, unitsGuideMod, supabaseStub } = await makeOfferMocks(false);
-  const realtorMod = loadJsx('src/views/Realtor.jsx', {
+  const realtorMod = loadJsx('src/acquisitions/views/Realtor.jsx', {
     './Walkthrough.jsx': { __esModule: true, default: () => React.createElement('div', { 'data-mock': 'Walkthrough' }) },
     './Tenants.jsx': { __esModule: true, default: () => React.createElement('div', { 'data-mock': 'Tenants' }) },
     './Comps.jsx': { __esModule: true, default: () => React.createElement('div', { 'data-mock': 'Comps' }) },
@@ -367,7 +348,7 @@ test('realtor renders WorkBoard, SellerPulse, Latest, SellerOffer, and WhatIfNum
   assert.match(html, /What-if numbers/);
   assert.match(html, /data-mock="Walkthrough"/);
   assert.doesNotMatch(html, /data-mock="Tenants"/);
-  assert.doesNotMatch(read('src/views/Realtor.jsx'), /<Offers\b/);
+  assert.doesNotMatch(read('src/acquisitions/views/Realtor.jsx'), /<Offers\b/);
   const compsPanel = renderToStaticMarkup(React.createElement(realtorMod.default, { deal: DEAL, me: ME, preview: false, tab: 'comps' }));
   assert.match(compsPanel, /data-mock="Comps"/);
   const filesPanel = renderToStaticMarkup(React.createElement(realtorMod.default, { deal: DEAL, me: ME, preview: false, tab: 'documents' }));
@@ -382,16 +363,16 @@ test('owner Building numbers include editable rent and exclude tenthUnitRepair; 
   assert.ok(BASE_FIELDS.some(([k, l, u]) => k === 'rent' && /Rent per unit/.test(l) && u === '$'));
   assert.ok(!BASE_FIELDS.some(([k]) => k === 'tenthUnitRepair'));
 
-  const offersSrc = read('src/views/Offers.jsx');
+  const offersSrc = read('src/acquisitions/views/Offers.jsx');
   assert.match(offersSrc, /visibleBaseFields\.map\(/);
   assert.match(offersSrc, /const \[open, setOpen\] = useState\(false\)/);
   assert.match(offersSrc, /refiFeesPct/);
 
-  const ownerSrc = read('src/views/Owner.jsx');
+  const ownerSrc = read('src/acquisitions/views/Owner.jsx');
   assert.match(ownerSrc, /<OwnerRentValue deal=\{deal\} \/>/);
   assert.match(ownerSrc, /panel === 'activity'[\s\S]*?<Activity deal=\{deal\} title="Recent activity"/);
-  assert.match(read('src/views/Dashboard.jsx'), /<Activity deal=\{deal\} title="Latest" compactLimit=\{3\}/);
-  assert.match(read('src/views/Dashboard.jsx'), /<WorkBoard/);
+  assert.match(read('src/acquisitions/views/Dashboard.jsx'), /<Activity deal=\{deal\} title="Latest" compactLimit=\{3\}/);
+  assert.match(read('src/acquisitions/views/Dashboard.jsx'), /<WorkBoard/);
 });
 
 test('what-ifs never call a save on commercial_models or commercial_offers', async () => {
@@ -419,7 +400,7 @@ test('what-ifs never call a save on commercial_models or commercial_offers', asy
     useEffect: (fn) => { fn(); },
     useSyncExternalStore: (_sub, getSnap) => getSnap(),
   };
-  const storeSrc = read('src/lib/dealStore.js').replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
+  const storeSrc = read('src/acquisitions/lib/dealStore.js').replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
   const storeCode = transformSync(storeSrc, { loader: 'js', format: 'cjs' }).code;
   const storeMod = { exports: {} };
   new Function('module', 'exports', 'require', storeCode)(storeMod, storeMod.exports, (spec) => {
@@ -427,7 +408,7 @@ test('what-ifs never call a save on commercial_models or commercial_offers', asy
     return require(spec);
   });
   storeMod.exports.resetDealStore();
-  const code = transformSync(read('src/lib/useDealModel.js'), { loader: 'js', format: 'cjs' }).code;
+  const code = transformSync(read('src/acquisitions/lib/useDealModel.js'), { loader: 'js', format: 'cjs' }).code;
   const mod = { exports: {} };
   const localRequire = (spec) => {
     if (spec === 'react') return reactMock;
@@ -446,32 +427,32 @@ test('what-ifs never call a save on commercial_models or commercial_offers', asy
 });
 
 test('phone-first 390px tap targets and forbidden wording guards pass across updated files', () => {
-  assert.match(read('src/components/Shell.jsx'), /min-h-\[36px\][\s\S]*aria-current=\{active === k \? 'location' : undefined\}/);
-  assert.match(read('src/components/DealWorkspace.jsx'), /<label className="inline-flex min-h-\[40px\] min-w-\[40px\][^"]*">[\s\S]*type="checkbox"/);
-  assert.match(read('src/views/Offers.jsx'), /h-10 w-10/);
-  assert.match(read('src/views/Offers.jsx'), /min-h-\[40px\][^"]*items-center gap-2"><input type="checkbox"/);
-  assert.match(read('src/views/Comps.jsx'), /min-h-\[40px\] min-w-\[40px\][^"]*items-center justify-center/);
-  assert.match(read('src/views/Tenants.jsx'), /min-h-\[40px\][^\n]*onClick=\{\(\) => setEditingId/);
-  assert.match(read('src/views/Walkthrough.jsx'), /className="inline-flex min-h-\[40px\] items-center px-1\.5 underline hover:text-ink"\s*>\s*Edit/);
+  assert.match(read('src/acquisitions/components/Shell.jsx'), /aria-current=\{active === k \? 'location' : undefined\}[\s\S]{0,120}min-h-\[36px\]/);
+  assert.match(read('src/acquisitions/components/DealWorkspace.jsx'), /<label className="inline-flex min-h-\[40px\] min-w-\[40px\][^"]*">[\s\S]*type="checkbox"/);
+  assert.match(read('src/acquisitions/views/Offers.jsx'), /h-10 w-10/);
+  assert.match(read('src/acquisitions/views/Offers.jsx'), /min-h-\[40px\][^"]*items-center gap-2"><input type="checkbox"/);
+  assert.match(read('src/acquisitions/views/Comps.jsx'), /min-h-\[40px\] min-w-\[40px\][^"]*items-center justify-center/);
+  assert.match(read('src/acquisitions/views/Tenants.jsx'), /min-h-\[40px\][^\n]*onClick=\{\(\) => setEditingId/);
+  assert.match(read('src/acquisitions/views/Walkthrough.jsx'), /className="inline-flex min-h-\[40px\] items-center px-1\.5 underline hover:text-ink"\s*>\s*Edit/);
 
   const files = [
-    'src/components/Shell.jsx',
-    'src/components/Messages.jsx',
-    'src/components/Switches.jsx',
-    'src/components/LenderWhatIf.jsx',
-    'src/components/DealWorkspace.jsx',
-    'src/components/Files.jsx',
-    'src/components/UnitGallery.jsx',
-    'src/views/Owner.jsx',
-    'src/views/Dashboard.jsx',
-    'src/views/Offers.jsx',
-    'src/views/Reviewer.jsx',
-    'src/views/Lender.jsx',
-    'src/views/LenderTerms.jsx',
-    'src/views/Realtor.jsx',
-    'src/views/Comps.jsx',
-    'src/views/Tenants.jsx',
-    'src/views/Walkthrough.jsx',
+    'src/acquisitions/components/Shell.jsx',
+    'src/acquisitions/components/Messages.jsx',
+    'src/acquisitions/components/Switches.jsx',
+    'src/acquisitions/components/LenderWhatIf.jsx',
+    'src/acquisitions/components/DealWorkspace.jsx',
+    'src/acquisitions/components/Files.jsx',
+    'src/acquisitions/components/UnitGallery.jsx',
+    'src/acquisitions/views/Owner.jsx',
+    'src/acquisitions/views/Dashboard.jsx',
+    'src/acquisitions/views/Offers.jsx',
+    'src/acquisitions/views/Reviewer.jsx',
+    'src/acquisitions/views/Lender.jsx',
+    'src/acquisitions/views/LenderTerms.jsx',
+    'src/acquisitions/views/Realtor.jsx',
+    'src/acquisitions/views/Comps.jsx',
+    'src/acquisitions/views/Tenants.jsx',
+    'src/acquisitions/views/Walkthrough.jsx',
   ];
   const banned = /AMHA|Section 8|group home|sublease|voucher|housing authority|fully drawn|Added unit rehab|tenthUnitRepair|lead_guest/i;
   for (const f of files) {

@@ -21,7 +21,7 @@ import {
 import { ALLOWED_FACT_KEYS, OPEN_VIEWER_FACTS } from '../src/lib/openViewerFacts.js';
 import { VIEWER_REQUEST_ROLES } from '../src/lib/requestRoles.js';
 import { parseHash } from '../src/lib/useHashRoute.js';
-import * as glossaryLib from '../src/lib/glossary.js';
+import * as glossaryLib from '../src/acquisitions/lib/glossary.js';
 import {
   GUEST_SITE,
   isOpenViewerToken,
@@ -29,26 +29,12 @@ import {
   openViewerUrl,
 } from '../src/lib/site.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
-
-function loadJsx(file, mocks, reactImpl = React) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const code = transformSync(read(file), { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return reactImpl;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec === '../components/ProformaSheetView.jsx') return { __esModule: true, default: () => null };
-    if (spec in mocks) return mocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
 
 test('filterOpenViewerSnapshot keeps only viewer fields and strips sensitive or extraneous keys', () => {
   assert.equal(filterOpenViewerSnapshot(null), null);
@@ -292,7 +278,7 @@ test('OpenViewer and Owner UI keep zero subtext, no polling, hidden honeypot, an
   assert.match(ov, /aria-hidden="true"[\s\S]*className="hidden"/);
   assert.doesNotMatch(ov, /setInterval/);
 
-  const owner = read('src/views/Owner.jsx');
+  const owner = read('src/acquisitions/views/Owner.jsx');
   assert.match(owner, /Open viewer link/);
   assert.match(owner, /openViewerUrl\(deal\.slug,\s*activeLink\.token\)/);
   assert.match(owner, /commercial_open_link_create/);
@@ -465,7 +451,7 @@ test('openViewerFacts map embed and Get directions link exist only for charlotte
   assert.equal(getOpenViewerFacts('charlotte').map, map);
   assert.equal(getOpenViewerFacts('other-deal'), null);
 
-  const pf = read('src/components/PropertyFacts.jsx');
+  const pf = read('src/acquisitions/components/PropertyFacts.jsx');
   const ov = read('src/views/OpenViewer.jsx');
   assert.equal(pf.includes('openstreetmap.org'), false, 'map embed URL must live only in openViewerFacts.js');
   assert.equal(pf.includes('google.com/maps'), false, 'directions URL must live only in openViewerFacts.js');
@@ -489,7 +475,7 @@ test('openViewerFacts, PropertyFacts, and OpenViewer contain no banned words, no
   collect(OPEN_VIEWER_FACTS);
 
   const factsSrc = read('src/lib/openViewerFacts.js');
-  const pfSrc = read('src/components/PropertyFacts.jsx');
+  const pfSrc = read('src/acquisitions/components/PropertyFacts.jsx');
   const ovSrc = read('src/views/OpenViewer.jsx');
   const banned = /\b(owner|llc|sale|price|rent|mortgage|bank|code\s+case|tenant|brick)\b/i;
   const siteHost = new URL(GUEST_SITE).hostname;
@@ -513,7 +499,7 @@ test('PropertyFacts renders sources only in OverlayTrigger and shares exact layo
   assert.deepEqual(c.nearby.sources, ['Route distance from OpenStreetMap (OSRM), measured Nov 26, 2026']);
   assert.deepEqual(c.nearby.transit.sources, ['walkscore.com']);
 
-  const pf = read('src/components/PropertyFacts.jsx');
+  const pf = read('src/acquisitions/components/PropertyFacts.jsx');
   assert.match(pf, /import\s+[\s\S]*\bOverlayTrigger\b[\s\S]*from\s+'\.\/Shell\.jsx'/);
   assert.match(pf, /<OverlayTrigger[\s\S]*lines=\{facts\.building\.sources\}/);
   assert.match(pf, /<OverlayTrigger[\s\S]*lines=\{facts\.neighborhood\.sources\}/);
@@ -551,7 +537,7 @@ test('PropertyFacts renders sources only in OverlayTrigger and shares exact layo
   assert.match(ov, /<InPagePanel[^>]*open=\{unitGalleryOpen\}[\s\S]*?<UnitGallery/);
 
   // Render PropertyFacts directly for charlotte and unknown slugs.
-  const pfMod = loadJsx('src/components/PropertyFacts.jsx', {
+  const pfMod = loadJsx('src/acquisitions/components/PropertyFacts.jsx', {
     '../lib/openViewerFacts.js': { getOpenViewerFacts },
     './Shell.jsx': {
       Card: ({ children, className }) => React.createElement('section', { className }, children),
@@ -569,13 +555,13 @@ test('PropertyFacts renders sources only in OverlayTrigger and shares exact layo
 });
 
 test('Signed-in viewer mode uses PropertyFacts, removes bare property card, and enforces Name/Email/role-gated Company in ViewerAccessRequest', () => {
-  const revSrc = read('src/views/Reviewer.jsx');
+  const revSrc = read('src/acquisitions/views/Reviewer.jsx');
   const viewerReqBlock = revSrc.slice(
     revSrc.indexOf('function ViewerAccessRequest'),
     revSrc.indexOf('const REVIEWER_PANELS'),
   );
   assert.match(revSrc, /import\s+PropertyFacts\s+from\s+'\.\.\/components\/PropertyFacts\.jsx'/);
-  assert.match(revSrc, /import\s+\{\s*VIEWER_REQUEST_ROLES\s*\}\s+from\s+'\.\.\/lib\/requestRoles\.js'/);
+  assert.match(revSrc, /import\s+\{[^}]*VIEWER_REQUEST_ROLES[^}]*\}\s+from\s+'\.\.\/host\.js'/);
   assert.match(revSrc, /\{viewer\s*\?\s*\(\s*<>\s*<PropertyFacts\s+slug=\{deal\.slug\}\s*\/>\s*<ViewerAccessRequest\s+deal=\{deal\}\s+me=\{me\}\s+member=\{member\}\s+preview=\{preview\}\s*\/>\s*<\/>\s*\)/);
   assert.match(viewerReqBlock, /commercial_request_viewer_access/);
   assert.match(viewerReqBlock, /p_name:\s*cleanName/);
@@ -653,7 +639,7 @@ test('Signed-in viewer mode uses PropertyFacts, removes bare property card, and 
     return m[0];
   };
 
-  const revLenderMod = loadJsx('src/views/Reviewer.jsx', reviewerMocks, makeViewerReact('lender'));
+  const revLenderMod = loadJsx('src/acquisitions/views/Reviewer.jsx', reviewerMocks, makeViewerReact('lender'));
   const filledLenderHtml = renderToStaticMarkup(
     React.createElement(revLenderMod.default, {
       deal: { id: 'd1', slug: 'charlotte' },
@@ -696,7 +682,7 @@ test('Signed-in viewer mode uses PropertyFacts, removes bare property card, and 
   assert.match(previewHtml, /<button[^>]*type="submit"[^>]*disabled=""/);
   assert.doesNotMatch(previewHtml, /__preview__/);
 
-  const revReviewerMod = loadJsx('src/views/Reviewer.jsx', reviewerMocks, makeViewerReact('reviewer'));
+  const revReviewerMod = loadJsx('src/acquisitions/views/Reviewer.jsx', reviewerMocks, makeViewerReact('reviewer'));
   const reviewerRoleHtml = renderToStaticMarkup(
     React.createElement(revReviewerMod.default, {
       deal: { id: 'd1', slug: 'charlotte' },

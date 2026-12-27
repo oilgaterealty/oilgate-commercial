@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { organizeCityRecords } from '../src/lib/cityRecords.js';
+import { organizeCityRecords } from '../src/acquisitions/lib/cityRecords.js';
 
 const DATA = {
   summary: [{ id: 'sum-mortgages', label: 'Open mortgage', answer: 'Not confirmed',
@@ -41,7 +41,7 @@ test('skipRequest keeps a card from adding a duplicate request', () => {
 });
 
 test('rows show no dates and groups have a tappable header', () => {
-  const src = readFileSync(new URL('../src/components/CityRecordsView.jsx', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/acquisitions/components/CityRecordsView.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /<time/);
   assert.match(src, /min-h-\[48px\][^"]*list-none/);
   assert.match(src, /group-open:rotate-180/);

@@ -120,7 +120,6 @@ export default function LoanPosition({ deal, role, preview, me, sendTo = 'buyer'
         <Button type="submit" disabled={!loaded || busy || !canSave}>{busy ? 'Saving…' : 'Save loan'}</Button>
         {editing && <Button type="button" kind="secondary" onClick={() => { setEditing(false); setErrors({}); setForm(Object.fromEntries(LOAN_FIELDS.map((f) => [f.key, toFormValue(f.key, loan[f.key])]))); }}>Cancel</Button>}
       </div>
-      {!owner && <p className="text-xs text-ink-soft">Your numbers replace our estimates everywhere on this deal.</p>}
     </form>
   ) : (
     <div className="space-y-3">

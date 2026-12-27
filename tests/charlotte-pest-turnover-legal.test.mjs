@@ -7,34 +7,15 @@ import React from 'react';
 import * as JsxRuntime from 'react/jsx-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import * as opexLib from '../src/lib/opex.js';
-import { computeOpex, DEFAULT_LAUNDRY } from '../src/lib/opex.js';
-import { money } from '../src/lib/dealmath.js';
-import { buildLeadGuide, refi } from '../src/lib/dealplan.js';
+import * as opexLib from '../src/acquisitions/lib/opex.js';
+import { computeOpex, DEFAULT_LAUNDRY } from '../src/acquisitions/lib/opex.js';
+import { money } from '../src/acquisitions/lib/dealmath.js';
+import { buildLeadGuide, refi } from '../src/acquisitions/lib/dealplan.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const ROOT = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
-
-function loadJsx(rel, mocks = {}) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const src = read(rel);
-  const { code } = esbuild.transformSync(src, {
-    loader: rel.endsWith('.jsx') ? 'jsx' : 'js',
-    format: 'cjs',
-    jsx: 'automatic',
-    sourcefile: rel,
-  });
-  const mod = { exports: {} };
-  const fn = new Function('require', 'module', 'exports', code);
-  fn((id) => {
-    if (id === 'react') return React;
-    if (id === 'react/jsx-runtime') return JsxRuntime;
-    if (Object.prototype.hasOwnProperty.call(mocks, id)) return mocks[id];
-    throw new Error(`Unexpected import ${id} in ${rel}`);
-  }, mod, mod.exports);
-  return mod.exports;
-}
 
 const LIVE_OPEX_BEFORE = {
   taxesAnnual: 13544,
@@ -107,7 +88,7 @@ test('OperatingBreakdown renders updated Upkeep (-$16,188/yr) and Operations (-$
   const SHELL_STUB = {
     OverlayTrigger: ({ children, lines }) => React.createElement('span', { 'data-overlay': JSON.stringify(lines || []) }, children),
   };
-  const OperatingBreakdownMod = loadJsx('src/components/OperatingBreakdown.jsx', {
+  const OperatingBreakdownMod = loadJsx('src/acquisitions/components/OperatingBreakdown.jsx', {
     './Shell.jsx': SHELL_STUB,
     '../lib/dealmath.js': { money },
     '../lib/opex.js': opexLib,
@@ -120,7 +101,7 @@ test('OperatingBreakdown renders updated Upkeep (-$16,188/yr) and Operations (-$
   assert.match(html, /\$794,514/);
   assert.doesNotMatch(html, /ORC 921\.06|owner approved/i);
 
-  const panelSrc = read('src/components/OwnerNumbersPanel.jsx');
+  const panelSrc = read('src/acquisitions/components/OwnerNumbersPanel.jsx');
   assert.match(panelSrc, /Pest control \/ yr/);
   assert.match(panelSrc, /Turnover & make-ready \/ yr/);
   assert.match(panelSrc, /Legal & accounting reserve \/ yr/);

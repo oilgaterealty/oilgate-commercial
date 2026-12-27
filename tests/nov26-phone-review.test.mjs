@@ -9,31 +9,17 @@ import { createRequire } from 'node:module';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
-import { STRUCTURES, money, pmt, valueSummary } from '../src/lib/dealmath.js';
-import { buildLeadGuide, monthlyPlan, offerSellerSummary, overallRepairBudget, refi, unitsRentedTable } from '../src/lib/dealplan.js';
-import { nextCompSort, sortComps } from '../src/lib/v63.js';
+import { STRUCTURES, money, pmt, valueSummary } from '../src/acquisitions/lib/dealmath.js';
+import { buildLeadGuide, monthlyPlan, offerSellerSummary, overallRepairBudget, refi, unitsRentedTable } from '../src/acquisitions/lib/dealplan.js';
+import { nextCompSort, sortComps } from '../src/acquisitions/lib/v63.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
 const near = (a, b, tol = 0.05) => assert.ok(Math.abs(a - b) <= tol, `${a} not within ${tol} of ${b}`);
-
-function loadJsx(file, mocks) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const src = read(file).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
-  const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return React;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec in mocks) return mocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
 
 test('overallRepairBudget sums unit rehabs + plan costs + contingency', () => {
   const plan = {
@@ -170,8 +156,8 @@ test('wrap billsFromRent: 0, 5, and 10 units rented pay bills first then note; b
   // UnitsRentedGuide renders the refi carried bills row
   const guide = buildLeadGuide(WRAP_BASE, WRAP_PLAN, offerOn);
   const shellMock = { OverlayTrigger: ({ children, className }) => React.createElement('button', { type: 'button', className }, children) };
-  const CostSummary = loadJsx('src/components/CostSummary.jsx', { './Shell.jsx': shellMock }).default;
-  const UnitsRentedGuide = loadJsx('src/components/UnitsRentedGuide.jsx', {
+  const CostSummary = loadJsx('src/acquisitions/components/CostSummary.jsx', { './Shell.jsx': shellMock }).default;
+  const UnitsRentedGuide = loadJsx('src/acquisitions/components/UnitsRentedGuide.jsx', {
     './CostSummary.jsx': CostSummary,
     './Shell.jsx': shellMock,
     '../lib/dealmath.js': { money },
@@ -198,7 +184,7 @@ test('sortComps and nextCompSort support two-column sorting with nulls last', ()
 });
 
 test('UnitSummary renders unit name, repair budget, occupancy, and note; InfoTip has 32px target and 14px icon', () => {
-  const { UnitSummary } = loadJsx('src/components/UnitGallery.jsx', {
+  const { UnitSummary } = loadJsx('src/acquisitions/components/UnitGallery.jsx', {
     '../lib/supabase.js': { supabase: {}, BUCKET: 'b' },
     '../lib/dealmath.js': { money },
     '../lib/leaseUp.js': { WALK_SPACES: [], WALK_UNITS: 10, spaceLabel: () => '', ROOMS: [], AREA_ROOMS: [] },
@@ -218,55 +204,55 @@ test('UnitSummary renders unit name, repair budget, occupancy, and note; InfoTip
   assert.match(html, /Unit 4 · Repair budget: \$12,000 · Rented/);
   assert.match(html, /New bath tile/);
 
-  const shellSrc = read('src/components/Shell.jsx');
+  const shellSrc = read('src/acquisitions/components/Shell.jsx');
   assert.match(shellSrc, /h-8 w-8/);
   assert.match(shellSrc, /h-3\.5 w-3\.5/);
 });
 
 test('Phone-first cleanup structural guards across all 15 items', () => {
   // 1 & 2: Dashboard shows compact Latest (3) Activity and no Switches; Owner & Realtor open full Recent activity via InPagePanel
-  assert.doesNotMatch(read('src/views/Dashboard.jsx'), /Switches/);
-  assert.match(read('src/views/Dashboard.jsx'), /<Activity[\s\S]*?title="Latest"[\s\S]*?compactLimit=\{3\}/);
-  assert.match(read('src/views/Owner.jsx'), /activity:\s*'Recent activity'/);
-  assert.match(read('src/views/Owner.jsx'), /panel === 'activity'[\s\S]*?<Activity/);
-  assert.match(read('src/views/Realtor.jsx'), /activity:\s*'Recent activity'/);
-  assert.match(read('src/views/Realtor.jsx'), /panel === 'activity'[\s\S]*?<Activity/);
+  assert.doesNotMatch(read('src/acquisitions/views/Dashboard.jsx'), /Switches/);
+  assert.match(read('src/acquisitions/views/Dashboard.jsx'), /<Activity[\s\S]*?title="Latest"[\s\S]*?compactLimit=\{3\}/);
+  assert.match(read('src/acquisitions/views/Owner.jsx'), /activity:\s*'Recent activity'/);
+  assert.match(read('src/acquisitions/views/Owner.jsx'), /panel === 'activity'[\s\S]*?<Activity/);
+  assert.match(read('src/acquisitions/views/Realtor.jsx'), /activity:\s*'Recent activity'/);
+  assert.match(read('src/acquisitions/views/Realtor.jsx'), /panel === 'activity'[\s\S]*?<Activity/);
 
   // 3: LeadGuest deleted and removed from UI
   assert.equal(existsSync(join(root, 'src/views/LeadGuest.jsx')), false);
-  for (const f of ['src/views/Owner.jsx', 'src/views/DealRoom.jsx', 'src/components/AccessRequests.jsx', 'src/lib/format.js', 'src/views/Offers.jsx']) {
+  for (const f of ['src/acquisitions/views/Owner.jsx', 'src/acquisitions/views/DealRoom.jsx', 'src/acquisitions/components/AccessRequests.jsx', 'src/acquisitions/lib/format.js', 'src/acquisitions/views/Offers.jsx']) {
     assert.doesNotMatch(read(f), /lead_guest|LeadGuest|Lead guest/, f);
   }
 
   // 5 & 6: Repair budget everywhere, no tenthUnitRepair/Rent-ready budget, Switches empty
-  for (const f of ['src/lib/dealmath.js', 'src/lib/dealplan.js', 'src/views/DealPlan.jsx', 'src/components/Switches.jsx', 'src/views/Reviewer.jsx']) {
+  for (const f of ['src/acquisitions/lib/dealmath.js', 'src/acquisitions/lib/dealplan.js', 'src/acquisitions/views/DealPlan.jsx', 'src/acquisitions/components/Switches.jsx', 'src/acquisitions/views/Reviewer.jsx']) {
     assert.doesNotMatch(read(f), /tenthUnitRepair|Rent-ready budget/, f);
   }
 
   // 7: BuildingNumbers closed by default behind "Assumptions"
-  const offersSrc = read('src/views/Offers.jsx');
+  const offersSrc = read('src/acquisitions/views/Offers.jsx');
   assert.match(offersSrc, /const \[open, setOpen\] = useState\(false\)/);
   assert.match(offersSrc, /Assumptions/);
   assert.match(offersSrc, /hideUnitsTable=\{role === 'reviewer'\}/);
 
   // 8 & 10: Reviewer has no Ideas tab and no UnitsRentedGuide; QuickOpinion replaced by CostSummary
-  const revSrc = read('src/views/Reviewer.jsx');
+  const revSrc = read('src/acquisitions/views/Reviewer.jsx');
   assert.doesNotMatch(revSrc, /StrategyIdeas|<UnitsRentedGuide|QuickOpinion/);
   assert.match(revSrc, /<CostSummary/);
 
   // 11: Comps has Select all / Clear and Then by picker
-  const compsSrc = read('src/views/Comps.jsx');
+  const compsSrc = read('src/acquisitions/views/Comps.jsx');
   assert.match(compsSrc, /Select all/);
   assert.match(compsSrc, /id="comp-sort-2"/);
 
   // 13: Realtor hides Tenants section (code kept for direct route) and Messages hides "(Buyer sees it)" for realtor
-  const realtorSrc = read('src/views/Realtor.jsx');
+  const realtorSrc = read('src/acquisitions/views/Realtor.jsx');
   assert.match(realtorSrc, /tab === 'tenants' && <Tenants/);
   assert.doesNotMatch(realtorSrc.slice(realtorSrc.indexOf('const SECTIONS ='), realtorSrc.indexOf('];', realtorSrc.indexOf('const SECTIONS ='))), /tenants/);
-  const msgSrc = read('src/components/Messages.jsx');
+  const msgSrc = read('src/acquisitions/components/Messages.jsx');
   assert.doesNotMatch(msgSrc.slice(msgSrc.indexOf('function slotLabel'), msgSrc.indexOf("if (k === 'realtor' && role === 'lender')")), /sees it/);
 
   // 15: No "How I'll get this done" anywhere in src
-  assert.doesNotMatch(read('src/components/LeadOfferCard.jsx'), /How I[’']ll get this done/);
-  assert.match(read('src/components/LeadOfferCard.jsx'), /<CardTitle center=\{sellerOnly\}>The plan<\/CardTitle>/);
+  assert.doesNotMatch(read('src/acquisitions/components/LeadOfferCard.jsx'), /How I[’']ll get this done/);
+  assert.match(read('src/acquisitions/components/LeadOfferCard.jsx'), /<CardTitle center=\{sellerOnly\}>The plan<\/CardTitle>/);
 });

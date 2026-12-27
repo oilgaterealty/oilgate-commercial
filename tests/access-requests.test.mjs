@@ -29,5 +29,5 @@ test('requests require verified identity, and resolving a request cannot overwri
   assert.match(sql, /for select to authenticated using \(\(select public\.commercial_is_owner\(\)\)\)/);
   assert.doesNotMatch(sql, /grant .* to anon/);
   assert.doesNotMatch(sql, /update public\.commercial_members/);
-  assert.match(read('src/components/AccessRequests.jsx'), /disabled=\{busy \|\| !selected\[row\.id\]\}/);
+  assert.match(read('src/acquisitions/components/AccessRequests.jsx'), /disabled=\{busy \|\| !selected\[row\.id\]\}/);
 });

@@ -2318,7 +2318,7 @@ export function sellerAsIsNow(baseIn = {}, planIn = {}) {
     : loanBal > 0
       ? (loanRate > 0 && loanYears > 0 ? pmt(loanRate, loanYears, loanBal) : (loanYears > 0 ? loanBal / (loanYears * 12) : 0))
       : 0;
-  const lenderName = typeof planIn?.sellerLoanLender === 'string' && planIn.sellerLoanLender.trim() ? planIn.sellerLoanLender.trim().slice(0, 60) : 'Fahey Bank';
+  const lenderName = typeof planIn?.sellerLoanLender === 'string' && planIn.sellerLoanLender.trim() ? planIn.sellerLoanLender.trim().slice(0, 60) : 'Existing lender';
   if (loanMo > 0) bills.unshift([`${lenderName} loan payment`, loanMo * 12]);
   const lossAnnual = bills.reduce((s, [, a]) => s + a, 0);
   const monthlyLoss = Math.round(lossAnnual / 12);

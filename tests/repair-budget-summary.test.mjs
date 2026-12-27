@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCostSummary, overallRepairBudget, planStepBudgets } from '../src/lib/dealplan.js';
+import { buildCostSummary, overallRepairBudget, planStepBudgets } from '../src/acquisitions/lib/dealplan.js';
 
 for (const label of ['Laundry equipment', 'Washer installation', 'Dryer installation']) {
   test(`repair summary counts systems cost "${label}" only once`, () => {

@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pmt } from '../src/lib/dealmath.js';
-import { offerSellerSummary, refi, sellerNote, unitsRentedTable } from '../src/lib/dealplan.js';
+import { pmt } from '../src/acquisitions/lib/dealmath.js';
+import { offerSellerSummary, refi, sellerNote, unitsRentedTable } from '../src/acquisitions/lib/dealplan.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -80,7 +80,7 @@ test('seller summary: seller financing steps, no buyer numbers', () => {
 });
 
 test('realtor sees the seller’s one offer, not the buyer’s offers page', () => {
-  const src = read('src/views/Realtor.jsx');
+  const src = read('src/acquisitions/views/Realtor.jsx');
   assert.match(src, /<SellerOffer /);
   assert.doesNotMatch(src, /<Offers /);
   const mig = read('supabase/migrations/0020_seller_offer_for_realtor.sql');

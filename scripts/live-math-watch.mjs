@@ -9,9 +9,9 @@ import assert from 'node:assert/strict';
 import { createClient } from '@supabase/supabase-js';
 import { chromium } from '@playwright/test';
 import { runQuery } from './apply-migrations.mjs';
-import { buildDealSnapshot } from '../src/lib/dealSnapshot.js';
-import { buildSharedPlanCompare } from '../src/lib/sharedOfferCompare.js';
-import { buildProformaSheetData } from '../src/lib/proformaSheet.js';
+import { buildDealSnapshot } from '../src/acquisitions/lib/dealSnapshot.js';
+import { buildSharedPlanCompare } from '../src/acquisitions/lib/sharedOfferCompare.js';
+import { buildProformaSheetData } from '../src/acquisitions/lib/proformaSheet.js';
 
 const env = Object.fromEntries(
   readFileSync(new URL('../.env.production', import.meta.url), 'utf8')

@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase.js';
 import { evaluate, operating, money, pct, valueSummary } from '../lib/dealmath.js';
 import { GLOSSARY, abbrLines } from '../lib/glossary.js';
 import { useDealModel } from '../lib/useDealModel.js';
-import { SITE_KIND, canAccessCityRecords } from '../lib/site.js';
+import { VIEWER_REQUEST_ROLES, useAcquisitionsHost } from '../host.js';
 import { Button, Card, CardTitle, Empty, Field, JumpNav, OverlayTrigger, useSectionScroll } from '../components/Shell.jsx';
 import CostSummary from '../components/CostSummary.jsx';
 import Messages from '../components/Messages.jsx';
@@ -22,7 +22,6 @@ import RentValue, { isRentValue } from '../components/RentValue.jsx';
 import OperatingBreakdown from '../components/OperatingBreakdown.jsx';
 import { buildSharedPlanCompare } from '../lib/sharedOfferCompare.js';
 import { OverviewCompareCard, OverviewCollapsibleCard, OverviewPlanStepsCard } from '../components/OverviewSummaryCards.jsx';
-import { VIEWER_REQUEST_ROLES } from '../lib/requestRoles.js';
 import { MyInput } from '../components/TeamInput.jsx';
 
 const CityRecords = lazy(() => import('./CityRecords.jsx'));
@@ -372,7 +371,8 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
   const navSections = viewer
     ? sections
     : sections.map(([k, label]) => (k === 'deal-room' ? [k, label, docBadge + msgBadge] : [k, label]));
-  const showRecords = !viewer && canAccessCityRecords(SITE_KIND, 'reviewer', preview);
+  const host = useAcquisitionsHost();
+  const showRecords = !viewer && host.canAccessCityRecords(host.siteKind, 'reviewer', preview);
   const dealRoomTabs = [
     { key: 'documents', label: 'Docs', badge: docBadge },
     { key: 'messages', label: 'Messages', badge: msgBadge },

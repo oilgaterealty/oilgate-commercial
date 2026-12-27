@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { isLinkToken } from '../lib/site.js';
-import { appendLensToHash, normalizeLenderLens, readStoredLenderLens } from '../lib/lenderLens.js';
+import { appendLensToHash, normalizeLenderLens, readStoredLenderLens } from '../acquisitions/lib/lenderLens.js';
 import Shell, { Card, Empty } from '../components/Shell.jsx';
 
 // Opens a role link the owner shared. The token is checked by the database; this page only passes it on.

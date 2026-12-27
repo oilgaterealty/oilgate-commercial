@@ -7,16 +7,16 @@ import React from 'react';
 import * as JsxRuntime from 'react/jsx-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import * as opexLib from '../src/lib/opex.js';
-import * as glossaryLib from '../src/lib/glossary.js';
+import * as opexLib from '../src/acquisitions/lib/opex.js';
+import * as glossaryLib from '../src/acquisitions/lib/glossary.js';
 import {
   DEFAULT_LAUNDRY,
   computeLaundry,
   computeOpex,
   normalizeLaundry,
   normalizeOpex,
-} from '../src/lib/opex.js';
-import { evaluate, money, moneyCents, operating, valueSummary } from '../src/lib/dealmath.js';
+} from '../src/acquisitions/lib/opex.js';
+import { evaluate, money, moneyCents, operating, valueSummary } from '../src/acquisitions/lib/dealmath.js';
 import {
   buildCostSummary,
   buildLeadGuide,
@@ -24,7 +24,7 @@ import {
   overallRepairBudget,
   planLaundryItems,
   planStepBudgets,
-} from '../src/lib/dealplan.js';
+} from '../src/acquisitions/lib/dealplan.js';
 import {
   defaultMarketRent,
   effectiveMarketRange,
@@ -33,7 +33,7 @@ import {
   rangeValue,
   whatIfGrid,
   whatIfViews,
-} from '../src/lib/rangeValue.js';
+} from '../src/acquisitions/lib/rangeValue.js';
 import {
   LENDER_LENSES,
   buildFallbackRentValue,
@@ -41,33 +41,13 @@ import {
   computePrivateReturn,
   computeTermsOutcome,
   parseLenderProtections,
-} from '../src/lib/lenderModel.js';
-import { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, pct, syncOpexOverride } from '../src/lib/dealmath.js';
+} from '../src/acquisitions/lib/lenderModel.js';
+import { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, pct, syncOpexOverride } from '../src/acquisitions/lib/dealmath.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const ROOT = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
-
-function loadJsx(rel, mocks = {}) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const src = read(rel);
-  const { code } = esbuild.transformSync(src, {
-    loader: rel.endsWith('.jsx') ? 'jsx' : 'js',
-    format: 'cjs',
-    jsx: 'automatic',
-    sourcefile: rel,
-  });
-  const mod = { exports: {} };
-  const fn = new Function('require', 'module', 'exports', code);
-  fn((id) => {
-    if (id === 'react') return React;
-    if (id === 'react/jsx-runtime') return JsxRuntime;
-    if (id === '../components/ProformaSheetView.jsx') return { __esModule: true, default: () => null };
-    if (Object.prototype.hasOwnProperty.call(mocks, id)) return mocks[id];
-    throw new Error(`Unexpected import ${id} in ${rel}`);
-  }, mod, mod.exports);
-  return mod.exports;
-}
 
 const CHARLOTTE_OPEX = {
   taxesAnnual: 13544,
@@ -385,23 +365,23 @@ test('Part C & F: Lender, Reviewer, Realtor, and Seller render line items, share
     }),
   };
 
-  const CostSummaryMod = loadJsx('src/components/CostSummary.jsx', { './Shell.jsx': SHELL_STUB });
-  const LeadOfferCardMod = loadJsx('src/components/LeadOfferCard.jsx', {
+  const CostSummaryMod = loadJsx('src/acquisitions/components/CostSummary.jsx', { './Shell.jsx': SHELL_STUB });
+  const LeadOfferCardMod = loadJsx('src/acquisitions/components/LeadOfferCard.jsx', {
     './Shell.jsx': SHELL_STUB,
     '../lib/dealmath.js': { money },
   });
-  const OperatingBreakdownMod = loadJsx('src/components/OperatingBreakdown.jsx', {
+  const OperatingBreakdownMod = loadJsx('src/acquisitions/components/OperatingBreakdown.jsx', {
     './Shell.jsx': SHELL_STUB,
     '../lib/dealmath.js': { money },
     '../lib/opex.js': opexLib,
   });
-  const RentValueMod = loadJsx('src/components/RentValue.jsx', {
+  const RentValueMod = loadJsx('src/acquisitions/components/RentValue.jsx', {
     './Shell.jsx': SHELL_STUB,
     './OperatingBreakdown.jsx': OperatingBreakdownMod,
     '../lib/dealmath.js': { money, moneyK: (v) => `$${Math.round(v / 1000)}K` },
     '../lib/rangeValue.js': { defaultMarketRent, operatingBreakdownFor, rangeSummary, rangeValue, whatIfViews, whatIfGrid },
   });
-  const LenderWhatIfMod = loadJsx('src/components/LenderWhatIf.jsx', {
+  const LenderWhatIfMod = loadJsx('src/acquisitions/components/LenderWhatIf.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
     '../lib/glossary.js': glossaryLib,
     '../lib/dealmath.js': { money, moneyCents },
@@ -409,11 +389,11 @@ test('Part C & F: Lender, Reviewer, Realtor, and Seller render line items, share
     './Messages.jsx': { sendToOwner: async () => null },
     './Shell.jsx': SHELL_STUB,
   });
-  const DictationMod = loadJsx('src/components/Dictation.jsx', {
+  const DictationMod = loadJsx('src/acquisitions/components/Dictation.jsx', {
     '../lib/dictation.js': { MAX_RECORDING_MS: 60000 },
     '../lib/mediaCoordinator.js': { mediaCoordinator: { acquire: () => ({ ok: true }), release: () => {} } },
   });
-  const LenderTermsMod = loadJsx('src/views/LenderTerms.jsx', {
+  const LenderTermsMod = loadJsx('src/acquisitions/views/LenderTerms.jsx', {
     '../components/Dictation.jsx': DictationMod,
     '../lib/supabase.js': { supabase: { from: () => noopQuery } },
     '../lib/format.js': { when: () => '' },
@@ -424,7 +404,7 @@ test('Part C & F: Lender, Reviewer, Realtor, and Seller render line items, share
     '../components/Shell.jsx': SHELL_STUB,
     '../components/Messages.jsx': { sendToOwner: async () => null },
   });
-  const LenderMod = loadJsx('src/views/Lender.jsx', {
+  const LenderMod = loadJsx('src/acquisitions/views/Lender.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
     '../lib/glossary.js': glossaryLib,
     '../lib/supabase.js': { supabase: { from: () => noopQuery, rpc: () => ({ then: () => {} }) } },
@@ -507,7 +487,7 @@ test('Part C & F: Lender, Reviewer, Realtor, and Seller render line items, share
   assert.doesNotMatch(sellerPlanHtml, /\$6,240|\$4,408|1,560 loads|NOI|723,047|743,047|DSCR|refinance/i);
 
   // Realtor WhatIfNumbers shows $723,047 & $65,074 & grouped collapsed opex/laundry breakdown
-  const SwitchesMod = loadJsx('src/components/Switches.jsx', {
+  const SwitchesMod = loadJsx('src/acquisitions/components/Switches.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
     '../lib/glossary.js': glossaryLib,
     '../lib/dealmath.js': { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, evaluate, money, operating, pct, syncOpexOverride, valueSummary },

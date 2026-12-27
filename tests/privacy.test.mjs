@@ -19,7 +19,7 @@ test('drive folder id lives only in the owner-only table', () => {
 });
 
 test('seller page code never reads owner-only tables', () => {
-  const src = readFileSync(new URL('../src/views/Seller.jsx', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/acquisitions/views/Seller.jsx', import.meta.url), 'utf8');
   for (const t of ['owner_notes', 'deal_private', 'private_settings']) assert.ok(!src.includes(t), t);
 });
 
@@ -61,12 +61,12 @@ test('v2 migration only creates, alters or drops commercial_ objects', () => {
 });
 
 test('seller page never loads offers or underwriting', () => {
-  const src = readFileSync(new URL('../src/views/Seller.jsx', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/acquisitions/views/Seller.jsx', import.meta.url), 'utf8');
   for (const t of ['commercial_offers', 'commercial_models', 'Offers', 'dealmath', 'Switches', 'owner_notes', 'deal_private']) assert.ok(!src.includes(t), t);
 });
 
 test('realtor sees offers read-only (v3) but never owner notes, private settings or saving', () => {
-  const src = readFileSync(new URL('../src/views/Realtor.jsx', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/acquisitions/views/Realtor.jsx', import.meta.url), 'utf8');
   for (const t of ['owner_notes', 'deal_private', 'canSave', 'People', 'Settings']) assert.ok(!src.includes(t), t);
   const v3 = readFileSync(new URL('../supabase/migrations/0008_v3_roles_tasks.sql', import.meta.url), 'utf8');
   for (const m of v3.matchAll(/(?:alter table|on) (\S+)/g)) assert.match(m[1], /^public\.commercial_/, m[1]);
@@ -81,16 +81,16 @@ test('offers are readable only by the owner, or a reviewer/lender it was shared 
 });
 
 test('lender page shows the plan and local what-if only: no saving, no editing owner records or repair costs', () => {
-  const src = readFileSync(new URL('../src/views/Lender.jsx', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/acquisitions/views/Lender.jsx', import.meta.url), 'utf8');
   for (const t of ['owner_notes', 'deal_private', 'canSave={true}', 'setBase', 'tenthUnitRepair', 'Try different terms', '<Offers', '.update(', '.insert(', '.upsert(']) assert.ok(!src.includes(t), t);
   assert.doesNotMatch(src, /<LenderWhatIf\b/);
   assert.match(src, /<LenderTerms\b/);
 });
 
 test('messages are fixed by role: nobody picks people by hand, and research boards are gone', () => {
-  const msg = readFileSync(new URL('../src/components/Messages.jsx', import.meta.url), 'utf8');
+  const msg = readFileSync(new URL('../src/acquisitions/components/Messages.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(msg, /Who is this conversation with|setPicking/);
-  for (const f of ['views/Dashboard.jsx', 'views/Realtor.jsx', 'views/Reviewer.jsx']) {
+  for (const f of ['acquisitions/views/Dashboard.jsx', 'acquisitions/views/Realtor.jsx', 'acquisitions/views/Reviewer.jsx']) {
     const s = readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
     assert.doesNotMatch(s, /kind="research"|kind="update"|'research'/, f);
   }
@@ -103,12 +103,12 @@ test('v5 strategy was owner-only in 0009 (isolated realtor/reviewer ideas added 
   assert.match(pols[0], /commercial_member_role\(deal_id\) = 'owner'/);
   assert.doesNotMatch(pols[0], /'realtor'|'reviewer'|'lender'|'seller'|'viewer'/);
   assert.doesNotMatch(v5, /insert\s+into\s+public\.commercial_strategy_ideas/i);
-  for (const f of ['views/Lender.jsx', 'views/Seller.jsx']) {
+  for (const f of ['acquisitions/views/Lender.jsx', 'acquisitions/views/Seller.jsx']) {
     const s = readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
     assert.doesNotMatch(s, /StrategyIdeas|commercial_strategy_ideas|'strategy'/, f);
   }
   // Strategy content must live only as DB rows, never hardcoded in the public repo.
-  const stratView = readFileSync(new URL('../src/views/StrategyIdeas.jsx', import.meta.url), 'utf8');
+  const stratView = readFileSync(new URL('../src/acquisitions/views/StrategyIdeas.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(stratView, /DEFAULT_IDEAS|SEED_IDEAS|STARTER_CARDS/i);
 });
 
@@ -124,7 +124,7 @@ test('v5 tenant leads and walkthrough are readable by owner and realtor only', (
   assert.match(storageFn, /when 'owner'/);
   assert.match(storageFn, /when 'realtor'/);
   assert.doesNotMatch(storageFn, /'seller'|'reviewer'|'lender'|'viewer'/);
-  for (const f of ['views/Reviewer.jsx', 'views/Lender.jsx', 'views/Seller.jsx']) {
+  for (const f of ['acquisitions/views/Reviewer.jsx', 'acquisitions/views/Lender.jsx', 'acquisitions/views/Seller.jsx']) {
     const s = readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
     assert.doesNotMatch(s.replace(/includeWalkthrough: (?:false|true)/g, ''), /Walkthrough|Tenants|commercial_tenant_leads|commercial_walkthrough_/, f);
   }
@@ -147,12 +147,12 @@ test('v5 comps tab and tables are hidden from seller and viewer; lender reads th
   }
   // Team members see only the owner's picks (the chosen comps), never each other's.
   assert.match(m54, /picker_role = 'owner' and public\.commercial_member_role\(deal_id\) in \('realtor','reviewer','lender'\)/);
-  const seller = readFileSync(new URL('../src/views/Seller.jsx', import.meta.url), 'utf8');
+  const seller = readFileSync(new URL('../src/acquisitions/views/Seller.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(seller, /Comps|commercial_comps|commercial_comp_settings/);
-  const lenderSrc = readFileSync(new URL('../src/views/Lender.jsx', import.meta.url), 'utf8');
+  const lenderSrc = readFileSync(new URL('../src/acquisitions/views/Lender.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(lenderSrc, /commercial_comps|commercial_comp_settings/);
   assert.match(lenderSrc, /<Comps deal=\{deal\} me=\{me\} role="lender"/);
-  const rev = readFileSync(new URL('../src/views/Reviewer.jsx', import.meta.url), 'utf8');
+  const rev = readFileSync(new URL('../src/acquisitions/views/Reviewer.jsx', import.meta.url), 'utf8');
   // Reviewer gets Overview, The offer (collapsed Rent & value), Comps; viewer gets Overview only; Ideas removed.
   assert.match(rev, /const sections = viewer\s*\?\s*\[\['overview', 'Overview'\]\]\s*:\s*\[\s*\['overview', 'Overview'\],\s*\['offers', 'The Offer'\],\s*\['comps', 'Comps'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Docs \+'\],?\s*\];/);
   assert.match(rev, /!viewer &&[\s\S]*?<Comps /);
@@ -196,7 +196,7 @@ test('walkthrough and dictation use local Transformers.js Whisper with no OpenAI
     const s = readFileSync(f, 'utf8');
     assert.doesNotMatch(s, /api\.openai\.com|openai\/v1\/audio/i, f);
   }
-  const workerSrc = readFileSync(new URL('../src/lib/dictation-worker.js', import.meta.url), 'utf8');
+  const workerSrc = readFileSync(new URL('../src/acquisitions/lib/dictation-worker.js', import.meta.url), 'utf8');
   assert.match(workerSrc, /@huggingface\/transformers/);
   assert.match(workerSrc, /whisper-tiny\.en/);
 });
@@ -205,7 +205,7 @@ test('Seller.jsx restricts liveSummary to preview mode and strips non-seller key
   const { transformSync } = await import('esbuild');
   const { createRequire } = await import('node:module');
   const req = createRequire(import.meta.url);
-  const src = readFileSync(new URL('../src/views/Seller.jsx', import.meta.url), 'utf8')
+  const src = readFileSync(new URL('../src/acquisitions/views/Seller.jsx', import.meta.url), 'utf8')
     .replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
   assert.match(src, /preview\s*\?\s*pickSafeSellerSummary\(liveSummary\)\s*:\s*null/);
   const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;

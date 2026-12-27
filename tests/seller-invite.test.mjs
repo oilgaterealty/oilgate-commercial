@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { WALK_SHARES, walkShareButtons, walkTable, saveWalkShare } from '../src/lib/walkShare.js';
+import { WALK_SHARES, walkShareButtons, walkTable, saveWalkShare } from '../src/acquisitions/lib/walkShare.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -17,25 +17,25 @@ test('invite: realtor only, seller role only, owner told, no new page', () => {
   assert.doesNotMatch(mig, /insert into commercial_members[^;]*'(lender|reviewer|realtor|viewer|guest)'/);
   assert.match(mig, /commercial_record\(p_deal, 'invite',[^;]*'owner'\)/);
   assert.match(mig, /from public, anon/);
-  const realtor = read('src/views/Realtor.jsx');
+  const realtor = read('src/acquisitions/views/Realtor.jsx');
   assert.match(realtor, /<SellerOffer [^>]*canInvite/);
-  const offer = read('src/components/SellerOffer.jsx');
+  const offer = read('src/acquisitions/components/SellerOffer.jsx');
   assert.match(offer, /commercial_realtor_invite_seller/);
-  assert.match(offer, /PUBLIC_SITE/);
-  assert.doesNotMatch(read('src/views/Seller.jsx'), /InviteSeller|canInvite|invite_seller/);
-  assert.match(read('src/views/Owner.jsx'), /Invited by \{r\.invited_by_email\}/);
+  assert.match(offer, /publicSiteUrl/);
+  assert.doesNotMatch(read('src/acquisitions/views/Seller.jsx'), /InviteSeller|canInvite|invite_seller/);
+  assert.match(read('src/acquisitions/views/Owner.jsx'), /Invited by \{r\.invited_by_email\}/);
 });
 
 test('seller messages go to the realtor', () => {
-  const msg = read('src/components/Messages.jsx');
+  const msg = read('src/acquisitions/components/Messages.jsx');
   assert.match(msg, /commercial_seller_messages_to/);
   assert.match(msg, /'Message the realtor'/);
   assert.match(msg, /sellerTo === 'buyer' \? `\$\{buyerName\(\)\} and the realtor` : 'The realtor'/);
-  const loan = read('src/components/LoanPosition.jsx');
+  const loan = read('src/acquisitions/components/LoanPosition.jsx');
   // The seller now saves his own loan numbers directly; a notice still goes out through sendToOwner.
   assert.match(loan, /'Save loan'/);
   assert.match(loan, /sendToOwner\(deal, me, role, `I updated my loan details/);
-  const seller = read('src/views/Seller.jsx');
+  const seller = read('src/acquisitions/views/Seller.jsx');
   assert.match(seller, /sendTo=\{sellerTo\}/);
   assert.match(seller, /sellerTo=\{sellerTo\}/);
   const mig = read('supabase/migrations/0023_seller_messages_to_realtor.sql');
@@ -44,7 +44,7 @@ test('seller messages go to the realtor', () => {
 });
 
 test('seller table: Paid to you, Buyer pays bills, "Covered?"', () => {
-  const card = read('src/components/LeadOfferCard.jsx');
+  const card = read('src/acquisitions/components/LeadOfferCard.jsx');
   assert.match(card, /v\.paidToSeller|'Paid to you'/);
   assert.match(card, /Buyer pays bills/);
   assert.match(card, /coveredWord = \(c\) => \(c === 'yes' \? 'Yes'/);
@@ -67,18 +67,18 @@ test('photos by unit share the same way as the walkthrough', async () => {
   assert.equal(await saveWalkShare(fake, 'd', { id: 'p' }, 'share_seller', true), null);
   assert.deepEqual(seen, [['commercial_walkthrough_photos', { share_seller: true }, 'p', 'd']]);
   assert.ok(await saveWalkShare(fake, 'd', { id: 'p' }, 'owner_id', true));
-  const gallery = read('src/components/UnitGallery.jsx');
+  const gallery = read('src/acquisitions/components/UnitGallery.jsx');
   assert.match(gallery, /walkShareButtons\(p, toggleShare, shareBusy\)/);
   assert.match(gallery, /shareBoxes\(v, 'video'\)/);
   assert.match(gallery, /const canShare = role === 'owner' && !preview/);
-  assert.match(read('src/views/Walkthrough.jsx'), /walkShareButtons\(row, toggleShare, busy\)/);
-  const seller = read('src/views/Seller.jsx');
+  assert.match(read('src/acquisitions/views/Walkthrough.jsx'), /walkShareButtons\(row, toggleShare, busy\)/);
+  const seller = read('src/acquisitions/views/Seller.jsx');
   assert.match(seller, /useDealGallery\(deal, 'seller', preview, \{ includeWalkthrough: true, includeVideos: true, externalRows: rows \}\)/);
   assert.match(seller, /<Cover items=\{gallery\.items\} compact flatGrid/);
 });
 
 test('no qualifiers on any figure: no estimate, about, or what you owe, assumed', () => {
-  const files = ['src/lib/dealplan.js', 'src/lib/dealmath.js', 'src/lib/plain.js', 'src/lib/leaseUp.js', 'src/components/LoanPosition.jsx', 'src/components/LeadOfferCard.jsx', 'src/components/UnitsRentedGuide.jsx', 'src/views/Offers.jsx', 'src/views/Lender.jsx', 'src/views/Reviewer.jsx', 'src/views/Dashboard.jsx', 'src/views/Comps.jsx', 'src/views/Seller.jsx'];
+  const files = ['src/acquisitions/lib/dealplan.js', 'src/acquisitions/lib/dealmath.js', 'src/acquisitions/lib/plain.js', 'src/acquisitions/lib/leaseUp.js', 'src/acquisitions/components/LoanPosition.jsx', 'src/acquisitions/components/LeadOfferCard.jsx', 'src/acquisitions/components/UnitsRentedGuide.jsx', 'src/acquisitions/views/Offers.jsx', 'src/acquisitions/views/Lender.jsx', 'src/acquisitions/views/Reviewer.jsx', 'src/acquisitions/views/Dashboard.jsx', 'src/acquisitions/views/Comps.jsx', 'src/acquisitions/views/Seller.jsx'];
   for (const f of files) {
     const code = read(f).split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
     assert.doesNotMatch(code, /\(estimate\)|estimates\)|Estimated value|estimated value|or what (you|he) owe|Rent assumed|Refinance assumed|`about \$\{|, about \$\{|About \$\{/, f);

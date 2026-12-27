@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BASE_DEFAULTS, DEFAULT_LAUNDRY, STRUCTURES, evaluate, money, normalizeLaundry, resolveHoldMonths, syncOpexOverride, validateFieldValue, valueSummary } from '../lib/dealmath.js';
 import { useDealModel } from '../lib/useDealModel.js';
-import { Card, CardTitle, Empty, OverlayTrigger } from './Shell.jsx';
+import { Card, CardTitle, Empty, InfoTip, OverlayTrigger } from './Shell.jsx';
 
 const GROUPS = [
   ['rent-units', 'Rent & units', 'Base rent, vacancy, cap rate, Wi-Fi add'],
@@ -244,9 +244,9 @@ export default function OwnerNumbersPanel({
       {!hideSummary && (
         <Card className="!p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
+            <div className="flex items-center gap-1.5">
               <h3 className="font-display text-lg font-semibold text-ink">{heading}</h3>
-              <p className="text-xs text-ink-soft">Any change here updates Overview, Offers, Rent &amp; value, and every See as preview right away.</p>
+              <InfoTip label="Live update details" lines={['Any change here updates Overview, Offers, Rent & value, and every See as preview right away.']} />
             </div>
             {saved && (
               <span role="status" className="flex flex-wrap items-center gap-2">

@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { breakEvenCount } from '../src/lib/occupancy.js';
-import { evaluate } from '../src/lib/dealmath.js';
+import { breakEvenCount } from '../src/acquisitions/lib/occupancy.js';
+import { evaluate } from '../src/acquisitions/lib/dealmath.js';
 import { parseHash } from '../src/lib/useHashRoute.js';
 
 test('break-even rounds up occupied units and discloses impossible occupancy', () => {
@@ -35,8 +35,8 @@ test('new workspace tables have RLS and exclude seller/viewer research', () => {
   assert.doesNotMatch(sql, /update commercial_conversations set participants|update commercial_messages|drop table|truncate/i);
 });
 test('seller stays outside underwriting and shows single offer plus execution plan', () => {
-  const src = readFileSync(new URL('../src/views/Seller.jsx', import.meta.url), 'utf8');
-  const card = readFileSync(new URL('../src/components/LeadOfferCard.jsx', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/acquisitions/views/Seller.jsx', import.meta.url), 'utf8');
+  const card = readFileSync(new URL('../src/acquisitions/components/LeadOfferCard.jsx', import.meta.url), 'utf8');
   assert.match(src, /<LeadOfferCard/);
   assert.match(src, /<ExecutionPlanCard/);
   assert.match(src, /<Cover items=\{gallery\.items\}/);

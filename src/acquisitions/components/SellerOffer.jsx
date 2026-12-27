@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { Button, Card, CardTitle, Empty, Field, voiceForRole as _voiceForRole } from './Shell.jsx';
-import { PUBLIC_SITE } from '../lib/site.js';
+import { useAcquisitionsHost } from '../host.js';
 import { ExecutionPlanCard, LeadOfferCard, SellerProtectionsCard } from './LeadOfferCard.jsx';
 
 const voiceForRole = _voiceForRole || ((role = 'seller') => ({
@@ -49,6 +49,7 @@ export function useSellerOffer(deal) {
 
 // The realtor gives the seller access to the seller page that already exists. The seller signs in there with this email.
 export function InviteSeller({ deal, preview, inline = false, onInvited }) {
+  const host = useAcquisitionsHost();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
@@ -77,7 +78,8 @@ export function InviteSeller({ deal, preview, inline = false, onInvited }) {
     }
   };
   const copy = async () => {
-    try { await navigator.clipboard.writeText(PUBLIC_SITE); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { setCopied(false); }
+    const url = host.publicSiteUrl || (typeof window !== 'undefined' ? window.location.origin + '/' : '');
+    try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { setCopied(false); }
   };
   const content = (
     <>

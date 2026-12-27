@@ -1,8 +1,9 @@
-import { getOpenViewerFacts } from '../lib/openViewerFacts.js';
+import { useAcquisitionsHost } from '../host.js';
 import { Card, CardTitle, OverlayTrigger } from './Shell.jsx';
 
-export default function PropertyFacts({ slug }) {
-  const facts = getOpenViewerFacts(slug);
+export default function PropertyFacts({ slug, facts: explicitFacts }) {
+  const host = useAcquisitionsHost();
+  const facts = explicitFacts || host.getPropertyFacts?.(slug) || null;
   if (!facts) return null;
 
   return (

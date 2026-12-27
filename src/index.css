@@ -3,8 +3,8 @@
 @theme {
   --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Fraunces", ui-serif, Georgia, serif;
-  /* Placeholder navy until the confirmed Oilgate Realty swatch is supplied. */
-  --color-ink: #14213d;
+  /* Oilgate Realty brand ink (from OG_ID_LOGIN_THEMES.realty.ink). */
+  --color-ink: #0b2239;
   --color-ink-soft: #3b4a6b;
   --color-paper: #fbfaf7;
   --color-line: #e6e2d9;

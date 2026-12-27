@@ -10,32 +10,18 @@ import { createRequire } from 'node:module';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
-import { computeOpex } from '../src/lib/opex.js';
-import { BASE_DEFAULTS, money, operating } from '../src/lib/dealmath.js';
-import { buildCostSummary, buildLeadGuide, buildSellerSummary, offerSellerSummary, refi } from '../src/lib/dealplan.js';
-import { buildLenderPackage, LENDER_DEFAULTS } from '../src/lib/lenderModel.js';
-import { rangeSummary, whatIfGrid, whatIfViews } from '../src/lib/rangeValue.js';
+import { computeOpex } from '../src/acquisitions/lib/opex.js';
+import { BASE_DEFAULTS, money, operating } from '../src/acquisitions/lib/dealmath.js';
+import { buildCostSummary, buildLeadGuide, buildSellerSummary, offerSellerSummary, refi } from '../src/acquisitions/lib/dealplan.js';
+import { buildLenderPackage, LENDER_DEFAULTS } from '../src/acquisitions/lib/lenderModel.js';
+import { rangeSummary, whatIfGrid, whatIfViews } from '../src/acquisitions/lib/rangeValue.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
-
-function loadJsx(file, mocks) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const src = read(file).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
-  const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return React;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec in mocks) return mocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
 
 const ShellStub = {
   Card: ({ children, className = '', ...p }) => React.createElement('section', { className, ...p }, children),
@@ -218,8 +204,8 @@ test('NOI overlays reconcile displayed monthly amounts with annual totals within
 });
 
 test('Section 4: Upside removed everywhere, water bill-back counts, and Seller stays isolated', async () => {
-  const opexLib = await import('../src/lib/opex.js');
-  const OperatingBreakdown = loadJsx('src/components/OperatingBreakdown.jsx', {
+  const opexLib = await import('../src/acquisitions/lib/opex.js');
+  const OperatingBreakdown = loadJsx('src/acquisitions/components/OperatingBreakdown.jsx', {
     './Shell.jsx': ShellStub,
     '../lib/dealmath.js': { money },
     '../lib/opex.js': opexLib,

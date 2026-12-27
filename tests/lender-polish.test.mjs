@@ -10,8 +10,8 @@ import {
   readLensFromLocation,
   readStoredLenderLens,
   saveStoredLenderLens,
-} from '../src/lib/lenderLens.js';
-import { parseLenderProtections } from '../src/lib/lenderModel.js';
+} from '../src/acquisitions/lib/lenderLens.js';
+import { parseLenderProtections } from '../src/acquisitions/lib/lenderModel.js';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const mem = () => {
@@ -78,17 +78,17 @@ test('lens parameter carries through SignIn, RequestAccess, AccessRequests, Deal
   assert.match(req, /p_requested_lens:\s*r === 'lender' \? \(activeLens \|\| null\) : null/);
   assert.match(req, /p_requester_name:/);
 
-  const acc = read('src/components/AccessRequests.jsx');
+  const acc = read('src/acquisitions/components/AccessRequests.jsx');
   assert.match(acc, /requested_lens/);
   assert.match(acc, /aria-label=\{`Lender tab for \$\{row\.email\}`\}/);
   assert.match(acc, /p_lens:\s*lens/);
 
-  const dr = read('src/views/DealRoom.jsx');
+  const dr = read('src/acquisitions/views/DealRoom.jsx');
   assert.match(dr, /select\('display_name,company,default_lens,ntfy_topic,role,extra_roles'\)/);
   assert.match(dr, /company:\s*state\.member\?\.company \|\| ''/);
   assert.match(dr, /cleanUrlLens \|\| normalizeLenderLens\(state\.member\?\.default_lens\) \|\| 'bridge'/);
 
-  const pe = read('src/components/ProtectionsEditor.jsx');
+  const pe = read('src/acquisitions/components/ProtectionsEditor.jsx');
   assert.match(pe, /Private lender protections/);
   assert.match(pe, /lender_protections:\$\{deal\.slug\}/);
 });

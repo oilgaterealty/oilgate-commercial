@@ -5,7 +5,7 @@ import { buyerName } from '../lib/people.js';
 import {
   KIND_LABEL, MY_STATUS_LABEL, STATUS_LABEL, answerInput, canSendInput, removeInput, saveInput, useSubmissions, waitingCount,
 } from '../lib/submissions.js';
-import { Badge, Button, Card, CardTitle, Empty } from './Shell.jsx';
+import { Badge, Button, Card, CardTitle, Empty, InfoTip } from './Shell.jsx';
 import { useDealModel } from '../lib/useDealModel.js';
 import { runTermsSandbox, signedMoney } from '../lib/termsSandbox.js';
 
@@ -94,9 +94,19 @@ export function TermsSandbox({ r, model }) {
   }, [model?.base, model?.plan, model?.liveGuide, d.program, d.fields, r.body]);
   if (!result) return null;
   const { rows, cap, defaults } = result;
+  const tipLines = [
+    cap && (cap.applied
+      ? `Their ${cap.pct}% of ARV limit (${money(cap.arv)} value) caps the loan at ${money(cap.capLoan)} instead of ${money(cap.ltcLoan)} on cost, so you bring ${money(cap.extraCash)} more at closing.`
+      : `Their ${cap.pct}% of ARV limit (${money(cap.capLoan)}) doesn’t cut this loan.`),
+    defaults.length > 0 && `Your default used where they left it blank: ${defaults.map((x) => `${x.label} ${x.value}`).join(', ')}.`,
+    'Only you see this. Nothing is changed or saved.',
+  ].filter(Boolean);
   return (
     <div className="mt-3 rounded-xl border border-line bg-paper p-3" data-terms-sandbox>
-      <p className="text-sm font-semibold">Your deal on these terms</p>
+      <div className="flex items-center gap-1.5">
+        <p className="text-sm font-semibold">Your deal on these terms</p>
+        <InfoTip label="Terms comparison details" lines={tipLines} />
+      </div>
       <div className="mt-2 grid grid-cols-[minmax(0,1.1fr)_repeat(3,minmax(0,1fr))] gap-x-2 gap-y-1 text-sm">
         <span className="text-xs text-ink-soft" />
         <span className="text-right text-xs text-ink-soft">Yours</span>
@@ -113,19 +123,6 @@ export function TermsSandbox({ r, model }) {
           </div>
         ))}
       </div>
-      {cap && (
-        <p className="mt-2 text-xs text-ink-soft">
-          {cap.applied
-            ? `Their ${cap.pct}% of ARV limit (${money(cap.arv)} value) caps the loan at ${money(cap.capLoan)} instead of ${money(cap.ltcLoan)} on cost, so you bring ${money(cap.extraCash)} more at closing.`
-            : `Their ${cap.pct}% of ARV limit (${money(cap.capLoan)}) doesn’t cut this loan.`}
-        </p>
-      )}
-      {defaults.length > 0 && (
-        <p className="mt-2 text-xs text-ink-soft">
-          Your default used where they left it blank: {defaults.map((x) => `${x.label} ${x.value}`).join(', ')}.
-        </p>
-      )}
-      <p className="mt-2 text-xs text-ink-soft">Only you see this. Nothing is changed or saved.</p>
     </div>
   );
 }
@@ -186,7 +183,6 @@ function InputCard({ r, owner, onChanged, model }) {
               className="min-h-[40px] w-full rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-ink" />
             <Button kind="secondary" onClick={() => act(null)} disabled={busy || !reply.trim()}>{isTerms ? 'Ask' : 'Reply'}</Button>
           </div>
-          {!isTerms && r.kind !== 'comp' && r.status === 'accepted' && <p className="text-xs text-ink-soft">Accepting marks it. Your live numbers only change when you change them.</p>}
         </div>
       ) : r.status === 'sent' ? (
         <div className="mt-3 flex flex-wrap gap-2">

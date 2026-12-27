@@ -14,15 +14,16 @@ import {
   buildDealSnapshot,
   evaluateDealVerdict,
   resolveHoldMonths,
-} from '../src/lib/dealSnapshot.js';
-import { buildLeadGuide } from '../src/lib/dealplan.js';
-import { compareSellerVsBridge } from '../src/lib/offerCompare.js';
-import { buildSharedPlanCompare } from '../src/lib/sharedOfferCompare.js';
-import { computeOpex, syncOpexOverride } from '../src/lib/opex.js';
-import * as dealmathNs from '../src/lib/dealmath.js';
-import * as lenderModelNs from '../src/lib/lenderModel.js';
-import { GLOSSARY, abbrLines } from '../src/lib/glossary.js';
+} from '../src/acquisitions/lib/dealSnapshot.js';
+import { buildLeadGuide } from '../src/acquisitions/lib/dealplan.js';
+import { compareSellerVsBridge } from '../src/acquisitions/lib/offerCompare.js';
+import { buildSharedPlanCompare } from '../src/acquisitions/lib/sharedOfferCompare.js';
+import { computeOpex, syncOpexOverride } from '../src/acquisitions/lib/opex.js';
+import * as dealmathNs from '../src/acquisitions/lib/dealmath.js';
+import * as lenderModelNs from '../src/acquisitions/lib/lenderModel.js';
+import { GLOSSARY, abbrLines } from '../src/acquisitions/lib/glossary.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
@@ -34,21 +35,6 @@ const walk = (dir) => readdirSync(join(root, dir)).flatMap((name) => {
   const rel = `${dir}/${name}`;
   return statSync(join(root, rel)).isDirectory() ? walk(rel) : [rel];
 });
-
-function loadJsx(file, mocks = {}) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const src = read(file).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
-  const { code } = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' });
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return React;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec in mocks) return mocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
 
 const CHARLOTTE_OPEX = {
   taxesAnnual: 13544,
@@ -327,7 +313,7 @@ test('DealSnapshotCard is results-only (zero inputs), has clean header (0 header
     OverlayTrigger: ({ children, label, lines = [], ...p }) => React.createElement('button', { type: 'button', 'aria-label': label, 'data-overlay': lines.join(' | '), ...p }, children),
     GlossaryText: ({ text }) => React.createElement('span', null, text),
   };
-  const CardMod = loadJsx('src/components/DealSnapshotCard.jsx', {
+  const CardMod = loadJsx('src/acquisitions/components/DealSnapshotCard.jsx', {
     './Shell.jsx': ShellMock,
     './GlossaryTerm.jsx': { GlossaryText: ({ text }) => React.createElement('span', null, text), GLOSSARY, abbrLines },
   });
@@ -384,7 +370,7 @@ test('All role input panels hold Hold months and Management % at live saved defa
   };
 
   // OwnerNumbersPanel: single Management (%) opening at 1 and Hold months opening at 12, no duplicate dollar management row
-  const OwnerPanelMod = loadJsx('src/components/OwnerNumbersPanel.jsx', {
+  const OwnerPanelMod = loadJsx('src/acquisitions/components/OwnerNumbersPanel.jsx', {
     './Shell.jsx': ShellMock,
     '../lib/dealmath.js': dealmathNs,
     '../lib/useDealModel.js': {
@@ -403,14 +389,14 @@ test('All role input panels hold Hold months and Management % at live saved defa
   });
   const ownerHtml = renderToStaticMarkup(React.createElement(OwnerPanelMod.default, { deal: { id: 'd1', slug: 'charlotte' } }));
   assert.match(ownerHtml, /Operating costs/);
-  const ownerPanelSrc = read('src/components/OwnerNumbersPanel.jsx');
+  const ownerPanelSrc = read('src/acquisitions/components/OwnerNumbersPanel.jsx');
   assert.doesNotMatch(ownerPanelSrc, /Management \/ admin \/ yr/i);
   assert.match(ownerPanelSrc, /field="mgmtFeePct"/);
   assert.match(ownerPanelSrc, /field="holdMonths"/);
 
   // LenderTerms: Test the numbers exposes numeric Hold months & Management % opening at saved defaults
   const guide = buildLeadGuide(CHARLOTTE_BASE, CHARLOTTE_PLAN, CHARLOTTE_OFFER);
-  const LenderTermsMod = loadJsx('src/views/LenderTerms.jsx', {
+  const LenderTermsMod = loadJsx('src/acquisitions/views/LenderTerms.jsx', {
     '../components/Shell.jsx': ShellMock,
     '../components/Dictation.jsx': { DictatedField: (p) => React.createElement('textarea', p) },
     '../components/Messages.jsx': { sendToOwner: async () => null },
@@ -430,25 +416,25 @@ test('All role input panels hold Hold months and Management % at live saved defa
     lenderLens: 'bridge',
   }));
   assert.match(lenderTermsHtml, /12 mo · Mgmt 1%/);
-  const lenderTermsSrc = read('src/views/LenderTerms.jsx');
+  const lenderTermsSrc = read('src/acquisitions/views/LenderTerms.jsx');
   assert.match(lenderTermsSrc, /id="lender-test-holdMonths"/);
   assert.match(lenderTermsSrc, /id="lender-test-mgmtFeePct"/);
 
   // Snapshot callers pass only snapshot (no inline input handlers or jump pills); Realtor shares model with WhatIfNumbers
   const snapshotCalls = [
-    ...read('src/views/Offers.jsx').matchAll(/<DealSnapshotCard[\s\S]*?\/>/g),
-    ...read('src/views/Realtor.jsx').matchAll(/<DealSnapshotCard[\s\S]*?\/>/g),
-    ...read('src/views/Lender.jsx').matchAll(/<DealSnapshotCard[\s\S]*?\/>/g),
+    ...read('src/acquisitions/views/Offers.jsx').matchAll(/<DealSnapshotCard[\s\S]*?\/>/g),
+    ...read('src/acquisitions/views/Realtor.jsx').matchAll(/<DealSnapshotCard[\s\S]*?\/>/g),
+    ...read('src/acquisitions/views/Lender.jsx').matchAll(/<DealSnapshotCard[\s\S]*?\/>/g),
   ];
   assert.equal(snapshotCalls.length, 4);
   for (const m of snapshotCalls) {
     assert.doesNotMatch(m[0], /onHoldMonthsChange|onMgmtFeePctChange|onJumpToInput/);
   }
-  assert.match(read('src/views/Realtor.jsx'), /<WhatIfNumbers[\s\S]*?model=\{model\}/);
+  assert.match(read('src/acquisitions/views/Realtor.jsx'), /<WhatIfNumbers[\s\S]*?model=\{model\}/);
 
   // Sticky preview banner measures height into --preview-banner-h and JumpNav offsets by that var (never hardcoded top-8)
-  const dealRoomSrc = read('src/views/DealRoom.jsx');
-  const shellSrc = read('src/components/Shell.jsx');
+  const dealRoomSrc = read('src/acquisitions/views/DealRoom.jsx');
+  const shellSrc = read('src/acquisitions/components/Shell.jsx');
   assert.match(dealRoomSrc, /data-preview-banner="true"/);
   assert.match(dealRoomSrc, /'--preview-banner-h'/);
   assert.match(shellSrc, /--preview-banner-h/);
@@ -462,7 +448,7 @@ test('Percent-type inputs are entry fields (not sliders) across src/ and Seller 
       assert.doesNotMatch(m[0], /mgmt|percent|pct|vacancy|bill-?back/i, `${file} uses slider for percent input: ${m[0]}`);
     }
   }
-  for (const sellerFile of ['src/views/Seller.jsx', 'src/components/SellerOffer.jsx', 'src/components/LeadOfferCard.jsx']) {
+  for (const sellerFile of ['src/acquisitions/views/Seller.jsx', 'src/acquisitions/components/SellerOffer.jsx', 'src/acquisitions/components/LeadOfferCard.jsx']) {
     const txt = read(sellerFile);
     assert.doesNotMatch(txt, /DealSnapshot|mgmtFeePct|holdMonths|dealplan|sharedOfferCompare|offerCompare/i, `${sellerFile} leaked snapshot/underwriting`);
   }

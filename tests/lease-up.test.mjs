@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CAP_RATES, ROOMS, STAGES, arvEstimate, compWhatIfMessage, pricePerUnit, stageMove, unitCount, v5Access, validComp } from '../src/lib/leaseUp.js';
+import { CAP_RATES, ROOMS, STAGES, arvEstimate, compWhatIfMessage, pricePerUnit, stageMove, unitCount, v5Access, validComp } from '../src/acquisitions/lib/leaseUp.js';
 
 const allRoles = ['owner', 'realtor', 'reviewer', 'lender', 'seller', 'viewer', 'guest'];
 const visible = (role) => ['walkthrough', 'tenants', 'comps', 'strategy'].filter((k) => v5Access(role)[k]);
@@ -82,13 +82,13 @@ test('0009 migration enables RLS on all 6 tables, includes nullable polished col
 });
 
 test('walkthrough has phone camera capture and zero rating/condition checklists', () => {
-  const src = readFileSync(new URL('../src/views/Walkthrough.jsx', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/acquisitions/views/Walkthrough.jsx', import.meta.url), 'utf8');
   assert.match(src, /capture="environment"/);
   assert.doesNotMatch(src, /good\/fix\/replace|condition score|checklist/i);
 });
 
 test('dictation excludes numbers, emails, money and passwords and inserts at cursor', () => {
-  const src = readFileSync(new URL('../src/components/Dictation.jsx', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/acquisitions/components/Dictation.jsx', import.meta.url), 'utf8');
   assert.match(src, /'number', 'email', 'password', 'tel'/);
   assert.match(src, /selectionStart/);
   assert.match(src, /Loading voice model/);

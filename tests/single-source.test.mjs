@@ -8,31 +8,17 @@ import { createRequire } from 'node:module';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
-import { BASE_DEFAULTS, money } from '../src/lib/dealmath.js';
-import { buildCostSummary, buildLeadGuide, offerSellerSummary, overallRepairBudget, planStepBudgets, rentValue } from '../src/lib/dealplan.js';
-import { buildLenderPackage } from '../src/lib/lenderModel.js';
-import { effectiveMarketRange } from '../src/lib/rangeValue.js';
+import { BASE_DEFAULTS, money } from '../src/acquisitions/lib/dealmath.js';
+import { buildCostSummary, buildLeadGuide, offerSellerSummary, overallRepairBudget, planStepBudgets, rentValue } from '../src/acquisitions/lib/dealplan.js';
+import { buildLenderPackage } from '../src/acquisitions/lib/lenderModel.js';
+import { effectiveMarketRange } from '../src/acquisitions/lib/rangeValue.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
-
-function loadJsx(file, mocks) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const src = read(file).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
-  const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return React;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec in mocks) return mocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
 
 const CHARLOTTE_PLAN = {
   sellerLoanBalance: 275000,
@@ -129,7 +115,7 @@ test('ExecutionPlanCard and normalizeExecutionSteps strip stale hardcoded dollar
     CardTitle: ({ children }) => React.createElement('h2', null, children),
     OverlayTrigger: ({ children }) => React.createElement('span', null, children),
   };
-  const { ExecutionPlanCard, normalizeExecutionSteps, stripHardcodedDollars } = loadJsx('src/components/LeadOfferCard.jsx', {
+  const { ExecutionPlanCard, normalizeExecutionSteps, stripHardcodedDollars } = loadJsx('src/acquisitions/components/LeadOfferCard.jsx', {
     './Shell.jsx': Shell,
   });
 
@@ -211,7 +197,7 @@ test('cross-role parity: market rent range, purchase, value, closing, and refi L
   assert.equal(guideClosing.refi.estimatedValue, 586000);
 
   // Privacy: LeadOfferCard never imports dealplan.
-  assert.doesNotMatch(read('src/components/LeadOfferCard.jsx'), /dealplan/);
+  assert.doesNotMatch(read('src/acquisitions/components/LeadOfferCard.jsx'), /dealplan/);
 });
 
 test('buildSellerSummary includes stepBudgets without leaking buyer or lender details', () => {

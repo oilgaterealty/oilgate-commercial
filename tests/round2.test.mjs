@@ -10,31 +10,17 @@ import { createRequire } from 'node:module';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
-import { BASE_DEFAULTS, BASE_FIELDS, evaluate, money, moneyK, operating, sellerLoanText, valueSummary } from '../src/lib/dealmath.js';
-import { addedUnitId, buildCostSummary, buildOfferStory, buildSellerSummary, monthlyPlan, nextSellerSummary, normalizePlan } from '../src/lib/dealplan.js';
-import { unitCount } from '../src/lib/leaseUp.js';
-import { readinessTone } from '../src/lib/readiness.js';
+import { BASE_DEFAULTS, BASE_FIELDS, evaluate, money, moneyK, operating, sellerLoanText, valueSummary } from '../src/acquisitions/lib/dealmath.js';
+import { addedUnitId, buildCostSummary, buildOfferStory, buildSellerSummary, monthlyPlan, nextSellerSummary, normalizePlan } from '../src/acquisitions/lib/dealplan.js';
+import { unitCount } from '../src/acquisitions/lib/leaseUp.js';
+import { readinessTone } from '../src/acquisitions/lib/readiness.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
-
-function loadJsx(file, mocks) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  let src = read(file).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
-  const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return React;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec in mocks) return mocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
 
 const SAMPLE_BASE = {
   units: 10,
@@ -109,7 +95,7 @@ test('Task 0: always 10 units, no Airbnb anywhere, unit 4 uses its own plan reha
 
   // No Airbnb controls in Switches, DealPlan, Lender, or BASE_FIELDS
   assert.ok(!BASE_FIELDS.some(([k]) => /str|units/i.test(k)));
-  for (const f of ['src/components/Switches.jsx', 'src/views/DealPlan.jsx', 'src/views/Lender.jsx', 'src/views/Dashboard.jsx']) {
+  for (const f of ['src/acquisitions/components/Switches.jsx', 'src/acquisitions/views/DealPlan.jsx', 'src/acquisitions/views/Lender.jsx', 'src/acquisitions/views/Dashboard.jsx']) {
     assert.doesNotMatch(read(f), /Airbnb|strUnits|strNightly|AirbnbSwitch/i, f);
   }
 });
@@ -128,7 +114,7 @@ test('Task 1 & 6: buildCostSummary formats Repair budget, Units top-2, Building,
   assert.ok(!cs.lines.some((l) => /\$0|to inspect/i.test(l.label)));
 
   // CostSummary renders cleanly without <p>, <small>, or <caption>
-  const { default: CostSummary } = loadJsx('src/components/CostSummary.jsx', {
+  const { default: CostSummary } = loadJsx('src/acquisitions/components/CostSummary.jsx', {
     './Shell.jsx': { OverlayTrigger: ({ children, className }) => React.createElement('button', { type: 'button', className }, children) },
   });
   const html = renderToStaticMarkup(React.createElement(CostSummary, { summary: cs }));
@@ -160,10 +146,10 @@ test('Task 2 & 3: buildSellerSummary produces plain seller table/terms/steps, re
   assert.equal(refreshed.guide.rows.length, 11);
 
   // Seller.jsx calls commercial_get_seller_offer and LeadOfferCard renders sellerTable + refiLine + fallback
-  const sellerSrc = read('src/views/Seller.jsx');
+  const sellerSrc = read('src/acquisitions/views/Seller.jsx');
   assert.match(sellerSrc, /commercial_get_seller_offer/);
 
-  const { LeadOfferCard, ExecutionPlanCard } = loadJsx('src/components/LeadOfferCard.jsx', {
+  const { LeadOfferCard, ExecutionPlanCard } = loadJsx('src/acquisitions/components/LeadOfferCard.jsx', {
     './Shell.jsx': {
       Button: ({ children, ...p }) => React.createElement('button', p, children),
       Card: ({ children }) => React.createElement('section', null, children),
@@ -189,7 +175,7 @@ test('Task 2 & 3: buildSellerSummary produces plain seller table/terms/steps, re
     summary: null,
   }));
   assert.match(fallbackHtml, /\$350,000/);
-  assert.match(fallbackHtml, /6801234 and 6807893/);
+  assert.match(fallbackHtml, /All included parcels/);
 });
 
 test('Task 4: wording rules for seller loans and Value labels', () => {
@@ -199,8 +185,8 @@ test('Task 4: wording rules for seller loans and Value labels', () => {
   assert.match(val.incomeLine, /^Value \$/);
   assert.ok(val.incomeOverlay.some((l) => /^Value by income:/.test(l)));
   assert.match(val.compsLine, /^Value by comps:/);
-  assert.doesNotMatch(read('src/components/LoanPosition.jsx'), /\(or what you owe\)/);
-  for (const f of ['src/views/Dashboard.jsx', 'src/views/Reviewer.jsx', 'src/lib/dealmath.js']) {
+  assert.doesNotMatch(read('src/acquisitions/components/LoanPosition.jsx'), /\(or what you owe\)/);
+  for (const f of ['src/acquisitions/views/Dashboard.jsx', 'src/acquisitions/views/Reviewer.jsx', 'src/acquisitions/lib/dealmath.js']) {
     assert.doesNotMatch(read(f), /Estimated value/i, f);
   }
 });
@@ -215,7 +201,7 @@ test('Task 7: readiness badge colors and owner-only gating', () => {
   assert.match(readinessTone('Not entered'), /stone/);
   assert.match(readinessTone('Not assessed'), /stone/);
 
-  const { default: ReadinessBadge } = loadJsx('src/components/ReadinessBadge.jsx', {
+  const { default: ReadinessBadge } = loadJsx('src/acquisitions/components/ReadinessBadge.jsx', {
     '../lib/readiness.js': { READINESS_PRESETS: ['Move-in ready', 'Full gut'], readinessTone },
     'react-dom': { createPortal: (node) => node },
   });
@@ -225,10 +211,10 @@ test('Task 7: readiness badge colors and owner-only gating', () => {
 
   // Non-owner views never query readiness
   for (const v of ['Seller.jsx', 'Lender.jsx', 'Reviewer.jsx', 'Realtor.jsx']) {
-    assert.doesNotMatch(read(`src/views/${v}`), /readiness/i, v);
+    assert.doesNotMatch(read(`src/acquisitions/views/${v}`), /readiness/i, v);
   }
-  assert.match(read('src/views/Walkthrough.jsx'), /import\.meta\.env\.VITE_SITE_KIND === 'public'/);
-  assert.match(read('src/components/UnitGallery.jsx'), /import\.meta\.env\.VITE_SITE_KIND === 'public'/);
+  assert.match(read('src/acquisitions/views/Walkthrough.jsx'), /import\.meta\.env\.VITE_SITE_KIND === 'public'/);
+  assert.match(read('src/acquisitions/components/UnitGallery.jsx'), /import\.meta\.env\.VITE_SITE_KIND === 'public'/);
 });
 
 test('CSS hides number input spinners and codebase has zero forbidden words', () => {

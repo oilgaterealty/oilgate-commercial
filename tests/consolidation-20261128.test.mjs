@@ -9,28 +9,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
 
 import { canAccessCityRecords } from '../src/lib/site.js';
-import { computeTermsOutcome } from '../src/lib/lenderModel.js';
+import { computeTermsOutcome } from '../src/acquisitions/lib/lenderModel.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
-
-function loadJsx(rel, mocks = {}) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const src = read(rel).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
-  const { code } = transformSync(src, { loader: rel.endsWith('.jsx') ? 'jsx' : 'js', format: 'cjs', jsx: 'automatic' });
-  const mod = { exports: {} };
-  const localRequire = (id) => {
-    if (id === 'react') return React;
-    if (id === 'react/jsx-runtime') return jsxRuntime;
-    if (id in mocks) return mocks[id];
-    return require(id);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
 
 const SHELL_MOCK = {
   Button: ({ children, ...p }) => React.createElement('button', p, children),
@@ -48,29 +34,29 @@ const SHELL_MOCK = {
 };
 
 test('Section 1: consolidated tab lists match brief for every role and keep JumpNav highlighting Overview when InPagePanel opens', () => {
-  const owner = read('src/views/Owner.jsx');
+  const owner = read('src/acquisitions/views/Owner.jsx');
   assert.match(owner, /\['overview', 'Overview'\],\s*\['offers', 'Offers'\],\s*\['walkthrough', 'Walkthrough'\],\s*\['tenants', 'Tenants'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Docs \+'\]/);
   assert.doesNotMatch(owner, /\['plans', 'Plans'\]/);
   assert.match(owner, /const active = panel \? 'overview' :/);
 
-  const realtor = read('src/views/Realtor.jsx');
+  const realtor = read('src/acquisitions/views/Realtor.jsx');
   assert.match(realtor, /const SECTIONS = \[\s*\['overview', 'Overview'\],\s*\['offers', 'The Offer'\],\s*\['walkthrough', 'Walkthrough'\],\s*\['deal-room', 'Docs \+'\],\s*\];/);
   assert.match(realtor, /const navActive = panel \? 'overview' : activeSection;/);
 
-  const lender = read('src/views/Lender.jsx');
+  const lender = read('src/acquisitions/views/Lender.jsx');
   assert.match(lender, /const SECTIONS = \[\s*\['overview', 'Overview'\],\s*\['terms', 'Your Terms'\],\s*\['plan', 'The Plan'\],\s*\['comps', 'Comps'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Docs \+'\],\s*\];/);
   assert.doesNotMatch(lender, /\['what-if'|id="sec-what-if"|LenderWhatIf/);
   assert.match(lender, /const navActive = panel \? 'overview' : activeSection;/);
 
-  const reviewer = read('src/views/Reviewer.jsx');
+  const reviewer = read('src/acquisitions/views/Reviewer.jsx');
   assert.match(reviewer, /\['overview', 'Overview'\],\s*\['offers', 'The Offer'\],\s*\['comps', 'Comps'\],\s*\['sheet', 'Sheet'\],\s*\['deal-room', 'Docs \+'\]/);
   assert.match(reviewer, /\['overview', 'Overview'\]/);
   assert.match(reviewer, /const navActive = panel \? 'overview' : activeSection;/);
 
-  const seller = read('src/views/Seller.jsx');
+  const seller = read('src/acquisitions/views/Seller.jsx');
   assert.match(seller, /\['offer', 'The Offer'\],\s*\['loan', 'Your Loan'\],\s*\['deal-room', 'Docs \+'\]/);
 
-  const dealRoom = read('src/views/DealRoom.jsx');
+  const dealRoom = read('src/acquisitions/views/DealRoom.jsx');
   assert.match(dealRoom, /data-settings-gear="true"/);
   assert.match(dealRoom, /aria-label="Settings"/);
   assert.match(dealRoom, /headerAction=\{ownerHeaderAction\}/);
@@ -119,7 +105,7 @@ test('Section 1 & 3: computeTermsOutcome scales live with shared rent, units ren
 });
 
 test('Section 2, 2b & 5: OverviewActionButtons, InPagePanel, PhotoViewer Unit Gallery link, and badge counters behave accurately', () => {
-  const sheetMod = loadJsx('src/components/OverlaySheet.jsx', {
+  const sheetMod = loadJsx('src/acquisitions/components/OverlaySheet.jsx', {
     'react-dom': { createPortal: (node) => node },
   });
 
@@ -158,11 +144,11 @@ test('Section 2, 2b & 5: OverviewActionButtons, InPagePanel, PhotoViewer Unit Ga
   assert.match(panelOpen, /Overview/);
   assert.match(panelOpen, /Body/);
 
-  const pvSrc = read('src/components/PhotoViewer.jsx');
+  const pvSrc = read('src/acquisitions/components/PhotoViewer.jsx');
   assert.match(pvSrc, /data-open-unit-gallery/);
   assert.match(pvSrc, /All photos by unit/);
 
-  const { countUnreadMessages, countNewDocuments } = loadJsx('src/lib/sheetBadges.js', { './supabase.js': { supabase: null } });
+  const { countUnreadMessages, countNewDocuments } = loadJsx('src/acquisitions/lib/sheetBadges.js', { './supabase.js': { supabase: null } });
 
   const lastSeen = Date.parse('2026-11-28T00:00:00Z');
   const msgCount = countUnreadMessages([
@@ -188,7 +174,7 @@ test('Section 4 & 5: WorkBoard open-first compact mode and Activity Latest 3 + S
     '../lib/useDealActions.js': { addWorkItem: async () => ({ error: null }), toggleWorkItem: async () => {}, deleteWorkItem: async () => {} },
     './Shell.jsx': SHELL_MOCK,
   };
-  const wbMod = loadJsx('src/components/DealWorkspace.jsx', wbMocks);
+  const wbMod = loadJsx('src/acquisitions/components/DealWorkspace.jsx', wbMocks);
 
   const rows = [
     { id: 'done-1', body: 'Done early', done: true, author_role: 'owner', author_email: 'o@example.com', audience: [], created_at: '2026-11-28T04:00:00Z' },
@@ -206,7 +192,7 @@ test('Section 4 & 5: WorkBoard open-first compact mode and Activity Latest 3 + S
     },
   };
   const wbCustom = (() => {
-    const src = read('src/components/DealWorkspace.jsx');
+    const src = read('src/acquisitions/components/DealWorkspace.jsx');
     const { code } = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' });
     const mod = { exports: {} };
     new Function('module', 'exports', 'require', code)(mod, mod.exports, (id) => {
@@ -232,7 +218,7 @@ test('Section 4 & 5: WorkBoard open-first compact mode and Activity Latest 3 + S
   assert.match(wbHtml, /Add task/);
   assert.doesNotMatch(wbHtml, /aria-label="Task"/);
 
-  const actSrc = read('src/components/Activity.jsx');
+  const actSrc = read('src/acquisitions/components/Activity.jsx');
   assert.match(actSrc, /compactLimit = null/);
   assert.match(actSrc, /data-activity-see-all/);
   assert.ok(wbMod.WorkBoard);

@@ -1,7 +1,7 @@
 // Builds the Google Sheet tabs from the same live rows the owner's app reads.
 // Bundled into supabase/functions/proforma-feed by scripts/build-proforma-feed.mjs.
-import { buildProformaSheetData } from './proformaSheet.js';
-import { buildProformaTables, proformaTabGrid, cash, pct } from './proformaTables.js';
+import { buildProformaSheetData } from '../acquisitions/lib/proformaSheet.js';
+import { buildProformaTables, proformaTabGrid, cash, pct } from '../acquisitions/lib/proformaTables.js';
 
 export const PROFORMA_SHEET_TABS = ['Mobile Summary', 'Plan 1A — Bridge Loan', 'Plan 1B — Seller Financing', 'Rent Comp Analysis', 'Deal Inputs'];
 

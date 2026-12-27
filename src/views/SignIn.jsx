@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase.js';
 import { OG_ID_LOGIN_THEMES, OgIdLoginCard, OgIdLoginNotice, ogIdLoginTheme } from '../components/og-id-login-card.tsx';
 import RoleChoice from '../components/RoleChoice.jsx';
 import { readRequestRole, saveRequestRole } from '../lib/requestRoles.js';
-import { appendLensToHash, normalizeLenderLens, readLensFromLocation, readStoredLenderLens, saveStoredLenderLens } from '../lib/lenderLens.js';
+import { appendLensToHash, normalizeLenderLens, readLensFromLocation, readStoredLenderLens, saveStoredLenderLens } from '../acquisitions/lib/lenderLens.js';
 
 import { SITE_KIND } from '../lib/site.js';
 import { SITE_BRAND } from '../lib/dealsHome.js';
@@ -22,9 +22,9 @@ export const COMMERCIAL_THEME = ogIdLoginTheme({
   appName: SITE_BRAND,
   logo: { kind: 'mark', src: COMMERCIAL_ICON_SRC, alt: '' },
   name: { kind: 'text', family: '"Fraunces", ui-serif, Georgia, serif', weight: 600, size: 28 },
-  pageBg: 'linear-gradient(155deg,#0f1a33 0%,#14213d 60%,#22355e 100%)',
-  ink: '#14213d',
-  primary: '#14213d',
+  pageBg: 'linear-gradient(155deg,#071625 0%,#0b2239 60%,#163554 100%)',
+  ink: '#0b2239',
+  primary: '#0c2a46',
 });
 
 const COMMERCIAL_PARENTS = ['crew', 'commercial', 'realty'];

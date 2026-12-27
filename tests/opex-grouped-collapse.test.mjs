@@ -7,9 +7,9 @@ import React from 'react';
 import * as JsxRuntime from 'react/jsx-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import * as opexLib from '../src/lib/opex.js';
-import * as glossaryLib from '../src/lib/glossary.js';
-import { computeOpex, groupOpexCalc } from '../src/lib/opex.js';
+import * as opexLib from '../src/acquisitions/lib/opex.js';
+import * as glossaryLib from '../src/acquisitions/lib/glossary.js';
+import { computeOpex, groupOpexCalc } from '../src/acquisitions/lib/opex.js';
 import {
   BASE_DEFAULTS,
   BASE_FIELDS,
@@ -24,37 +24,17 @@ import {
   sharedRefiStory,
   syncOpexOverride,
   valueSummary,
-} from '../src/lib/dealmath.js';
-import { buildCostSummary, buildLeadGuide, offerSellerSummary } from '../src/lib/dealplan.js';
-import { defaultMarketRent, effectiveMarketRange, operatingBreakdownFor, rangeSummary, rangeValue, whatIfGrid, whatIfViews } from '../src/lib/rangeValue.js';
-import { LENDER_LENSES, buildFallbackRentValue, buildLenderPackage, computePrivateReturn, computeTermsOutcome, parseLenderProtections } from '../src/lib/lenderModel.js';
-import { plain } from '../src/lib/plain.js';
-import { breakEvenCount } from '../src/lib/occupancy.js';
+} from '../src/acquisitions/lib/dealmath.js';
+import { buildCostSummary, buildLeadGuide, offerSellerSummary } from '../src/acquisitions/lib/dealplan.js';
+import { defaultMarketRent, effectiveMarketRange, operatingBreakdownFor, rangeSummary, rangeValue, whatIfGrid, whatIfViews } from '../src/acquisitions/lib/rangeValue.js';
+import { LENDER_LENSES, buildFallbackRentValue, buildLenderPackage, computePrivateReturn, computeTermsOutcome, parseLenderProtections } from '../src/acquisitions/lib/lenderModel.js';
+import { plain } from '../src/acquisitions/lib/plain.js';
+import { breakEvenCount } from '../src/acquisitions/lib/occupancy.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const ROOT = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
-
-function loadJsx(rel, mocks = {}) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const src = read(rel).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
-  const { code } = esbuild.transformSync(src, {
-    loader: rel.endsWith('.jsx') ? 'jsx' : 'js',
-    format: 'cjs',
-    jsx: 'automatic',
-    sourcefile: rel,
-  });
-  const mod = { exports: {} };
-  const fn = new Function('require', 'module', 'exports', code);
-  fn((id) => {
-    if (id === 'react') return React;
-    if (id === 'react/jsx-runtime') return JsxRuntime;
-    if (id === '../components/ProformaSheetView.jsx') return { __esModule: true, default: () => null };
-    if (Object.prototype.hasOwnProperty.call(mocks, id)) return mocks[id];
-    throw new Error(`Unexpected import ${id} in ${rel}`);
-  }, mod, mod.exports);
-  return mod.exports;
-}
 
 const CHARLOTTE_OPEX = {
   taxesAnnual: 13544,
@@ -244,23 +224,23 @@ test('every role uses grouped collapsed-by-default opex, CostSummary, and Execut
   const guide = buildLeadGuide(CHARLOTTE_BASE, CHARLOTTE_PLAN, CHARLOTTE_OFFER);
   const sellerSummary = offerSellerSummary(CHARLOTTE_OFFER, CHARLOTTE_BASE, CHARLOTTE_PLAN, [], true);
 
-  const OperatingBreakdownMod = loadJsx('src/components/OperatingBreakdown.jsx', {
+  const OperatingBreakdownMod = loadJsx('src/acquisitions/components/OperatingBreakdown.jsx', {
     './Shell.jsx': SHELL_STUB,
     '../lib/dealmath.js': { money },
     '../lib/opex.js': opexLib,
   });
-  const RentValueMod = loadJsx('src/components/RentValue.jsx', {
+  const RentValueMod = loadJsx('src/acquisitions/components/RentValue.jsx', {
     './Shell.jsx': SHELL_STUB,
     './OperatingBreakdown.jsx': OperatingBreakdownMod,
     '../lib/dealmath.js': { money, moneyK: (v) => `$${Math.round(v / 1000)}K` },
     '../lib/rangeValue.js': { defaultMarketRent, operatingBreakdownFor, rangeSummary, rangeValue, whatIfViews, whatIfGrid },
   });
-  const CostSummaryMod = loadJsx('src/components/CostSummary.jsx', { './Shell.jsx': SHELL_STUB });
-  const LeadOfferCardMod = loadJsx('src/components/LeadOfferCard.jsx', {
+  const CostSummaryMod = loadJsx('src/acquisitions/components/CostSummary.jsx', { './Shell.jsx': SHELL_STUB });
+  const LeadOfferCardMod = loadJsx('src/acquisitions/components/LeadOfferCard.jsx', {
     './Shell.jsx': SHELL_STUB,
     '../lib/dealmath.js': { money },
   });
-  const SwitchesMod = loadJsx('src/components/Switches.jsx', {
+  const SwitchesMod = loadJsx('src/acquisitions/components/Switches.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
     '../lib/dealmath.js': { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, evaluate, money, operating, pct, syncOpexOverride, valueSummary },
     '../lib/useDealModel.js': {
@@ -285,18 +265,18 @@ test('every role uses grouped collapsed-by-default opex, CostSummary, and Execut
       }),
     }),
   };
-  const LenderWhatIfMod = loadJsx('src/components/LenderWhatIf.jsx', {
+  const LenderWhatIfMod = loadJsx('src/acquisitions/components/LenderWhatIf.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
     '../lib/dealmath.js': { money, moneyCents },
     '../lib/lenderModel.js': { buildLenderPackage, computePrivateReturn },
     './Messages.jsx': { sendToOwner: async () => null },
     './Shell.jsx': SHELL_STUB,
   });
-  const DictationMod = loadJsx('src/components/Dictation.jsx', {
+  const DictationMod = loadJsx('src/acquisitions/components/Dictation.jsx', {
     '../lib/dictation.js': { MAX_RECORDING_MS: 60000 },
     '../lib/mediaCoordinator.js': { mediaCoordinator: { acquire: () => ({ ok: true }), release: () => {} } },
   });
-  const LenderTermsMod = loadJsx('src/views/LenderTerms.jsx', {
+  const LenderTermsMod = loadJsx('src/acquisitions/views/LenderTerms.jsx', {
     '../components/Dictation.jsx': DictationMod,
     '../lib/supabase.js': { supabase: { from: () => noopQuery } },
     '../lib/format.js': { when: () => '' },
@@ -307,7 +287,7 @@ test('every role uses grouped collapsed-by-default opex, CostSummary, and Execut
     '../components/Shell.jsx': SHELL_STUB,
     '../components/Messages.jsx': { sendToOwner: async () => null },
   });
-  const LenderMod = loadJsx('src/views/Lender.jsx', {
+  const LenderMod = loadJsx('src/acquisitions/views/Lender.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
     '../lib/glossary.js': glossaryLib,
     '../lib/supabase.js': { supabase: { from: () => noopQuery, rpc: () => ({ then: () => {} }) } },
@@ -344,12 +324,12 @@ test('every role uses grouped collapsed-by-default opex, CostSummary, and Execut
     './LenderTerms.jsx': LenderTermsMod,
     './CityRecords.jsx': { __esModule: true, default: () => null },
   });
-  const UnitsGuideMod = loadJsx('src/components/UnitsRentedGuide.jsx', {
+  const UnitsGuideMod = loadJsx('src/acquisitions/components/UnitsRentedGuide.jsx', {
     './CostSummary.jsx': CostSummaryMod.default,
     './Shell.jsx': SHELL_STUB,
     '../lib/dealmath.js': { money },
   });
-  const OffersMod = loadJsx('src/views/Offers.jsx', {
+  const OffersMod = loadJsx('src/acquisitions/views/Offers.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
     '../components/Dictation.jsx': { DictatedField: (p) => React.createElement(p.as || 'input', p) },
     '../lib/supabase.js': { supabase: { from: () => noopQuery } },

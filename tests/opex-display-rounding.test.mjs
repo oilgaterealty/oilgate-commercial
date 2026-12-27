@@ -6,9 +6,9 @@ import esbuild from 'esbuild';
 import React from 'react';
 import * as JsxRuntime from 'react/jsx-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
-import * as opexLib from '../src/lib/opex.js';
-import { computeOpex, groupOpexCalc, reconcileOpexGroups, roundDisplayDollars } from '../src/lib/opex.js';
-import { money } from '../src/lib/dealmath.js';
+import * as opexLib from '../src/acquisitions/lib/opex.js';
+import { computeOpex, groupOpexCalc, reconcileOpexGroups, roundDisplayDollars } from '../src/acquisitions/lib/opex.js';
+import { money } from '../src/acquisitions/lib/dealmath.js';
 
 const ROOT = process.cwd();
 const expenseKeys = {
@@ -27,13 +27,13 @@ const signedDollars = (text) => {
 };
 
 function loadOperatingBreakdown({ expandAll = false } = {}) {
-  const src = fs.readFileSync(path.join(ROOT, 'src/components/OperatingBreakdown.jsx'), 'utf8')
+  const src = fs.readFileSync(path.join(ROOT, 'src/acquisitions/components/OperatingBreakdown.jsx'), 'utf8')
     .replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
   const { code } = esbuild.transformSync(src, {
     loader: 'jsx',
     format: 'cjs',
     jsx: 'automatic',
-    sourcefile: 'src/components/OperatingBreakdown.jsx',
+    sourcefile: 'src/acquisitions/components/OperatingBreakdown.jsx',
   });
   const mod = { exports: {} };
   const ShellStub = {

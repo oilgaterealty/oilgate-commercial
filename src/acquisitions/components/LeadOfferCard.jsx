@@ -12,16 +12,14 @@ const voiceForRole = (typeof _voiceForRole !== 'undefined' && _voiceForRole) || 
 }));
 const translateSellerCopy = (typeof _translateSellerCopy !== 'undefined' && _translateSellerCopy) || ((t) => String(t ?? ''));
 
-export const CHARLOTTE_PARCELS = '6801234 and 6807893';
-
 export const DEFAULT_LEAD_OFFER = {
   price: '',
   buyer_takes_on: 'Day-to-day property operations, rehab coordination, leasing, rent collection, and permanent financing in the buyer’s name.',
-  seller_contributes_receives: 'Seller funds the agreed rehab scope and receives the purchase price agreed upfront for both parcels (6801234 and 6807893) at closing.',
+  seller_contributes_receives: 'Seller funds the agreed rehab scope and receives the purchase price agreed upfront for the property at closing.',
   payment_source: 'Collected rents during operations are intended to cover the existing mortgage payment and operating expenses.',
-  closing_timing: 'Purchase of both parcels (6801234 and 6807893) closes once documented rent collections support commercial financing in the buyer’s name.',
+  closing_timing: 'Purchase of the property closes once documented rent collections support commercial financing in the buyer’s name.',
   timeline_slip: 'Written milestone dates and extension terms are agreed upfront before signing if lease-up or financing takes longer.',
-  lender_condition: 'If the existing Fahey loan or rent assignment stays in place during operations, written lender clearance is required before proceeding. Financing is not implied or guaranteed.',
+  lender_condition: 'If the existing loan or rent assignment stays in place during operations, written lender clearance is required before proceeding. Financing is not implied or guaranteed.',
 };
 
 export const DEFAULT_EXECUTION_PLAN = [
@@ -395,7 +393,7 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
           : [],
       })).filter((t) => t.label || t.value)
     : [
-        { label: 'Parcels included', value: `Both parcels: ${CHARLOTTE_PARCELS}`, overlay: [] },
+        { label: 'Parcels included', value: lead.parcels || 'All included parcels', overlay: [] },
         { label: 'Purchase price', value: lead.price || 'To be agreed upfront in writing', overlay: [] },
         { label: 'What the buyer takes on', value: lead.buyer_takes_on, overlay: [] },
         { label: v.whatSellerContributes, value: lead.seller_contributes_receives, overlay: [] },

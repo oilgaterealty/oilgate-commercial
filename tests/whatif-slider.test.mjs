@@ -8,31 +8,17 @@ import { createRequire } from 'node:module';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
-import { rentValue } from '../src/lib/dealplan.js';
-import { rangeValue, whatIfViews, whatIfGrid } from '../src/lib/rangeValue.js';
-import { money, moneyK } from '../src/lib/dealmath.js';
+import { rentValue } from '../src/acquisitions/lib/dealplan.js';
+import { rangeValue, whatIfViews, whatIfGrid } from '../src/acquisitions/lib/rangeValue.js';
+import { money, moneyK } from '../src/acquisitions/lib/dealmath.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
 const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} not within ${tol} of ${b}`);
-
-function loadJsx(file, mocks) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const src = read(file).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
-  const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return React;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec in mocks) return mocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
 
 const BASE = {
   rent: 1000,
@@ -125,13 +111,13 @@ test('RentValue renders after-vacancy Rent in /mo with gross+vacancy overlay, fi
       return React.createElement('span', { className }, children);
     },
   };
-  const opexLib = await import('../src/lib/opex.js');
-  const obMod = loadJsx('src/components/OperatingBreakdown.jsx', {
+  const opexLib = await import('../src/acquisitions/lib/opex.js');
+  const obMod = loadJsx('src/acquisitions/components/OperatingBreakdown.jsx', {
     './Shell.jsx': Shell,
     '../lib/dealmath.js': { money, moneyK },
     '../lib/opex.js': opexLib,
   });
-  const mod = loadJsx('src/components/RentValue.jsx', {
+  const mod = loadJsx('src/acquisitions/components/RentValue.jsx', {
     './Shell.jsx': Shell,
     './OperatingBreakdown.jsx': obMod,
     '../lib/dealmath.js': { money, moneyK },

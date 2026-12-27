@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Syncs live Charlotte Master-Page underwriting from Supabase into Proforma Sheet payload / optional Apps Script webhook.
 import pg from 'pg';
-import { buildProformaSheetData } from '../src/lib/proformaSheet.js';
+import { buildProformaSheetData } from '../src/acquisitions/lib/proformaSheet.js';
 
 const SHEET_ID = '1AGDbIhEwjoQREIPnnLJddh2MT0WwFikf-ZWwDi7DRiM';
 

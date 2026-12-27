@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { WALK_SPACES, spaceLabel, stepSpace, v5Access } from '../src/lib/leaseUp.js';
-import { roleLabel } from '../src/lib/format.js';
-import { setDealNames, buyerName, buyerTag, sellerTag, actorLabel, authorLabel } from '../src/lib/people.js';
-import { coverOf, visibleUnitNotes, canWriteUnitNotes, canDeleteIdea, canEditIdea, perUnitOf, yearOf, compSource, milesLabel, picksByComp, lenderBoard, seenByLabel } from '../src/lib/v63.js';
-import { VIDEO_480P, VIDEO_BITRATE, frameTimes, postResult, processVideo } from '../src/lib/videoPost.js';
+import { WALK_SPACES, spaceLabel, stepSpace, v5Access } from '../src/acquisitions/lib/leaseUp.js';
+import { roleLabel } from '../src/acquisitions/lib/format.js';
+import { setDealNames, buyerName, buyerTag, sellerTag, actorLabel, authorLabel } from '../src/acquisitions/lib/people.js';
+import { coverOf, visibleUnitNotes, canWriteUnitNotes, canDeleteIdea, canEditIdea, perUnitOf, yearOf, compSource, milesLabel, picksByComp, lenderBoard, seenByLabel } from '../src/acquisitions/lib/v63.js';
+import { VIDEO_480P, VIDEO_BITRATE, frameTimes, postResult, processVideo } from '../src/acquisitions/lib/videoPost.js';
 
 const sql = readFileSync(new URL('../supabase/migrations/0014_v63.sql', import.meta.url), 'utf8');
 const src = (p) => readFileSync(p, 'utf8');
@@ -22,7 +22,7 @@ test('1. stairwell spaces keep their numbers; space 16 stays last; per-photo and
   assert.equal(spaceLabel(18), 'Utility room (gas & electric)');
   assert.equal(WALK_SPACES.at(-1), 16);
   assert.equal(stepSpace(18, 1), 16);
-  const walk = src('src/views/Walkthrough.jsx');
+  const walk = src('src/acquisitions/views/Walkthrough.jsx');
   assert.match(walk, /label: 'Move this one'/);
   assert.match(walk, /setMoveOne\(`v:\$\{v\.id\}`\)/);
   assert.match(walk, /setMoveOne\(`l:\$\{v\.id\}`\)/);
@@ -41,12 +41,12 @@ test('2. per-unit Photos for every role except the seller; migration lets lender
   const fn = sql.match(/create or replace function public\.commercial_v5_storage_access[\s\S]*?\$\$;/)?.[0] || '';
   assert.match(fn, /r in \('lender','reviewer','viewer','guest'\) and p_mode = 'read'/);
   assert.match(fn, /r = 'seller' and p_mode = 'read'[\s\S]*?share_seller\)[\s\S]*?frame_paths \? p_name\) and share_seller/);
-  for (const f of ['src/views/Lender.jsx', 'src/views/Reviewer.jsx', 'src/views/Realtor.jsx', 'src/views/Owner.jsx']) assert.match(src(f), /<UnitGallery /, f);
-  assert.doesNotMatch(src('src/views/Seller.jsx'), /UnitGallery/);
+  for (const f of ['src/acquisitions/views/Lender.jsx', 'src/acquisitions/views/Reviewer.jsx', 'src/acquisitions/views/Realtor.jsx', 'src/acquisitions/views/Owner.jsx']) assert.match(src(f), /<UnitGallery /, f);
+  assert.doesNotMatch(src('src/acquisitions/views/Seller.jsx'), /UnitGallery/);
 });
 
 test('2. the seller has no photo uploads and only a documents uploader', () => {
-  const s = src('src/views/Seller.jsx');
+  const s = src('src/acquisitions/views/Seller.jsx');
   assert.match(s, /<CardTitle>Share documents<\/CardTitle>/);
   assert.match(s, /accept=\{DOCS\}/);
   assert.doesNotMatch(s.match(/const DOCS = '([^']+)'/)[1], /image/);
@@ -61,10 +61,10 @@ test('3 + 4. one starred cover photo, no slideshow anywhere', () => {
   assert.equal(coverOf([]), null);
   assert.equal(coverOf(null), null);
   assert.equal(coverOf([{ id: 'a', kind: 'photo', url: 'u1' }]).id, 'a');
-  for (const f of ['src/views/Lender.jsx', 'src/views/Reviewer.jsx', 'src/views/Seller.jsx', 'src/components/Photos.jsx']) {
+  for (const f of ['src/acquisitions/views/Lender.jsx', 'src/acquisitions/views/Reviewer.jsx', 'src/acquisitions/views/Seller.jsx', 'src/acquisitions/components/Photos.jsx']) {
     assert.doesNotMatch(src(f), /\bHero\b/, f);
   }
-  assert.doesNotMatch(src('src/components/Photos.jsx'), /Next photo|Previous photo/);
+  assert.doesNotMatch(src('src/acquisitions/components/Photos.jsx'), /Next photo|Previous photo/);
 });
 
 test('5. owner shows as Buyer; the seller never sees the buyer name; "not named yet" only for the owner', () => {
@@ -82,15 +82,15 @@ test('5. owner shows as Buyer; the seller never sees the buyer name; "not named 
   setDealNames(deal, 'owner');
   assert.equal(sellerTag(), 'Seller not named yet');
   setDealNames(deal, '');
-  for (const f of ['src/views/LenderTerms.jsx', 'src/views/Seller.jsx', 'src/views/Tenants.jsx']) {
+  for (const f of ['src/acquisitions/views/LenderTerms.jsx', 'src/acquisitions/views/Seller.jsx', 'src/acquisitions/views/Tenants.jsx']) {
     assert.doesNotMatch(src(f), /Sent privately to the owner|Send terms to owner|Sent to the owner|to the owner\./, f);
   }
   // Owner previews, and the realtor's read-only seller view, use the viewed role's names (the seller never sees the buyer name).
-  assert.match(src('src/views/DealRoom.jsx'), /setDealNames\(state\.deal, viewing && \(\(state\.role === 'owner' && PREVIEWABLE\.includes\(sub\)\) \|\| \(state\.role === 'realtor' && sub === 'seller'\)\) \? sub : state\.role\)/);
+  assert.match(src('src/acquisitions/views/DealRoom.jsx'), /setDealNames\(state\.deal, viewing && \(\(state\.role === 'owner' && PREVIEWABLE\.includes\(sub\)\) \|\| \(state\.role === 'realtor' && sub === 'seller'\)\) \? sub : state\.role\)/);
 });
 
 test('realtor can open the seller view read-only, with a way back', () => {
-  const d = src('src/views/DealRoom.jsx');
+  const d = src('src/acquisitions/views/DealRoom.jsx');
   assert.match(d, /const realtorSeesSeller = viewing && state\.role === 'realtor' && sub === 'seller';/);
   assert.match(d, /exitLabel=\{realtorBar \? 'Back to my page' : 'Exit'\}/);
   assert.match(d, /others=\{realtorBar \? \[\] : PREVIEWABLE\}/);
@@ -98,16 +98,16 @@ test('realtor can open the seller view read-only, with a way back', () => {
   assert.match(d, /from=realtor/);
   assert.match(d, /data-back-to-my-page className="inline-flex min-h-\[44px\]/);
   assert.match(d, /me=\{\{ email: '__preview__'/);
-  assert.match(src('src/views/Realtor.jsx'), /href=\{preview \? `#\/d\/\$\{deal\.slug\}\/view\/seller\?from=realtor` : `#\/d\/\$\{deal\.slug\}\/view\/seller`\} data-realtor-seller-view/);
+  assert.match(src('src/acquisitions/views/Realtor.jsx'), /href=\{preview \? `#\/d\/\$\{deal\.slug\}\/view\/seller\?from=realtor` : `#\/d\/\$\{deal\.slug\}\/view\/seller`\} data-realtor-seller-view/);
 });
 
 test('6. reviewer/viewer documents are read only; realtor activity shows only seller activity', () => {
-  const r = src('src/views/Reviewer.jsx');
+  const r = src('src/acquisitions/views/Reviewer.jsx');
   assert.match(r, /<FileList rows=\{docs\} canShare=\{false\} owner=\{false\} \/>/);
-  const re = src('src/views/Realtor.jsx');
+  const re = src('src/acquisitions/views/Realtor.jsx');
   assert.match(re, /mode="realtor-seller"/);
   assert.doesNotMatch(re, /actors=\{\['owner'\]\}|What the buyer has done/);
-  assert.match(src('src/components/Activity.jsx'), /mode === 'realtor-seller'/);
+  assert.match(src('src/acquisitions/components/Activity.jsx'), /mode === 'realtor-seller'/);
 });
 
 test('7. realtor adds her own tenant leads', () => {
@@ -119,8 +119,8 @@ test('7. realtor adds her own tenant leads', () => {
 test('8. video at 480p with a low bitrate; frames + transcript stored on the row', async () => {
   assert.equal(VIDEO_480P.height.ideal, 480);
   assert.ok(VIDEO_BITRATE.videoBitsPerSecond >= 600_000 && VIDEO_BITRATE.videoBitsPerSecond <= 900_000);
-  assert.match(src('src/components/WalkthroughCamera.jsx'), /\.\.\.VIDEO_480P/);
-  assert.match(src('src/components/WalkthroughCamera.jsx'), /\.\.\.VIDEO_BITRATE/);
+  assert.match(src('src/acquisitions/components/WalkthroughCamera.jsx'), /\.\.\.VIDEO_480P/);
+  assert.match(src('src/acquisitions/components/WalkthroughCamera.jsx'), /\.\.\.VIDEO_BITRATE/);
   const t = frameTimes(10);
   assert.equal(t.length, 3);
   assert.ok(t[0] < t[1] && t[1] < t[2] && t[2] < 10);
@@ -139,7 +139,7 @@ test('8. video at 480p with a low bitrate; frames + transcript stored on the row
   assert.match(sql, /create trigger commercial_walk_frames_guard before insert or update of frame_paths on public\.commercial_walkthrough_videos/);
   // the v6.1 guard is untouched by this migration (still blocks re-attribution and non-owner share changes)
   assert.doesNotMatch(sql, /function public\.commercial_walk_share_guard/);
-  const walk = src('src/views/Walkthrough.jsx');
+  const walk = src('src/acquisitions/views/Walkthrough.jsx');
   assert.match(walk, /void afterVideoSaved\(ins\.data\.id, savedBlob\)/);
   assert.match(walk, /transcribeAudio\(b\)/);
   assert.match(walk, /<VideoExtras video=\{v\} \/>/);
@@ -165,7 +165,7 @@ test('9. comps: easy numbers, sources, picks with tight RLS', () => {
   assert.match(policy('commercial_comp_picks_own_select'), /picker_uid = auth\.uid\(\) or public\.commercial_member_role\(deal_id\) = 'owner'/);
   assert.match(policy('commercial_comp_picks_own_insert'), /picker_uid = auth\.uid\(\)/);
   assert.match(policy('commercial_comp_picks_own_delete'), /using \(picker_uid = auth\.uid\(\)\)/);
-  const c = src('src/views/Comps.jsx');
+  const c = src('src/acquisitions/views/Comps.jsx');
   assert.match(c, /inputMode="numeric"/);
   assert.match(c, /inputMode="decimal"/);
   assert.match(c, /autoComplete="street-address"/);
@@ -181,8 +181,8 @@ test('10. strategy ideas: realtor and reviewer add/delete their own; owner contr
   assert.equal(canDeleteIdea('reviewer', { author_uid: 'v' }, 'v'), true);
   assert.equal(canDeleteIdea('realtor', { author_uid: 'o' }, 'r'), false);
   assert.equal(canEditIdea('realtor'), false);
-  assert.match(src('src/views/Tenants.jsx'), /<StrategyIdeas /);
-  assert.doesNotMatch(src('src/views/Owner.jsx'), /\['strategy', 'Strategy ideas'\]/);
+  assert.match(src('src/acquisitions/views/Tenants.jsx'), /<StrategyIdeas /);
+  assert.doesNotMatch(src('src/acquisitions/views/Owner.jsx'), /\['strategy', 'Strategy ideas'\]/);
   assert.match(sql, /alter table public\.commercial_strategy_ideas\s+add column if not exists author_uid uuid default auth\.uid\(\)/);
   assert.match(policy('commercial_strategy_ideas_realtor_read'), /= 'realtor'/);
   assert.match(policy('commercial_strategy_ideas_realtor_insert'), /author_role = 'realtor' and author_uid = auth\.uid\(\)/);
@@ -224,7 +224,7 @@ test('12. lender terms board: every lender reads all, writes only their own', ()
   assert.match(policy('commercial_lender_terms_read'), /in \('owner','lender'\)/);
   assert.match(policy('commercial_lender_terms_own_insert'), /lender_uid = auth\.uid\(\)/);
   assert.match(policy('commercial_lender_terms_own_update'), /using \(public\.commercial_member_role\(deal_id\) = 'lender' and lender_uid = auth\.uid\(\)\)/);
-  const lt = src('src/views/LenderTerms.jsx');
+  const lt = src('src/acquisitions/views/LenderTerms.jsx');
   assert.match(lt, /saveOrRenew\(deal, \{[\s\S]*?kind: 'terms'/); // saving the terms puts them in the buyer's Team Input (Dec 2 2026)
   assert.match(lt, /onConflict: 'deal_id,lender_uid'/);
   assert.match(lt, /setRows\(role === 'owner' \? list : list\.filter\(\(r\) => r\.lender_uid === me\?\.uid\)\)/); // lenders read only their own rows in v8
@@ -238,8 +238,8 @@ test('13. files say who can see them', () => {
 
 test('14 + 15. readable realtor and seller pages; respectful seller wording', () => {
   assert.match(src('src/index.css'), /\.readable \.text-sm \{ font-size: 1rem/);
-  assert.match(src('src/views/Realtor.jsx'), /className="readable"/);
-  const s = src('src/views/Seller.jsx');
+  assert.match(src('src/acquisitions/views/Realtor.jsx'), /className="readable"/);
+  const s = src('src/acquisitions/views/Seller.jsx');
   assert.match(s, /className="readable\b/);
   for (const old of ['Three ways we could do this', 'What you carry now', 'What we’d ask of you', 'Worth knowing', 'This one looks good', 'Where are you at?']) {
     assert.ok(!s.includes(old), old);
@@ -259,7 +259,7 @@ test('migration 0014 is additive, idempotent and namespaced', () => {
 });
 
 test('v6.3 picks switch: each person gets their own comp set, mine first', async () => {
-  const { pickers, compsForView } = await import('../src/lib/v63.js');
+  const { pickers, compsForView } = await import('../src/acquisitions/lib/v63.js');
   const picks = [
     { comp_id: 'a', picker_uid: 'me', picker_role: 'owner', picker_name: '' },
     { comp_id: 'b', picker_uid: 'r1', picker_role: 'realtor', picker_name: 'Erin' },
@@ -276,9 +276,9 @@ test('v6.3 picks switch: each person gets their own comp set, mine first', async
 });
 
 test('v6.3 picks switch is view-only and Files deletes storage before the row', () => {
-  const comps = readFileSync(new URL('../src/views/Comps.jsx', import.meta.url), 'utf8');
+  const comps = readFileSync(new URL('../src/acquisitions/views/Comps.jsx', import.meta.url), 'utf8');
   assert.match(comps, /arvEstimate\(viewComps/);
   assert.doesNotMatch(comps, /setView\([^)]*\)[^;]*supabase/);
-  const files = readFileSync(new URL('../src/components/Files.jsx', import.meta.url), 'utf8');
+  const files = readFileSync(new URL('../src/acquisitions/components/Files.jsx', import.meta.url), 'utf8');
   assert.ok(files.indexOf('storage.from(BUCKET).remove') < files.indexOf("from('commercial_uploads').delete()"));
 });

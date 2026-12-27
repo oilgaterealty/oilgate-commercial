@@ -16,10 +16,9 @@ import {
   signinActionLabel,
   signinRoleLabel,
 } from '../lib/signinActivity.js';
-import { SITE_KIND, canAccessCityRecords, memberPageUrl, openViewerUrl, roleLinkUrl } from '../lib/site.js';
 import { LENDER_LENS_LABELS, LENDER_LENS_OPTIONS, normalizeLenderLens, appendLensToHash } from '../lib/lenderLens.js';
-import { summarizeOpenViews } from '../lib/openViewer.js';
-import { Card, CardTitle, Button, Field, Empty, InfoTip, JumpNav, OverlayTrigger } from '../components/Shell.jsx';
+import { summarizeOpenViews, useAcquisitionsHost } from '../host.js';
+import { Card, CardTitle, Button, Field, Empty, InfoTip, JumpNav, OverlayTrigger, Skeleton } from '../components/Shell.jsx';
 import { DealRoomPanel, InPagePanel } from '../components/OverlaySheet.jsx';
 import { useSheetBadges } from '../lib/sheetBadges.js';
 import Messages from '../components/Messages.jsx';
@@ -42,7 +41,7 @@ export function OwnerRealtorPayCard({ selection = null, loading = false, busy = 
   return <div data-owner-realtor-pay className="mt-4"><Card>
     <CardTitle>Realtor pay selection</CardTitle>
     <p>{loading ? 'Loading selection…' : option?.label || 'No option selected yet'}</p>
-    {selection?.selected_at && <p className="mt-2 text-sm">{selection.selected_by_name || selection.selected_by_email || 'Alexis'} · <time dateTime={selection.selected_at}>{formatPhoenixDateTime(selection.selected_at)}</time></p>}
+    {selection?.selected_at && <p className="mt-2 text-sm">{selection.selected_by_name || selection.selected_by_email || 'Realtor'} · <time dateTime={selection.selected_at}>{formatPhoenixDateTime(selection.selected_at)}</time></p>}
     <p role="status" className="mt-2 font-semibold">{selection?.locked ? `Locked · ${formatPhoenixDateTime(selection.locked_at)}` : 'Unlocked — realtor can change'}</p>
     {error && <p role="alert">{error}</p>}
     <Button data-owner-realtor-pay-lock disabled={loading || busy || Boolean(error)} onClick={onLock}>{busy ? 'Saving…' : selection?.locked ? 'Unlock' : 'Lock'}</Button>
@@ -102,7 +101,7 @@ export function SignInsCard({ rows }) {
     <Card className="lg:col-span-2">
       <CardTitle>Sign-ins</CardTitle>
       {rows === null ? (
-        <Empty>Loading…</Empty>
+        <Skeleton label="Loading sign-ins" />
       ) : rows === false ? (
         <Empty>Sign-in data unavailable.</Empty>
       ) : items.length === 0 ? (
@@ -115,7 +114,7 @@ export function SignInsCard({ rows }) {
               <li
                 key={`${item.email}:${item.action}:${item.at}:${idx}`}
                 data-latest={item.isLatest ? 'true' : undefined}
-                className={`flex flex-wrap items-center justify-between gap-3 py-2.5 ${item.isLatest ? '-mx-3 rounded-xl border-l-2 border-good bg-good/5 px-3' : ''}`}
+                className={`flex flex-wrap items-center justify-between gap-3 py-2.5 ${item.isLatest ? '-mx-3 rounded-xl bg-paper px-3' : ''}`}
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <OverlayTrigger label={`Email for ${label}`} lines={[item.email]}>
@@ -139,6 +138,7 @@ export function SignInsCard({ rows }) {
 }
 
 export function People({ deal }) {
+  const host = useAcquisitionsHost();
   const [rows, setRows] = useState(null);
   const [f, setF] = useState({ email: '', role: 'realtor', display_name: '', company: '', lens: 'bridge' });
   const [err, setErr] = useState('');
@@ -233,7 +233,7 @@ export function People({ deal }) {
       const { data: tok, error } = await supabase.rpc('commercial_create_role_link', { p_deal: deal.id, p_role: f.role, p_label: name, p_recipient_email: null, p_expires_days: 14 });
       if (error || !tok) return setErr(error?.message || 'Couldn’t make the invite link.');
       const lens = f.role === 'lender' ? (normalizeLenderLens(f.lens) || 'bridge') : '';
-      const url = lens ? roleLinkUrl(tok, f.role).replace(/#.*$/, (h) => appendLensToHash(h, lens)) : roleLinkUrl(tok, f.role);
+      const url = lens ? host.roleLinkUrl(tok, f.role).replace(/#.*$/, (h) => appendLensToHash(h, lens)) : host.roleLinkUrl(tok, f.role);
       setInviteLink(url);
       navigator.clipboard?.writeText(url).catch(() => {});
       setDone(`Invite link for ${name} copied. Send it to them. It works once and lasts 14 days.`);
@@ -282,10 +282,10 @@ export function People({ deal }) {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-      {deal.slug === 'charlotte' && <AccessRequests dealId={deal.id} onApproved={load} />}
+      {host.enableAccessRequests?.(deal) && <AccessRequests dealId={deal.id} onApproved={load} />}
       <Card>
         <CardTitle>People</CardTitle>
-        {loadFailed && !rows?.length ? <Empty>Couldn't load people. <button type="button" className="font-medium underline" onClick={load}>Try again</button></Empty> : !rows ? <Empty>Loading…</Empty> : rows.length === 0 ? <Empty>Only you so far.</Empty> : (
+        {loadFailed && !rows?.length ? <Empty>Couldn't load people. <button type="button" className="font-medium underline" onClick={load}>Try again</button></Empty> : !rows ? <Skeleton label="Loading people" /> : rows.length === 0 ? <Empty>Only you so far.</Empty> : (
           <ul className="divide-y divide-line">
             {rows.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -339,11 +339,10 @@ export function People({ deal }) {
         )}
       </Card>
       <Card>
-        <CardTitle>Invite someone</CardTitle>
+        <CardTitle aside={<InfoTip label="Invite link help" lines={['Leave email blank to generate a one-time invite link with their name.']} />}>Invite someone</CardTitle>
         <form onSubmit={add} className="space-y-3">
           <Field placeholder="Their name" maxLength={80} value={f.display_name} onChange={(e) => setF({ ...f, display_name: e.target.value })} />
           <Field type="email" placeholder="Their email (optional)" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
-          {!f.email.trim() && <p className="text-xs text-ink-soft">No email? Invite makes a one-time link with their name for you to text them.</p>}
           <select aria-label="Role" className="min-h-[40px] w-full rounded-xl border border-line bg-white px-3 py-2" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
             <option value="realtor">Realtor: deal, offers, walkthrough, tenants, messages, files</option>
             <option value="seller">Seller: the seller page only</option>
@@ -392,7 +391,7 @@ export function People({ deal }) {
               // A name with no email: the link must let that person in, so make the one-time invite link.
               if (f.display_name.trim() && !f.email.trim()) return add(e);
               const chosenLens = f.role === 'lender' ? f.lens : '';
-              navigator.clipboard?.writeText(memberPageUrl(f.role, deal.slug, chosenLens));
+              navigator.clipboard?.writeText(host.memberPageUrl(f.role, deal.slug, chosenLens));
               setDone(`${f.role === 'lender' ? `${LENDER_LENS_LABELS[f.lens]} link` : 'Link'} copied. It opens only for people already on the site. For someone new, type their name first.`);
             }}
             className="min-h-[40px] w-full rounded-xl border border-line px-3 py-2 text-sm hover:border-ink"
@@ -408,6 +407,7 @@ export function People({ deal }) {
 }
 
 function OpenViewerLink({ deal }) {
+  const host = useAcquisitionsHost();
   const [links, setLinks] = useState(null);
   const [views, setViews] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -455,7 +455,7 @@ function OpenViewerLink({ deal }) {
 
   const copyLink = () => {
     if (!activeLink) return;
-    navigator.clipboard?.writeText(openViewerUrl(deal.slug, activeLink.token));
+    navigator.clipboard?.writeText(host.openViewerUrl(deal.slug, activeLink.token));
     setCopied(true);
   };
 
@@ -463,7 +463,7 @@ function OpenViewerLink({ deal }) {
     <Card className="lg:col-span-2">
       <CardTitle>Open viewer link</CardTitle>
       {links === null ? (
-        <Empty>Loading…</Empty>
+        <Skeleton label="Loading open viewer link" lines={2} />
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -629,7 +629,8 @@ export default function Owner({ deal: initial, me, tab }) {
   const ownerSections = SECTIONS.map(([k, label]) => (
     k === 'deal-room' ? [k, label, docBadge + msgBadge + inputBadge] : [k, label]
   ));
-  const showRecords = Boolean(CityRecords && canAccessCityRecords(SITE_KIND, 'owner', false));
+  const host = useAcquisitionsHost();
+  const showRecords = Boolean(CityRecords && host.canAccessCityRecords(host.siteKind, 'owner', false));
   const dealRoomTabs = [
     { key: 'input', label: 'Team Input', badge: inputBadge },
     { key: 'documents', label: 'Docs', badge: docBadge },

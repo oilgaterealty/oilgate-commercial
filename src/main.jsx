@@ -5,7 +5,7 @@ import App from './App.jsx';
 import { captureOgIdInstallPrompt } from './components/og-id-install.tsx';
 import { SITE_KIND } from './lib/site.js';
 import { isAllowedFrameParent, isSelfFramed } from './lib/frameAuth.js';
-import { installNumberInputGuard } from './lib/numberInputGuard.js';
+import { installNumberInputGuard } from './acquisitions/lib/numberInputGuard.js';
 
 captureOgIdInstallPrompt();
 installNumberInputGuard();

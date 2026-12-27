@@ -7,8 +7,8 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
 import { canAccessDealPlan } from '../src/lib/site.js';
-import { monthlyPlan, normalizePlan, derivations, overallRepairBudget, buildLeadGuide, OPTION_E_OVERLAY } from '../src/lib/dealplan.js';
-import { money, sellerLoanText, valueSummary } from '../src/lib/dealmath.js';
+import { monthlyPlan, normalizePlan, derivations, overallRepairBudget, buildLeadGuide, OPTION_E_OVERLAY } from '../src/acquisitions/lib/dealplan.js';
+import { money, sellerLoanText, valueSummary } from '../src/acquisitions/lib/dealmath.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (path) => readFileSync(join(root, path), 'utf8');
@@ -17,14 +17,14 @@ test('Plans is merged under Owner Offers and owner plan code is never bundled in
   for (const kind of ['', 'owner', 'public']) for (const role of ['owner', 'lender', 'realtor', 'reviewer', 'seller', 'viewer']) {
     for (const preview of [true, false]) assert.equal(canAccessDealPlan(kind, role, preview), kind !== 'public' && role === 'owner' && !preview);
   }
-  const owner = read('src/views/Owner.jsx');
+  const owner = read('src/acquisitions/views/Owner.jsx');
   assert.doesNotMatch(owner, /\['plans', 'Plans'\]/);
   assert.match(owner, /tab === 'plans' \|\| tab === 'numbers'/);
-  const offers = read('src/views/Offers.jsx');
+  const offers = read('src/acquisitions/views/Offers.jsx');
   assert.match(offers, /import\.meta\.env\.VITE_SITE_KIND === 'public' \|\| import\.meta\.env\.VITE_SITE_KIND === 'seller'\s*\?\s*null/);
-  const view = read('src/views/DealPlan.jsx');
-  assert.match(view, /if \(!canAccessDealPlan\(SITE_KIND, role, preview\)\) return null/);
-  assert.match(read('src/lib/dealplan.js'), /from\('commercial_settings'\)\.select\('value'\)\.eq\('key', `deal_plan:\$\{slug\}`\)\.maybeSingle\(\)/);
+  const view = read('src/acquisitions/views/DealPlan.jsx');
+  assert.match(view, /if \(!host\.canAccessOwnerPlan\(host\.siteKind, role, preview\)\) return null/);
+  assert.match(read('src/acquisitions/lib/dealplan.js'), /from\('commercial_settings'\)\.select\('value'\)\.eq\('key', `deal_plan:\$\{slug\}`\)\.maybeSingle\(\)/);
   assert.match(view, /normalizePlan\(model\.plan\)/);
   assert.match(view, /monthlyPlan\(selected\.structure, selected\.inputs, planBase, activePlan\)/);
   assert.match(view, /derivations\(result\)/);
@@ -34,9 +34,9 @@ test('Plans is merged under Owner Offers and owner plan code is never bundled in
 });
 
 test('guest views never reference plan code; option links require the owner access guard', () => {
-  for (const role of ['Lender', 'Realtor', 'Reviewer', 'Seller']) assert.doesNotMatch(read(`src/views/${role}.jsx`), /dealplan|DealPlan/);
-  const offers = read('src/views/Offers.jsx');
-  assert.match(offers, /owner && !onlyShared && canAccessDealPlan\(SITE_KIND, role, preview\)/);
+  for (const role of ['Lender', 'Realtor', 'Reviewer', 'Seller']) assert.doesNotMatch(read(`src/acquisitions/views/${role}.jsx`), /dealplan|DealPlan/);
+  const offers = read('src/acquisitions/views/Offers.jsx');
+  assert.match(offers, /owner && !onlyShared && host\.canAccessOwnerPlan\(host\.siteKind, role, preview\)/);
   assert.match(offers, /data-owner-offer="1a"/);
   assert.match(offers, /data-owner-offer="1b"/);
 });
@@ -48,7 +48,7 @@ test('every src file satisfies the wording rule', () => {
 
 // Render the actual view with real math and React; network-loading code is excluded.
 function loadView() {
-  const costSrc = read('src/components/CostSummary.jsx')
+  const costSrc = read('src/acquisitions/components/CostSummary.jsx')
     .replace(/import\s+\{[^}]+\}\s+from\s+'react';/, '')
     .replace(/import\s+\{[^}]+\}\s+from\s+'\.\/Shell\.jsx';/, '');
   const costCode = transformSync(costSrc, { loader: 'jsx', format: 'cjs', jsxFactory: 'h', jsxFragment: 'Fragment' }).code;
@@ -57,7 +57,7 @@ function loadView() {
   new Function('module', 'exports', 'h', 'Fragment', 'useState', 'OverlayTrigger', costCode)(costMod, costMod.exports, React.createElement, React.Fragment, React.useState, OverlayStub);
   const CostSummary = costMod.exports.default;
 
-  const ugSrc = read('src/components/UnitsRentedGuide.jsx')
+  const ugSrc = read('src/acquisitions/components/UnitsRentedGuide.jsx')
     .replace(/import\s+CostSummary\s+from\s+'\.\/CostSummary\.jsx';/, '')
     .replace(/import\s+\{[^}]+\}\s+from\s+'\.\/Shell\.jsx';/, '')
     .replace(/import\s+\{[^}]+\}\s+from\s+'\.\.\/lib\/dealmath\.js';/, '');
@@ -68,7 +68,7 @@ function loadView() {
   );
   const UnitsRentedGuide = ugMod.exports.default;
 
-  const source = read('src/views/DealPlan.jsx').split('// Portals')[1].split('function LoadedDealPlan')[0];
+  const source = read('src/acquisitions/views/DealPlan.jsx').split('// Portals')[1].split('function LoadedDealPlan')[0];
   const code = transformSync(`// Portals${source}`, { loader: 'jsx', format: 'cjs', jsxFactory: 'h', jsxFragment: 'Fragment' }).code;
   const mod = { exports: {} };
   const Card = ({ children }) => React.createElement('section', null, children);

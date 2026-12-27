@@ -3,9 +3,8 @@ import { supabase } from '../lib/supabase.js';
 import { roleLabel } from '../lib/format.js';
 import { setDealNames, buyerName } from '../lib/people.js';
 import { getLiveSellerSummary, subscribeDealStore } from '../lib/dealStore.js';
-import Shell, { Card, Empty, PropertyHead } from '../components/Shell.jsx';
-import { PUBLIC_SITE, SITE_KIND, roleAllowedHere } from '../lib/site.js';
-import MyPageLink from '../components/MyPageLink.jsx';
+import Shell, { Card, Empty, PropertyHead, Skeleton } from '../components/Shell.jsx';
+import { useAcquisitionsHost } from '../host.js';
 import { appendLensToHash, normalizeLenderLens } from '../lib/lenderLens.js';
 
 const Owner = import.meta.env.VITE_SITE_KIND === 'public' || import.meta.env.VITE_SITE_KIND === 'seller' ? null : lazy(() => import('./Owner.jsx'));
@@ -82,6 +81,8 @@ function PreviewFrame({ slug, sub, children, others = PREVIEWABLE, exitLabel = '
 }
 
 export default function DealRoom({ slug, tab, sub, session, urlLens = '' }) {
+  const host = useAcquisitionsHost();
+  const effectiveSlug = slug || host.dealSlug;
   const [state, setState] = useState({ loading: true });
   const viewing = tab === 'view';
 
@@ -89,23 +90,23 @@ export default function DealRoom({ slug, tab, sub, session, urlLens = '' }) {
     let alive = true;
     (async () => {
       const [{ data: role }, { data: deal }] = await Promise.all([
-        supabase.rpc('commercial_my_role', { p_slug: slug }),
-        supabase.from('commercial_deals').select('*').eq('slug', slug).maybeSingle(),
+        supabase.rpc('commercial_my_role', { p_slug: effectiveSlug }),
+        supabase.from('commercial_deals').select('*').eq('slug', effectiveSlug).maybeSingle(),
       ]);
       if (!alive) return;
       const { data: member } = await supabase.from('commercial_members').select('display_name,company,default_lens,ntfy_topic,role,extra_roles').eq('deal_id', deal?.id ?? '00000000-0000-0000-0000-000000000000').eq('email', session.user.email.toLowerCase()).maybeSingle();
       if (!alive) return;
       setState({ loading: false, role, deal, member });
-      if (deal && role && role !== 'owner' && roleAllowedHere(SITE_KIND, role)) {
+      if (deal && role && role !== 'owner' && host.roleAllowedHere(host.siteKind, role)) {
         try {
-          await supabase.rpc('commercial_log_view', { p_slug: slug });
+          await supabase.rpc('commercial_log_view', { p_slug: effectiveSlug });
         } catch {
           // view logging is best-effort
         }
       }
     })();
     return () => { alive = false; };
-  }, [slug, session.user.email, viewing]);
+  }, [effectiveSlug, session.user.email, viewing]);
 
   // Owner previewing the realtor page who taps "See the seller's view": show exactly what the realtor gets
   // (the gold Back bar), and remember it while moving between seller tabs.
@@ -131,7 +132,7 @@ export default function DealRoom({ slug, tab, sub, session, urlLens = '' }) {
   const cleanUrlLens = normalizeLenderLens(urlLens);
   const initialLens = cleanUrlLens || normalizeLenderLens(state.member?.default_lens) || 'bridge';
 
-  if (state.loading) return <Shell session={session}><Empty>Loading…</Empty></Shell>;
+  if (state.loading) return <Shell session={session}><Card><Skeleton label="Loading deal" /></Card></Shell>;
   if (!state.deal || !state.role) {
     return (
       <Shell session={session} head={<h1 className="font-display text-3xl font-semibold">No access yet</h1>}>
@@ -140,13 +141,16 @@ export default function DealRoom({ slug, tab, sub, session, urlLens = '' }) {
     );
   }
 
-  if (!roleAllowedHere(SITE_KIND, state.role)) {
+  if (!host.roleAllowedHere(host.siteKind, state.role)) {
+    const publicSite = host.publicSiteUrl || '';
     return (
       <Shell session={session} head={<h1 className="font-display text-3xl font-semibold">Not here</h1>}>
-        {state.role === 'seller'
-          ? <Card><Empty>Your page is at <a className="underline" href={PUBLIC_SITE}>{PUBLIC_SITE.replace(/^https:\/\/|\/$/g, '')}</a>.</Empty></Card>
+        {state.role === 'seller' && publicSite
+          ? <Card><Empty>Your page is at <a className="underline" href={publicSite}>{publicSite.replace(/^https:\/\/|\/$/g, '')}</a>.</Empty></Card>
           : state.role === 'owner' ? <Card><Empty>You’re signed in as the buyer. Your page opens only at your private address.</Empty></Card>
-          : <MyPageLink session={session} fallback="Open the private link you were sent." />}
+          : host.renderNoAccessFallback
+            ? host.renderNoAccessFallback({ session, fallback: 'Open the private link you were sent.' })
+            : <Card><Empty>Open the private link you were sent.</Empty></Card>}
       </Shell>
     );
   }
@@ -159,9 +163,9 @@ export default function DealRoom({ slug, tab, sub, session, urlLens = '' }) {
   if (viewing && ((state.role === 'owner' && PREVIEWABLE.includes(sub)) || realtorSeesSeller)) {
     const innerTab = (window.location.hash.split('/')[5] || '').split('?')[0];
     return (
-      <PreviewFrame slug={slug} sub={sub} others={realtorBar ? [] : PREVIEWABLE} exitLabel={realtorBar ? 'Back to my page' : 'Exit'} backBar={realtorBar} backHref={ownerAsRealtorSeesSeller ? `#/d/${slug}/view/realtor` : `#/d/${slug}`}>
+      <PreviewFrame slug={effectiveSlug} sub={sub} others={realtorBar ? [] : PREVIEWABLE} exitLabel={realtorBar ? 'Back to my page' : 'Exit'} backBar={realtorBar} backHref={ownerAsRealtorSeesSeller ? `#/d/${effectiveSlug}/view/realtor` : `#/d/${effectiveSlug}`}>
         <Shell head={<PropertyHead deal={state.deal} role={sub} />} wide={sub === 'seller'}>
-          <Suspense fallback={<Empty>Loading…</Empty>}>
+          <Suspense fallback={<Card><Skeleton label="Loading preview" /></Card>}>
             <Page role={sub} deal={state.deal} me={{ email: '__preview__', name: 'Preview', company: '' }} preview tab={innerTab} initialLens={cleanUrlLens || 'bridge'} urlLens={cleanUrlLens} liveSummary={sub === 'seller' ? liveSellerSummary : null} />
           </Suspense>
         </Shell>
@@ -170,7 +174,7 @@ export default function DealRoom({ slug, tab, sub, session, urlLens = '' }) {
   }
 
   const settingsActive = tab === 'settings' || tab === 'people';
-  const dealsAction = state.role !== 'seller' && SITE_KIND !== 'seller' ? (
+  const dealsAction = state.role !== 'seller' && host.siteKind !== 'seller' ? (
     <a
       href={appendLensToHash('#/', cleanUrlLens)}
       className="inline-flex min-h-[36px] shrink-0 items-center whitespace-nowrap rounded-full border border-line bg-white px-2.5 text-[11px] font-medium text-ink transition hover:border-ink sm:px-3 sm:text-xs"

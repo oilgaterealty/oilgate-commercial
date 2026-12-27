@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { REALTOR_PAY_OPTIONS, REALTOR_PAY_TABLE, canSelectRealtorPay, saveRealtorPay, setRealtorPayLock } from '../src/lib/realtorPaySelection.js';
+import { REALTOR_PAY_OPTIONS, REALTOR_PAY_TABLE, canSelectRealtorPay, saveRealtorPay, setRealtorPayLock } from '../src/acquisitions/lib/realtorPaySelection.js';
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('lease-up choices have fixed Charlotte terms and combined totals', () => {
@@ -42,14 +42,14 @@ test('0049 RLS filters old locked rows and forbids Realtors setting lock metadat
   assert.match(sql, /grant select, insert, update .* to authenticated/);
 });
 test('Seller never imports private pay modules and bundle guard covers all identifiers', () => {
-  assert.doesNotMatch(read('src/views/Seller.jsx'), /realtorPaySelection|RealtorPayCard|lease_up_option/);
+  assert.doesNotMatch(read('src/acquisitions/views/Seller.jsx'), /realtorPaySelection|RealtorPayCard|lease_up_option/);
   for (const word of ['commercial_realtor_pay_selections', 'realtorPaySelection', 'lease_up_option', 'option_1_bonus', 'option_2_split']) assert.ok(read('scripts/check-realtor-bundles.mjs').includes(word));
-  assert.match(read('src/views/Owner.jsx'), /data-owner-realtor-pay-lock/);
-  assert.match(read('src/views/Owner.jsx'), /formatPhoenixDateTime\(selection.selected_at\)/);
+  assert.match(read('src/acquisitions/views/Owner.jsx'), /data-owner-realtor-pay-lock/);
+  assert.match(read('src/acquisitions/views/Owner.jsx'), /formatPhoenixDateTime\(selection.selected_at\)/);
 });
 
-import { REALTOR_ACQUISITION_OPTIONS, saveRealtorAcquisitionPay } from '../src/lib/realtorPaySelection.js';
-import { computeOffMarketMonths } from '../src/lib/realtorFee.js';
+import { REALTOR_ACQUISITION_OPTIONS, saveRealtorAcquisitionPay } from '../src/acquisitions/lib/realtorPaySelection.js';
+import { computeOffMarketMonths } from '../src/acquisitions/lib/realtorFee.js';
 
 test('acquisition Option A ($10,000 refi) and Option B ($8,250 closing) persist under Owner lock and auto-increment off-market months from 2026-04-01', async () => {
   assert.deepEqual(REALTOR_ACQUISITION_OPTIONS.map((o) => [o.id, o.timing, o.amount]), [

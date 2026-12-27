@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { canShareSellerPhoto, isSellerShared, saveSellerPhotoShare } from '../src/lib/sellerPhotoShare.js';
-import { sharedPhotos } from '../src/lib/leaseUp.js';
+import { canShareSellerPhoto, isSellerShared, saveSellerPhotoShare } from '../src/acquisitions/lib/sellerPhotoShare.js';
+import { sharedPhotos } from '../src/acquisitions/lib/leaseUp.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -39,7 +39,7 @@ test('share and unshare persist to the correct table and raw media id; errors an
 
 test('real Seller filtering requires explicit consent and photo query selects that consent', () => {
   assert.deepEqual(sharedPhotos('seller', [{ id: 1, share_seller: true }, { id: 2, share_seller: false }, { id: 3 }]).map((r) => r.id), [1]);
-  const photos = read('src/components/Photos.jsx');
+  const photos = read('src/acquisitions/components/Photos.jsx');
   assert.match(photos, /role === 'owner' \|\| role === 'seller' \|\| preview \? ',share_seller'/);
   assert.match(photos, /base = base.filter\(\(r\) => r.visibility === 'seller'\)/);
   assert.match(photos, /setShareOverrides\(\(current\) => \(\{ \.\.\.current, \[item.id\]: previous \}\)\)/);
@@ -49,16 +49,16 @@ test('real Seller filtering requires explicit consent and photo query selects th
 });
 
 test('both cover viewers wire owner-only actions; photo chip and overlay helpers enforce ownership', () => {
-  for (const file of ['src/views/Dashboard.jsx', 'src/components/Photos.jsx']) {
+  for (const file of ['src/acquisitions/views/Dashboard.jsx', 'src/acquisitions/components/Photos.jsx']) {
     const source = read(file);
     assert.match(source, /const owner = role === 'owner' && !preview/);
     assert.match(source, /<Cover[^>]+actions=\{owner \? gallery.shareActions : undefined\}/);
     assert.match(source, /gallery.shareError/);
   }
-  const files = read('src/components/Files.jsx');
+  const files = read('src/acquisitions/components/Files.jsx');
   assert.match(files, /function uploadShareButtons[^]*?if \(!owner\) return \[\]/);
   assert.match(files, /if \(isPhoto && \(!owner \|\| preview\)\) return null/);
-  assert.match(read('src/views/Seller.jsx'), /flatGrid/);
+  assert.match(read('src/acquisitions/views/Seller.jsx'), /flatGrid/);
 });
 
 test('migration resets only Charlotte walkthrough consent and preserves all regular uploads', () => {

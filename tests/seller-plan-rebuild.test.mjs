@@ -8,30 +8,16 @@ import { createRequire } from 'node:module';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
-import { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, evaluate, money, operating, pct, valueSummary } from '../src/lib/dealmath.js';
-import { buildCostSummary, buildLeadGuide, offerSellerSummary, overallRepairBudget, planStepBudgets } from '../src/lib/dealplan.js';
-import { buildLenderPackage } from '../src/lib/lenderModel.js';
+import { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, evaluate, money, operating, pct, valueSummary } from '../src/acquisitions/lib/dealmath.js';
+import { buildCostSummary, buildLeadGuide, offerSellerSummary, overallRepairBudget, planStepBudgets } from '../src/acquisitions/lib/dealplan.js';
+import { buildLenderPackage } from '../src/acquisitions/lib/lenderModel.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
-
-function loadJsx(file, mocks) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const src = read(file).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
-  const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return React;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec in mocks) return mocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
 
 const ShellStub = {
   Button: ({ children, ...p }) => React.createElement('button', p, children),
@@ -152,7 +138,7 @@ test('planStepBudgets sums cleanly to $145,850 across all mutually exclusive buc
 });
 
 test('ExecutionPlanCard prefers content.execution_steps over summary.steps on sellerOnly and renders week labels, step dollars, single contingency, and total', () => {
-  const { ExecutionPlanCard, resolveStepBudgets } = loadJsx('src/components/LeadOfferCard.jsx', {
+  const { ExecutionPlanCard, resolveStepBudgets } = loadJsx('src/acquisitions/components/LeadOfferCard.jsx', {
     './Shell.jsx': ShellStub,
   });
 
@@ -212,7 +198,7 @@ test('ExecutionPlanCard prefers content.execution_steps over summary.steps on se
 });
 
 test('Realtor and Switches read live plan total ($145,850) over stale base.rehab and hide refi* fields', () => {
-  const { WhatIfNumbers } = loadJsx('src/components/Switches.jsx', {
+  const { WhatIfNumbers } = loadJsx('src/acquisitions/components/Switches.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
     '../lib/dealmath.js': { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, evaluate, money, operating, pct, valueSummary },
     '../lib/useDealModel.js': {
@@ -240,10 +226,10 @@ test('Realtor and Switches read live plan total ($145,850) over stale base.rehab
   assert.match(html, /\$145,850/);
   assert.doesNotMatch(html, /\$124,050/);
 
-  const switchesSrc = read('src/components/Switches.jsx');
+  const switchesSrc = read('src/acquisitions/components/Switches.jsx');
   assert.match(switchesSrc, /!String\(k\)\.startsWith\('refi'\)/);
 
-  const realtorSrc = read('src/views/Realtor.jsx');
+  const realtorSrc = read('src/acquisitions/views/Realtor.jsx');
   assert.match(realtorSrc, /planRepairBudget=\{planRepairBudget\}/);
   assert.match(realtorSrc, /planTotal > 0 \? money\(planTotal\)/);
 });

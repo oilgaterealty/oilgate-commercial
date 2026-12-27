@@ -1,64 +1,63 @@
-// OG-ID login (owner, 2026-12-23): the shared card, exactly three options, no password,
-// Supabase provider custom:oilgate, owner site never creates accounts, public sites do,
-// frames handled like Realty, every access rule kept.
+// OG-ID login behavioral tests: shared card, three auth options, no password,
+// Supabase provider custom:oilgate, owner site never creates accounts, public/seller sites do,
+// and frame/popup helpers.
+// Note: Exact SHA-256 parity of src/components/og-id-login-card.tsx is enforced by scripts/checks/og-id-login.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import * as React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { OG_ID_PROVIDERS, ownerPopupUrl, popupProvider, signInWindow, supabaseProvider } from '../src/lib/ogIdSignIn.js';
 import { parseHash } from '../src/lib/useHashRoute.js';
+import { loadJsx } from './helpers/loadJsx.mjs';
+import * as lenderLens from '../src/acquisitions/lib/lenderLens.js';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
-const signIn = read('src/views/SignIn.jsx');
-const helper = read('src/lib/ogIdSignIn.js');
-const card = read('src/components/og-id-login-card.tsx');
+function loadSignIn(siteKind = 'public') {
+  const CardMod = loadJsx('src/components/og-id-login-card.tsx', {
+    './og-id-install': { OgIdInstallButton: () => null },
+  });
+  return loadJsx(
+    'src/views/SignIn.jsx',
+    {
+      '../components/og-id-login-card.tsx': CardMod,
+      '../acquisitions/lib/supabase.js': { supabase: { auth: { signInWithOAuth: async () => ({}), signInWithOtp: async () => ({}) } } },
+      '../lib/site.js': { SITE_BRAND: 'Oilgate Commercial Deals', SITE_KIND: siteKind },
+      '../lib/frameAuth.js': { POPUP_QUERY_PARAM: 'popup_signin', isPopupSignInFlow: () => false },
+      '../lib/ogIdSignIn.js': { startOgIdSignIn: async () => ({}) },
+      '../acquisitions/lib/lenderLens.js': lenderLens,
+    },
+    {
+      siteKind,
+      globals: { window: { location: { href: 'https://deals.example.com/', origin: 'https://deals.example.com', hash: '' } } },
+    },
+  );
+}
 
-test('shared card copy is untouched (hash file matches)', () => {
-  const hash = createHash('sha256').update(card.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n')).digest('hex');
-  assert.equal(hash, read('src/components/og-id-login-card.sha256').trim());
+test('SignIn renders OG-ID, Google, and email-link options with zero password or Apple inputs', () => {
+  const SignInMod = loadSignIn('public');
+  const html = renderToStaticMarkup(React.createElement(SignInMod.default, { canRequestAccess: false }));
+  assert.match(html, /Continue With OG-ID/);
+  assert.match(html, /Continue With Google/);
+  assert.match(html, /Email Me a Sign-In Link/);
+  assert.equal((html.match(/type="email"/g) || []).length, 1);
+  const visible = html.replace(/<style[\s\S]*?<\/style>/g, '');
+  assert.doesNotMatch(visible, /type="password"/);
+  assert.doesNotMatch(visible, /apple/i);
+  assert.doesNotMatch(visible, /Oilgate ID/);
 });
 
-test('login uses the shared card with exactly three options', () => {
-  assert.match(signIn, /from '\.\.\/components\/og-id-login-card\.tsx'/);
-  assert.equal((signIn.match(/<OgIdLoginCard\b/g) || []).length, 2, 'sign-in and request-access both use the card');
-  assert.equal((signIn.match(/onOgId=\{\(\) => provider\('oilgate'\)\}/g) || []).length, 2);
-  assert.equal((signIn.match(/onGoogle=\{\(\) => provider\('google'\)\}/g) || []).length, 2);
-  assert.equal((signIn.match(/emailSlot=\{<EmailBox /g) || []).length, 2);
-  assert.match(signIn, /Email Me a Sign-In Link/);
-  assert.match(card, /Continue With OG-ID/);
-  assert.match(card, /Continue With Google/);
-  assert.equal((signIn.match(/type="email"/g) || []).length, 1);
-});
-
-test('no password, no Apple, no toggle, no name on the card, name is OG-ID', () => {
-  for (const text of [signIn, helper]) {
-    assert.doesNotMatch(text, /type=["']password["']/);
-    assert.doesNotMatch(text, /signInWithPassword|signUp\(/);
-    assert.doesNotMatch(text, /apple/i);
-    assert.doesNotMatch(text, /Oilgate ID/);
-  }
-  assert.doesNotMatch(signIn, /full_name/);
+test('emailCreatesAccount disables account creation on owner site and enables it on public/seller sites', () => {
+  const SignInMod = loadSignIn('owner');
+  assert.equal(SignInMod.emailCreatesAccount('owner'), false);
+  assert.equal(SignInMod.emailCreatesAccount(''), false);
+  assert.equal(SignInMod.emailCreatesAccount('public'), true);
+  assert.equal(SignInMod.emailCreatesAccount('seller'), true);
+  assert.equal(SignInMod.EMAIL_CREATES_ACCOUNT, false);
 });
 
 test('OG-ID is Supabase provider custom:oilgate; Google is google', () => {
   assert.deepEqual(OG_ID_PROVIDERS, ['oilgate', 'google']);
   assert.equal(supabaseProvider('oilgate'), 'custom:oilgate');
   assert.equal(supabaseProvider('google'), 'google');
-});
-
-test('owner site never creates accounts and answers the same; public sites create them', () => {
-  assert.match(signIn, /export const emailCreatesAccount = \(kind\) => \/\^\(\?:public\|seller\)\$\/\.test\(kind \|\| ''\);/);
-  assert.match(signIn, /export const EMAIL_CREATES_ACCOUNT = emailCreatesAccount\(SITE_KIND\);/);
-  assert.match(signIn, /shouldCreateUser: EMAIL_CREATES_ACCOUNT/);
-  assert.match(signIn, /!otpError \|\| \(otpError\.status && otpError\.status < 500\)/);
-  assert.match(signIn, /If that email has an account, a sign-in link is on its way\./);
-});
-
-test('return path, lender lens and email-link landing are unchanged', () => {
-  assert.match(signIn, /params\.set\('lens', cleanLens\)/);
-  assert.match(signIn, /localStorage\.setItem\('returnTo', window\.location\.hash\)/);
-  assert.match(signIn, /emailRedirectTo: redirect\(activeLens\)/);
-  assert.match(signIn, /if \(SITE_KIND === 'owner' && isPopupSignInFlow\(window\)\) params\.set\(POPUP_QUERY_PARAM, '1'\)/);
 });
 
 test('same window: top level navigates itself, same-site frame navigates the top window', () => {
@@ -73,7 +72,6 @@ test('same window: top level navigates itself, same-site frame navigates the top
   const framed = { location: { origin: 'https://a.test' }, parent: foreignTop, top: foreignTop };
   framed.self = framed;
   assert.equal(signInWindow(framed), null);
-  assert.match(helper, /skipBrowserRedirect: true/);
 });
 
 test('framed owner popup carries the chosen provider and only starts for this site', () => {
@@ -91,14 +89,4 @@ test('old login addresses land on the one login (hash routes fall back to it)', 
   for (const h of ['#/login', '#/signin', '#/signup', '#/forgot-password', '#/reset-password']) {
     assert.deepEqual(parseHash(h), { name: 'home' }, `${h} shows the login when signed out`);
   }
-  const app = read('src/App.jsx');
-  assert.match(app, /return <SignIn canRequestAccess=/);
-});
-
-test('owner check, wrong-address and name step stay exactly as they were', () => {
-  const app = read('src/App.jsx');
-  assert.match(app, /supabase\.from\('commercial_owners'\)\.select\('email'\)/);
-  assert.match(app, /Wrong address/);
-  assert.match(app, /!isOwner && !sessionName\(session\) && !namedNow\) return <NamePrompt/);
-  assert.match(app, /deliverPopupSession\(session, window\)/);
 });

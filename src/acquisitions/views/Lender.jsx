@@ -9,7 +9,7 @@ import { computePrivateReturn, buildFallbackRentValue, buildLenderPackage, LENDE
 import { buildSharedPlanCompare } from '../lib/sharedOfferCompare.js';
 import DealSnapshotCard from '../components/DealSnapshotCard.jsx';
 import { effectiveMarketRange } from '../lib/rangeValue.js';
-import { SITE_KIND, canAccessCityRecords } from '../lib/site.js';
+import { useAcquisitionsHost } from '../host.js';
 import { useDealModel } from '../lib/useDealModel.js';
 import { useUploads, FileList } from '../components/Files.jsx';
 import { Cover, useDealGallery } from '../components/Photos.jsx';
@@ -597,7 +597,8 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
   const lenderSections = SECTIONS.map(([k, label]) => (
     k === 'deal-room' ? [k, label, docBadge + msgBadge] : [k, label]
   ));
-  const showRecords = canAccessCityRecords(SITE_KIND, 'lender', preview);
+  const host = useAcquisitionsHost();
+  const showRecords = host.canAccessCityRecords(host.siteKind, 'lender', preview);
   const dealRoomTabs = [
     { key: 'documents', label: 'Docs', badge: docBadge },
     { key: 'messages', label: 'Messages', badge: msgBadge },

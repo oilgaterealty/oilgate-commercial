@@ -9,29 +9,15 @@ import { createRequire } from 'node:module';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
-import { rentValue, buildLeadGuide } from '../src/lib/dealplan.js';
-import { whatIfViews, whatIfGrid } from '../src/lib/rangeValue.js';
+import { rentValue, buildLeadGuide } from '../src/acquisitions/lib/dealplan.js';
+import { whatIfViews, whatIfGrid } from '../src/acquisitions/lib/rangeValue.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
-
-function loadJsx(file, mocks) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const src = read(file).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
-  const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return React;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec in mocks) return mocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
 
 const BASE = {
   rent: 800, vacancyPct: 5, taxes: 6000, insurance: 3000, waterMo: 200, emptyUnitUtilMo: 40, reservesPerUnit: 300,
@@ -79,13 +65,13 @@ test('RentValue renders read-only and editable, no visible subtext', async () =>
     OverlayTrigger: ({ children }) => React.createElement('span', null, children),
   };
   const dealmath = { money: (v) => `$${Math.round(v)}`, moneyK: (v) => `$${Math.round(v / 1000)}K` };
-  const opexLib = await import('../src/lib/opex.js');
-  const obMod = loadJsx('src/components/OperatingBreakdown.jsx', {
+  const opexLib = await import('../src/acquisitions/lib/opex.js');
+  const obMod = loadJsx('src/acquisitions/components/OperatingBreakdown.jsx', {
     './Shell.jsx': Shell,
     '../lib/dealmath.js': dealmath,
     '../lib/opex.js': opexLib,
   });
-  const mod = loadJsx('src/components/RentValue.jsx', { './Shell.jsx': Shell, './OperatingBreakdown.jsx': obMod, '../lib/dealmath.js': dealmath, '../lib/rangeValue.js': { rangeValue: () => 123456, whatIfViews, whatIfGrid } });
+  const mod = loadJsx('src/acquisitions/components/RentValue.jsx', { './Shell.jsx': Shell, './OperatingBreakdown.jsx': obMod, '../lib/dealmath.js': dealmath, '../lib/rangeValue.js': { rangeValue: () => 123456, whatIfViews, whatIfGrid } });
   const rv = rentValue(BASE, PLAN, {});
   const ro = renderToStaticMarkup(React.createElement(mod.default, { data: rv }));
   assert.match(ro, /Unit by unit/);
@@ -110,16 +96,16 @@ test('RentValue renders read-only and editable, no visible subtext', async () =>
 });
 
 test('Gating: lender, reviewer (not viewer) and owner only', () => {
-  assert.match(read('src/views/Lender.jsx'), /<RentValue /);
-  assert.match(read('src/views/Reviewer.jsx'), /const viewer = role !== 'reviewer';[\s\S]*?!viewer &&[\s\S]*?isRentValue\(reviewerRentValue\)/);
-  assert.match(read('src/views/Owner.jsx'), /<OwnerRentValue /);
-  for (const f of ['src/views/Realtor.jsx', 'src/views/Seller.jsx']) {
+  assert.match(read('src/acquisitions/views/Lender.jsx'), /<RentValue /);
+  assert.match(read('src/acquisitions/views/Reviewer.jsx'), /const viewer = role !== 'reviewer';[\s\S]*?!viewer &&[\s\S]*?isRentValue\(reviewerRentValue\)/);
+  assert.match(read('src/acquisitions/views/Owner.jsx'), /<OwnerRentValue /);
+  for (const f of ['src/acquisitions/views/Realtor.jsx', 'src/acquisitions/views/Seller.jsx']) {
     if (!existsSync(join(root, f))) continue;
     assert.doesNotMatch(read(f), /RentValue/);
   }
 });
 
 test('No confidential names or barred words in the new sections', () => {
-  const src = read('src/components/RentValue.jsx') + read('src/components/OwnerRentValue.jsx');
+  const src = read('src/acquisitions/components/RentValue.jsx') + read('src/acquisitions/components/OwnerRentValue.jsx');
   assert.doesNotMatch(src, /Ambassador|753 W|AMHA|Section 8|voucher|housing authority|group home|sublease/i);
 });

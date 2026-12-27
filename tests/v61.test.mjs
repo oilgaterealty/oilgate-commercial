@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { WALK_SPACES, WALK_UNITS, spaceLabel, roomsFor, roomFits, stepSpace, canMoveMedia, uploadCounts } from '../src/lib/leaseUp.js';
-import { applyMove } from '../src/lib/walkthroughStore.js';
+import { WALK_SPACES, WALK_UNITS, spaceLabel, roomsFor, roomFits, stepSpace, canMoveMedia, uploadCounts } from '../src/acquisitions/lib/leaseUp.js';
+import { applyMove } from '../src/acquisitions/lib/walkthroughStore.js';
 
 const sql = readFileSync(new URL('../supabase/migrations/0013_v61_walkthrough_move_video.sql', import.meta.url), 'utf8');
-const walk = readFileSync('src/views/Walkthrough.jsx', 'utf8');
-const cam = readFileSync('src/components/WalkthroughCamera.jsx', 'utf8');
+const walk = readFileSync('src/acquisitions/views/Walkthrough.jsx', 'utf8');
+const cam = readFileSync('src/acquisitions/components/WalkthroughCamera.jsx', 'utf8');
 
 test('laundry and utility rooms join the building areas; catch-all stays last', () => {
   assert.equal(spaceLabel(17), 'Laundry room');
@@ -72,7 +72,7 @@ test('nothing on the phone is dropped or uploaded twice, and the count is exact'
 test('the camera switches space, room and photo/video without closing', () => {
   assert.match(cam, /onTargetChange\?\.\(Number\(e\.target\.value\), room\)/);
   assert.match(cam, /onModeChange\?\.\(k\)/);
-  assert.match(cam, /VIDEO_BITRATE/); // v6.3: 480p at ~750 kbps (src/lib/videoPost.js)
+  assert.match(cam, /VIDEO_BITRATE/); // v6.3: 480p at ~750 kbps (src/acquisitions/lib/videoPost.js)
   const stop = cam.slice(cam.indexOf('recorder.onstop'), cam.indexOf('recorder.start('));
   assert.doesNotMatch(stop, /onClose/);
   assert.match(walk, /onTargetChange=\{setCameraTarget\}/);

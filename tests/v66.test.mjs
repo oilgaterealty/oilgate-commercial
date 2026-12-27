@@ -28,8 +28,8 @@ test('role links point at the guest site and carry a full token', () => {
   assert.ok(!isLinkToken('a'.repeat(63)));
   assert.ok(!isLinkToken('../x'));
   assert.deepEqual(parseHash(`#/join/${t.toUpperCase()}`), { name: 'join', token: t });
-  assert.match(read('src/views/Owner.jsx'), /memberPageUrl\(/);
-  assert.doesNotMatch(read('src/views/Owner.jsx'), /location\.origin/);
+  assert.match(read('src/acquisitions/views/Owner.jsx'), /memberPageUrl\(/);
+  assert.doesNotMatch(read('src/acquisitions/views/Owner.jsx'), /location\.origin/);
 });
 
 test('role link rules in the database', () => {
@@ -84,11 +84,11 @@ test('Seller only on 2327; every other role on the one shared private address', 
   assert.equal(rules('seller').ownerAllowed, false);
   assert.equal(requestAccessAllowed('seller'), false);
   assert.equal(requestAccessAllowed('public'), true);
-  assert.match(read('src/views/DealRoom.jsx'), /roleAllowedHere\(SITE_KIND, state\.role\)/);
+  assert.match(read('src/acquisitions/views/DealRoom.jsx'), /host\.roleAllowedHere\(host\.siteKind, state\.role\)/);
 });
 
 test('Owner can pick the lead offer from the default Offers view', () => {
-  const src = read('src/views/Offers.jsx');
+  const src = read('src/acquisitions/views/Offers.jsx');
   assert.match(src, /aria-label="Lead offer"/);
   assert.ok(src.indexOf('aria-label="Lead offer"') < src.indexOf("view === 'table' && <OptionTable"));
 });

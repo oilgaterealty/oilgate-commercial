@@ -18,7 +18,7 @@ import { buildSharedPlanCompare } from '../lib/sharedOfferCompare.js';
 const GlossaryText = _GlossaryText || (({ text }) => text ?? null);
 import { plain } from '../lib/plain.js';
 import { breakEvenCount } from '../lib/occupancy.js';
-import { SITE_KIND, canAccessDealPlan } from '../lib/site.js';
+import { useAcquisitionsHost } from '../host.js';
 
 // Value by comps uses the owner's picks (the deal's chosen comps); every comp counts until the owner picks.
 function pickChosenComps(comps, picks) {
@@ -561,7 +561,8 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
   const [sharedFocus, setSharedFocus] = useState(null);
   const [fetchedComps, setFetchedComps] = useState([]);
   const [fetchedLeadGuide, setFetchedLeadGuide] = useState(null);
-  const canPlan = Boolean(owner && !onlyShared && canAccessDealPlan(SITE_KIND, role, preview) && loadPlanLib);
+  const host = useAcquisitionsHost();
+  const canPlan = Boolean(owner && !onlyShared && host.canAccessOwnerPlan(host.siteKind, role, preview) && loadPlanLib);
   const canComps = Boolean(owner || role === 'realtor' || role === 'reviewer');
   const comps = owner && storeComps?.length ? storeComps : fetchedComps;
 
@@ -1069,7 +1070,7 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
   }
 
   const showEdit = view === 'edit';
-  const planHrefOf = (x) => (role === 'owner' && !onlyShared && canAccessDealPlan(SITE_KIND, role, preview) ? `#/d/${deal.slug}/plans/${x.structure}` : null);
+  const planHrefOf = (x) => (role === 'owner' && !onlyShared && host.canAccessOwnerPlan(host.siteKind, role, preview) ? `#/d/${deal.slug}/plans/${x.structure}` : null);
 
   return (
     <div className="space-y-5">

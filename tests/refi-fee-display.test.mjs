@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildLeadStory, evaluate, money } from '../src/lib/dealmath.js';
+import { buildLeadStory, evaluate, money } from '../src/acquisitions/lib/dealmath.js';
 
 test('refinance story displays the same fees deducted from net proceeds', () => {
   for (const useOpex of [false, true]) {

@@ -8,10 +8,10 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { chromium } from '@playwright/test';
 
-import { buildLeadGuide, offerSellerSummary } from '../src/lib/dealplan.js';
-import { computeOpex } from '../src/lib/opex.js';
-import { buildProformaSheetData } from '../src/lib/proformaSheet.js';
-import { buildDealSnapshot } from '../src/lib/dealSnapshot.js';
+import { buildLeadGuide, offerSellerSummary } from '../src/acquisitions/lib/dealplan.js';
+import { computeOpex } from '../src/acquisitions/lib/opex.js';
+import { buildProformaSheetData } from '../src/acquisitions/lib/proformaSheet.js';
+import { buildDealSnapshot } from '../src/acquisitions/lib/dealSnapshot.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
@@ -795,7 +795,7 @@ async function main() {
       // Regression: the first owner's lazy module can take longer than two seconds
       // on a cold Vite start. Check the rendered view, never the Suspense fallback.
       if (t.label === 'owner-overview') {
-        await page.route('**/src/views/Owner.jsx*', async (route) => {
+        await page.route('**/src/acquisitions/views/Owner.jsx*', async (route) => {
           await new Promise((resolve) => setTimeout(resolve, 2500));
           await route.continue();
         });

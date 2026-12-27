@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
 
 function loadLeadOfferModule() {
-  const raw = read('src/components/LeadOfferCard.jsx')
+  const raw = read('src/acquisitions/components/LeadOfferCard.jsx')
     .replace(/import\s+\{[^}]+\}\s+from\s+'react';/, '')
     .replace(/import\s+\{[^}]+\}\s+from\s+'\.\/Shell\.jsx';/, '');
   const code = transformSync(raw, { loader: 'jsx', format: 'cjs', jsxFactory: 'h', jsxFragment: 'Fragment' }).code;
@@ -36,8 +36,8 @@ test('Seller page shows one plain-English offer, both parcels, lender clearance,
       React.createElement(ExecutionPlanCard, { content: {} })
     )
   );
-  assert.match(html, /6801234 and 6807893/);
-  assert.match(html, /Fahey loan or rent assignment/);
+  assert.match(html, /All included parcels/);
+  assert.match(html, /existing loan or rent assignment/);
   assert.match(html, /The plan/);
   assert.match(html, /Getting the property ready/);
   assert.match(html, /Leasing and collecting rent/);
@@ -56,9 +56,9 @@ test('Seller page shows one plain-English offer, both parcels, lender clearance,
 });
 
 test('Walkthrough removes routine upload chatter and puts raw transcript behind View transcript', () => {
-  const wt = read('src/views/Walkthrough.jsx');
-  const cam = read('src/components/WalkthroughCamera.jsx');
-  const ug = read('src/components/UnitGallery.jsx');
+  const wt = read('src/acquisitions/views/Walkthrough.jsx');
+  const cam = read('src/acquisitions/components/WalkthroughCamera.jsx');
+  const ug = read('src/acquisitions/components/UnitGallery.jsx');
   assert.doesNotMatch(wt, /All uploaded ✓ Nothing is only on this phone/);
   assert.doesNotMatch(cam, /All uploaded ✓/);
   assert.doesNotMatch(wt, /Audio chunks save on your device/);
@@ -71,9 +71,9 @@ test('Walkthrough removes routine upload chatter and puts raw transcript behind 
 });
 
 test('Subtext sweep removes visible Source lines from Switches and Comps', () => {
-  assert.doesNotMatch(read('src/components/Switches.jsx'), />Source:/);
-  assert.doesNotMatch(read('src/views/Comps.jsx'), />Source:/);
-  assert.match(read('src/views/Comps.jsx'), /<InfoTip/);
+  assert.doesNotMatch(read('src/acquisitions/components/Switches.jsx'), />Source:/);
+  assert.doesNotMatch(read('src/acquisitions/views/Comps.jsx'), />Source:/);
+  assert.match(read('src/acquisitions/views/Comps.jsx'), /<InfoTip/);
 });
 
 test('How I will get this done renders the owner-set step-by-step plan in order', () => {

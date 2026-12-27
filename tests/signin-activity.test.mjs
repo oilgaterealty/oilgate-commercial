@@ -8,7 +8,7 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
 import { createClient } from '@supabase/supabase-js';
-import * as realtorPayLib from '../src/lib/realtorPaySelection.js';
+import * as realtorPayLib from '../src/acquisitions/lib/realtorPaySelection.js';
 import {
   annotateSignins,
   formatPhoenixDate,
@@ -17,35 +17,14 @@ import {
   resolveMemberSigninStatus,
   signinActionLabel,
   signinRoleLabel,
-} from '../src/lib/signinActivity.js';
+} from '../src/acquisitions/lib/signinActivity.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
-
-function loadJsx(file, mocks, reactImpl = React) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const code = transformSync(read(file), {
-    loader: 'jsx',
-    format: 'cjs',
-    jsx: 'automatic',
-    define: { 'import.meta.env': JSON.stringify({ VITE_SITE_KIND: '' }) },
-  }).code;
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return reactImpl;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec === '../lib/realtorPaySelection.js') return realtorPayLib;
-    if (spec === '../lib/useRealtorPaySelection.js') return { useRealtorPaySelection: () => ({}) };
-    if (spec === '../components/ProformaSheetView.jsx') return { __esModule: true, default: () => null };
-    if (spec in mocks) return mocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
 
 test('0029 migration defines owner-only commercial_signin_activity, dedupes double rows, excludes non-members/owners/test.invalid/service_role, and hardens commercial_log_view', () => {
   const sql = read('supabase/migrations/0029_owner_signin_activity.sql');
@@ -160,7 +139,7 @@ test('Owner People renders Sign-ins card (name/email, role, Signed up/Signed in,
 
   const noop = () => null;
   const ownerMod = loadJsx(
-    'src/views/Owner.jsx',
+    'src/acquisitions/views/Owner.jsx',
     {
       '../components/Dictation.jsx': { DictatedField: () => null },
       '../lib/people.js': { setDealNames: () => {} },
@@ -170,10 +149,10 @@ test('Owner People renders Sign-ins card (name/email, role, Signed up/Signed in,
       '../components/UnitGallery.jsx': { __esModule: true, default: noop },
       './LenderTerms.jsx': { LenderBoard: noop },
       '../lib/supabase.js': { supabase: {} },
-      '../lib/format.js': await import('../src/lib/format.js'),
-      '../lib/signinActivity.js': await import('../src/lib/signinActivity.js'),
+      '../lib/format.js': await import('../src/acquisitions/lib/format.js'),
+      '../lib/signinActivity.js': await import('../src/acquisitions/lib/signinActivity.js'),
       '../lib/site.js': await import('../src/lib/site.js'),
-      '../lib/lenderLens.js': await import('../src/lib/lenderLens.js'),
+      '../lib/lenderLens.js': await import('../src/acquisitions/lib/lenderLens.js'),
       '../lib/openViewer.js': { summarizeOpenViews: () => ({ activeLink: null, totalViews: 0, uniqueVisitors: 0, lastViewed: null }) },
       '../components/Shell.jsx': {
         Card: ({ children, className }) => React.createElement('section', { className }, children),
@@ -255,7 +234,7 @@ test('Owner People renders Sign-ins card (name/email, role, Signed up/Signed in,
     },
   };
   const ownerUnavailMod = loadJsx(
-    'src/views/Owner.jsx',
+    'src/acquisitions/views/Owner.jsx',
     {
       '../components/Dictation.jsx': { DictatedField: () => null },
       '../lib/people.js': { setDealNames: () => {} },
@@ -265,10 +244,10 @@ test('Owner People renders Sign-ins card (name/email, role, Signed up/Signed in,
       '../components/UnitGallery.jsx': { __esModule: true, default: noop },
       './LenderTerms.jsx': { LenderBoard: noop },
       '../lib/supabase.js': { supabase: {} },
-      '../lib/format.js': await import('../src/lib/format.js'),
-      '../lib/signinActivity.js': await import('../src/lib/signinActivity.js'),
+      '../lib/format.js': await import('../src/acquisitions/lib/format.js'),
+      '../lib/signinActivity.js': await import('../src/acquisitions/lib/signinActivity.js'),
       '../lib/site.js': await import('../src/lib/site.js'),
-      '../lib/lenderLens.js': await import('../src/lib/lenderLens.js'),
+      '../lib/lenderLens.js': await import('../src/acquisitions/lib/lenderLens.js'),
       '../lib/openViewer.js': { summarizeOpenViews: () => ({ activeLink: null, totalViews: 0, uniqueVisitors: 0, lastViewed: null }) },
       '../components/Shell.jsx': {
         Card: ({ children, className }) => React.createElement('section', { className }, children),
@@ -369,7 +348,7 @@ test('DealRoom awaits commercial_log_view on load for every signed-in non-owner 
     }
 
     const dealRoomMod = loadJsx(
-      'src/views/DealRoom.jsx',
+      'src/acquisitions/views/DealRoom.jsx',
       {
         '../lib/supabase.js': {
           supabase: {
@@ -381,7 +360,7 @@ test('DealRoom awaits commercial_log_view on load for every signed-in non-owner 
           getLiveSellerSummary: () => null,
           subscribeDealStore: () => () => {},
         },
-        '../lib/format.js': await import('../src/lib/format.js'),
+        '../lib/format.js': await import('../src/acquisitions/lib/format.js'),
         '../lib/people.js': { setDealNames: () => {}, buyerName: () => 'Buyer' },
         '../components/Shell.jsx': Object.assign(
           ({ children }) => React.createElement('div', null, children),
@@ -392,7 +371,7 @@ test('DealRoom awaits commercial_log_view on load for every signed-in non-owner 
           },
         ),
         '../lib/site.js': { PUBLIC_SITE: 'https://example.invalid/', SITE_KIND: '', roleAllowedHere: () => true },
-        '../lib/lenderLens.js': await import('../src/lib/lenderLens.js'),
+        '../lib/lenderLens.js': await import('../src/acquisitions/lib/lenderLens.js'),
       },
       mockReact,
     );

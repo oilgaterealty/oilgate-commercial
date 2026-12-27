@@ -18,12 +18,12 @@ import {
   pmt,
   pv,
   validateFieldValue,
-} from '../src/lib/dealmath.js';
+} from '../src/acquisitions/lib/dealmath.js';
 import {
   resolveCanonicalLaundry,
   resolveCanonicalOpex,
   resolveCanonicalUpside,
-} from '../src/lib/opex.js';
+} from '../src/acquisitions/lib/opex.js';
 import {
   buildLeadGuide,
   monthlyPlan,
@@ -31,12 +31,13 @@ import {
   refi,
   simulateSellerNoteLedger,
   unitsRentedTable,
-} from '../src/lib/dealplan.js';
+} from '../src/acquisitions/lib/dealplan.js';
 import {
   buildLenderPackage,
   computeTermsOutcome,
-} from '../src/lib/lenderModel.js';
+} from '../src/acquisitions/lib/lenderModel.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
@@ -45,11 +46,11 @@ const read = (p) => readFileSync(join(root, p), 'utf8');
 const near = (a, b, tol = 0.05) => assert.ok(Math.abs(a - b) <= tol, `${a} not within ${tol} of ${b}`);
 
 async function loadDealStoreMod(fakeSupabase = null) {
-  const storeSrc = read('src/lib/dealStore.js')
+  const storeSrc = read('src/acquisitions/lib/dealStore.js')
     .replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""')
-    .replace('./dealplan.js', '../src/lib/dealplan.js');
+    .replace('./dealplan.js', '../src/acquisitions/lib/dealplan.js');
   const storeCode = transformSync(storeSrc, { loader: 'js', format: 'cjs' }).code;
-  const dealplanMod = await import('../src/lib/dealplan.js');
+  const dealplanMod = await import('../src/acquisitions/lib/dealplan.js');
   const storeMod = { exports: {} };
   new Function('module', 'exports', 'require', storeCode)(storeMod, storeMod.exports, (spec) => {
     if (spec === './supabase.js') return { supabase: fakeSupabase };
@@ -57,21 +58,6 @@ async function loadDealStoreMod(fakeSupabase = null) {
     return require(spec);
   });
   return storeMod.exports;
-}
-
-function loadJsx(file, mocks) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const src = read(file).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
-  const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return React;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec in mocks) return mocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
 }
 
 const CHARLOTTE_OPEX = {
@@ -331,10 +317,10 @@ test('P1-5 & P2-6: partial write failure never reports Saved, Retry succeeds, an
   assert.equal(store.getDealSnapshot(deal.id).base.rent, 1150);
 
   // Realtime channel uniqueness check in owner/lender hook & cross-tab sync without table leak in seller files
-  const hookSrc = read('src/lib/useDealModel.js');
+  const hookSrc = read('src/acquisitions/lib/useDealModel.js');
   assert.match(hookSrc, /\.channel\(`[^`]*\$\{Math\.random\(\)\}`\)/);
-  assert.doesNotMatch(read('src/views/Seller.jsx'), /commercial_offers|commercial_models/);
-  assert.doesNotMatch(read('src/components/SellerOffer.jsx'), /commercial_offers|commercial_models/);
+  assert.doesNotMatch(read('src/acquisitions/views/Seller.jsx'), /commercial_offers|commercial_models/);
+  assert.doesNotMatch(read('src/acquisitions/components/SellerOffer.jsx'), /commercial_offers|commercial_models/);
 });
 
 test('P2-7 & P2-8 & P2-9: domain bounds block invalid inputs, canonical opex resolves base->plan->guide, and base vs $1,030 all-in rent is labeled', () => {
@@ -356,9 +342,9 @@ test('P2-7 & P2-8 & P2-9: domain bounds block invalid inputs, canonical opex res
   const rentField = BASE_FIELDS.find(([k]) => k === 'rent');
   assert.ok(rentField && /Rent per unit/.test(rentField[1]) && /base/i.test(rentField[1]));
 
-  const ownerPanelSrc = read('src/components/OwnerNumbersPanel.jsx');
-  const reviewerSrc = read('src/views/Reviewer.jsx');
-  const rentValueSrc = read('src/components/RentValue.jsx');
+  const ownerPanelSrc = read('src/acquisitions/components/OwnerNumbersPanel.jsx');
+  const reviewerSrc = read('src/acquisitions/views/Reviewer.jsx');
+  const rentValueSrc = read('src/acquisitions/components/RentValue.jsx');
   assert.match(ownerPanelSrc, /Base rent per unit/);
   assert.match(ownerPanelSrc, /Wi-Fi/);
   assert.match(reviewerSrc, /wifiRentAddPerUnit/);

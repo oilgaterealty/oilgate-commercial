@@ -7,12 +7,12 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
 
-import { computeOpex, resolveCanonicalUpside } from '../src/lib/opex.js';
-import { offerSellerSummary, simulateSellerNoteLedger } from '../src/lib/dealplan.js';
-import { buildLenderPackage } from '../src/lib/lenderModel.js';
-import { annotateSignins, isTestAccount } from '../src/lib/signinActivity.js';
-import { sharedPhotos } from '../src/lib/leaseUp.js';
-import { WALK_SHARES } from '../src/lib/walkShare.js';
+import { computeOpex, resolveCanonicalUpside } from '../src/acquisitions/lib/opex.js';
+import { offerSellerSummary, simulateSellerNoteLedger } from '../src/acquisitions/lib/dealplan.js';
+import { buildLenderPackage } from '../src/acquisitions/lib/lenderModel.js';
+import { annotateSignins, isTestAccount } from '../src/acquisitions/lib/signinActivity.js';
+import { sharedPhotos } from '../src/acquisitions/lib/leaseUp.js';
+import { WALK_SHARES } from '../src/acquisitions/lib/walkShare.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -174,22 +174,22 @@ test('H-HOLD & H2: Lead wrap preserves 6.5%/25yr purchase note, shows "Purchase 
 });
 
 test('A, B, C, D, E, F, H, J structural & UI guards across all role views', () => {
-  const shell = read('src/components/Shell.jsx');
-  const dealRoom = read('src/views/DealRoom.jsx');
-  const dashboard = read('src/views/Dashboard.jsx');
-  const owner = read('src/views/Owner.jsx');
-  const offers = read('src/views/Offers.jsx');
-  const lender = read('src/views/Lender.jsx');
-  const seller = read('src/views/Seller.jsx');
-  const reviewer = read('src/views/Reviewer.jsx');
-  const sheet = read('src/components/OverlaySheet.jsx');
-  const leadCard = read('src/components/LeadOfferCard.jsx');
-  const workBoard = read('src/components/DealWorkspace.jsx');
+  const shell = read('src/acquisitions/components/Shell.jsx');
+  const dealRoom = read('src/acquisitions/views/DealRoom.jsx');
+  const dashboard = read('src/acquisitions/views/Dashboard.jsx');
+  const owner = read('src/acquisitions/views/Owner.jsx');
+  const offers = read('src/acquisitions/views/Offers.jsx');
+  const lender = read('src/acquisitions/views/Lender.jsx');
+  const seller = read('src/acquisitions/views/Seller.jsx');
+  const reviewer = read('src/acquisitions/views/Reviewer.jsx');
+  const sheet = read('src/acquisitions/components/OverlaySheet.jsx');
+  const leadCard = read('src/acquisitions/components/LeadOfferCard.jsx');
+  const workBoard = read('src/acquisitions/components/DealWorkspace.jsx');
 
   // A: Header & half-height hero
   assert.ok(shell.indexOf('InfoTip') < shell.indexOf('{deal.title}'));
   assert.match(dealRoom, /state\.role === 'owner' \? null : roleLabel\[state\.role\]/);
-  assert.match(read('src/components/Photos.jsx'), /compact \? 'h-20 w-full object-cover sm:h-24' : 'h-40 w-full object-cover sm:h-52'/);
+  assert.match(read('src/acquisitions/components/Photos.jsx'), /compact \? 'h-20 w-full object-cover sm:h-24' : 'h-40 w-full object-cover sm:h-52'/);
   assert.match(read('src/views/OpenViewer.jsx'), /h-20 w-full object-cover sm:h-24/);
 
   // B: DealRoomPanel replaces OverviewActionButtons row across Overviews
@@ -222,7 +222,7 @@ test('A, B, C, D, E, F, H, J structural & UI guards across all role views', () =
   // F: Lender hero cleanup + no wrapping on 7.5% · 30-yr + RentValue cleanup
   assert.doesNotMatch(lender, /pkg\.lens\.lead/);
   assert.match(lender, /whitespace-nowrap[\s\S]*pkg\.refiCheck\.refiRate/);
-  assert.doesNotMatch(read('src/components/RentValue.jsx'), /views\.length\} views|\{grid\.length\} ×/);
+  assert.doesNotMatch(read('src/acquisitions/components/RentValue.jsx'), /views\.length\} views|\{grid\.length\} ×/);
 
   // H: Plan step labels include Lease-up cost:
   assert.match(leadCard, /Lease-up cost:/);

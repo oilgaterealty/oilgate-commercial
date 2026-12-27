@@ -11,16 +11,30 @@ const annualRow = (label, annual, total = false) => ({ label, values: [cash(annu
 // tab: '1a' (Plan 1A bridge), '1b' (Plan 1B seller financing) or 'comps'.
 export function buildProformaTables(data, tab, base = {}) {
   if (tab === 'comps') {
+    const subjectTitle = data.dealTitle ? `Subject · ${data.dealTitle}` : 'Subject property';
+    const subjectRows = [row('Base rent / unit / month', cash(data.rent))];
+    if (Number(data.listedSf) > 0 || Number(data.measuredSf) > 0) {
+      const sfParts = [
+        Number(data.listedSf) > 0 ? `~${data.listedSf} SF listed` : null,
+        Number(data.measuredSf) > 0 ? `~${data.measuredSf} SF measured` : null,
+      ].filter(Boolean);
+      const rateParts = [
+        Number(data.listedSf) > 0 ? `$${(data.rent / data.listedSf).toFixed(2)} listed` : null,
+        Number(data.measuredSf) > 0 ? `$${(data.rent / data.measuredSf).toFixed(2)} measured` : null,
+      ].filter(Boolean);
+      subjectRows.push(
+        row('Average unit size', sfParts.join(' · ')),
+        row('Subject base rent / SF', rateParts.join(' · ')),
+      );
+    }
     return {
-      title: 'Highland Square rent comps',
-      intro: 'Comp survey from the linked workbook, retrieved November 30, 2026. These are survey benchmarks; the subject rent follows this deal’s live model.',
+      title: data.compsTitle || 'Rent comps',
+      intro: '',
       tables: [
         { title: 'Comp summary', columns: ['Rent / mo', 'Rent / SF'], rows: rentCompBenchmarks.map((c) => ({ label: `${c.label} · ${c.count} comps`, values: [cash(c.rent), `$${c.perSf.toFixed(2)}`] })) },
-        { title: 'Subject · 23–27 Charlotte', columns: ['Amount'], rows: [
-          row('Base rent / unit / month', cash(data.rent)), row('Average unit size', '~675 SF listed · ~620 SF measured'), row('Subject base rent / SF', `$${(data.rent / 675).toFixed(2)} listed · $${(data.rent / 620).toFixed(2)} measured`),
-        ] },
+        { title: subjectTitle, columns: ['Amount'], rows: subjectRows },
       ],
-      note: `At ${cash(data.rent)}/month, the subject’s base rent is ${data.rent < rentCompBenchmarks[0].rent ? 'below' : 'at or above'} the surveyed 2BR average of ${cash(rentCompBenchmarks[0].rent)}/month. Wi-Fi and water bill-back are separate. Unit size: the seller's listings show ~675 SF; Unit 8 measured ~620 SF on the Nov 23 walkthrough, and the other units are still unmeasured. Rent/SF benchmarks use only comps with reported square footage.`,
+      note: '',
     };
   }
   const { snapshot: s, withContingency, calc, repairs } = data;
@@ -90,9 +104,9 @@ export function buildProformaTables(data, tab, base = {}) {
   );
   return {
     title: p.title,
-    intro: `Stabilized annual operations · refinance at month ${s.holdMonths}. Negative cash-out means cash required.`,
+    intro: '',
     tables,
-    note: 'The contingency case uses the same live financing model with the full reserve drawn, including its interest and payoff effects.',
+    note: '',
   };
 }
 

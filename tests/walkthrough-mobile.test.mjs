@@ -1,15 +1,15 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { TARGET_SAMPLE_RATE, concatFloat32, encodeWav16kMono } from '../src/lib/audioStitch.js';
-import { createMediaCoordinator } from '../src/lib/mediaCoordinator.js';
+import { TARGET_SAMPLE_RATE, concatFloat32, encodeWav16kMono } from '../src/acquisitions/lib/audioStitch.js';
+import { createMediaCoordinator } from '../src/acquisitions/lib/mediaCoordinator.js';
 import {
   AUDIO_STATUS,
   applySessionPatch,
   canReportVoiceNoteSynced,
   makeScopeKey,
-} from '../src/lib/walkthroughStore.js';
-import { MAX_RECORDING_MS, WHISPER_ENGINE_LABEL } from '../src/lib/dictation.js';
+} from '../src/acquisitions/lib/walkthroughStore.js';
+import { MAX_RECORDING_MS, WHISPER_ENGINE_LABEL } from '../src/acquisitions/lib/dictation.js';
 
 test('audioStitch concatenates PCM segments and encodes valid 16 kHz mono WAV header', () => {
   const a = new Float32Array([0, 0.5, -0.5]);
@@ -114,12 +114,12 @@ test('mobile CSS, Shell tabs, and Walkthrough enforce non-shrinking nav pills an
   assert.match(css, /\.nav-tabs\s*>\s*a[^}]*flex:\s*0 0 auto/);
   assert.match(css, /min-width:\s*max-content/);
 
-  const shell = readFileSync(new URL('../src/components/Shell.jsx', import.meta.url), 'utf8');
+  const shell = readFileSync(new URL('../src/acquisitions/components/Shell.jsx', import.meta.url), 'utf8');
   assert.match(shell, /aria-label="Deal sections"/);
   assert.match(shell, /shrink-0/);
   assert.match(shell, /aria-current=\{active === k \? 'location' : undefined\}/);
 
-  const walkthrough = readFileSync(new URL('../src/views/Walkthrough.jsx', import.meta.url), 'utf8');
+  const walkthrough = readFileSync(new URL('../src/acquisitions/views/Walkthrough.jsx', import.meta.url), 'utf8');
   assert.match(walkthrough, /All units progress/);
   assert.match(walkthrough, /aria-expanded=\{showMatrix\}/);
   assert.match(walkthrough, /Take photos/);

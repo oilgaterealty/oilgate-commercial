@@ -7,35 +7,17 @@ import { fileURLToPath } from 'node:url';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
-import { buildOwnerActivityTimeline, buildRealtorSellerTimeline } from '../src/lib/activityTimeline.js';
+import { buildOwnerActivityTimeline, buildRealtorSellerTimeline } from '../src/acquisitions/lib/activityTimeline.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
 
-function loadJsx(file, mocks, reactImpl = React) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const code = transformSync(read(file), {
-    loader: 'jsx',
-    format: 'cjs',
-    jsx: 'automatic',
-    define: { 'import.meta.env': JSON.stringify({ VITE_SITE_KIND: '' }) },
-  }).code;
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return reactImpl;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec in mocks) return mocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
-
 test('Owner page removes Private links UI while keeping Open viewer link, invites, and access requests', () => {
-  const owner = read('src/views/Owner.jsx');
+  const owner = read('src/acquisitions/views/Owner.jsx');
   assert.doesNotMatch(owner, /Private links|RoleLinks|commercial_role_links|commercial_revoke_role_link/);
   // Dec 5 2026: invite by name only (no email) makes a one-time link from the Invite form itself.
   assert.match(owner, /commercial_create_role_link[\s\S]*p_recipient_email: null/);
@@ -127,7 +109,7 @@ test('0030 migration enforces realtor-only access, seller-only history, empty se
 });
 
 test('Realtor Recent activity shows only seller activity and shows invite action when seller has no account yet', async () => {
-  const realtorSrc = read('src/views/Realtor.jsx');
+  const realtorSrc = read('src/acquisitions/views/Realtor.jsx');
   assert.match(realtorSrc, /mode="realtor-seller"/);
   assert.doesNotMatch(realtorSrc, /What the buyer has done|actors=\{\['owner'\]\}/);
 
@@ -152,7 +134,7 @@ test('Realtor Recent activity shows only seller activity and shows invite action
   assert.deepEqual(sellerOnly.map((r) => r.kind), ['message', 'view', 'signin']);
 
   // Render ActivityTimelineList to verify Phoenix timestamps and zero subtext
-  const signinMod = await import('../src/lib/signinActivity.js');
+  const signinMod = await import('../src/acquisitions/lib/signinActivity.js');
   const ShellMock = {
     Card: ({ children }) => React.createElement('section', null, children),
     CardTitle: ({ children }) => React.createElement('h2', null, children),
@@ -177,7 +159,7 @@ test('Realtor Recent activity shows only seller activity and shows invite action
   };
 
   const activityMod = loadJsx(
-    'src/components/Activity.jsx',
+    'src/acquisitions/components/Activity.jsx',
     {
       '../lib/supabase.js': { supabase: {} },
       '../lib/signinActivity.js': signinMod,
