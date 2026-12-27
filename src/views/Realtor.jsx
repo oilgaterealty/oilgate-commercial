@@ -47,7 +47,7 @@ export function RealtorPayCard({
 
   const activeAcq = activeAcqChoice || (!selection?.locked && internalAcq ? internalAcq : null) || selection?.acquisition_option || 'option_a_refi';
   const activeOption = preview && !selection?.locked && previewChoice ? previewChoice : selection?.lease_up_option;
-  const canTap = preview ? Boolean(dealId && !selection?.locked) : canSelectRealtorPay({ preview, loading: loading || Boolean(error), busy, selection, dealId });
+  const canTap = preview ? Boolean(dealId && !selection?.locked) : canSelectRealtorPay({ preview, loading, busy, selection, dealId });
 
   const chosenAcq = activeAcq === 'option_b_closing' ? stdAmount : refiAmount;
   const leaseUp = resolveRealtorLeaseUp({ ...base, purchasePrice: resolvedPrice, realtorFeeTiming: activeAcq === 'option_b_closing' ? 'closing' : 'refi' });
