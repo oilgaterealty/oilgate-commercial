@@ -236,13 +236,6 @@ async function buildLenderMocks(guide) {
     '../lib/rangeValue.js': { defaultMarketRent, operatingBreakdownFor, rangeValue, whatIfViews, whatIfGrid },
   });
   const CostSummaryMod = loadJsx('src/components/CostSummary.jsx', { './Shell.jsx': Shell });
-  const LenderWhatIfMod = loadJsx('src/components/LenderWhatIf.jsx', {
-    '../lib/people.js': { buyerName: () => 'Buyer' },
-    '../lib/dealmath.js': { money, moneyCents },
-    '../lib/lenderModel.js': { buildLenderPackage, computePrivateReturn },
-    './Messages.jsx': { sendToOwner: async () => null },
-    './Shell.jsx': Shell,
-  });
   const DictationMod = loadJsx('src/components/Dictation.jsx', {
     '../lib/dictation.js': { MAX_RECORDING_MS: 60000 },
     '../lib/mediaCoordinator.js': { mediaCoordinator: { acquire: () => ({ ok: true }), release: () => {} } },
@@ -422,16 +415,11 @@ test('Lender.jsx strictly isolates Bridge, Private, and DSCR across Overview, Yo
   assert.doesNotMatch(dAll, /\d+%\s*LTV\s*\(\$/i);
 });
 
-test('Owner BuildingNumbers and DealPlanView include 75% and 80% LTV quick toggles', () => {
+test('Owner BuildingNumbers includes 75% and 80% LTV quick toggles', () => {
   const offersSrc = read('src/views/Offers.jsx');
   assert.match(offersSrc, /aria-label="Refinance LTV"/);
   assert.match(offersSrc, /\[75, 80\]\.map/);
   assert.match(offersSrc, /refiLtv: ltv/);
-
-  const dealPlanSrc = read('src/views/DealPlan.jsx');
-  assert.match(dealPlanSrc, /aria-label="Refinance LTV"/);
-  assert.match(dealPlanSrc, /\[75, 80\]\.map/);
-  assert.match(dealPlanSrc, /refiLtv: ltv/);
 });
 
 test('rent range 780..1115 defaults to midpoint 948, never exceeds 1115, and As-is is 0 of 10 / $0', () => {

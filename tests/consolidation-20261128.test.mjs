@@ -118,38 +118,10 @@ test('Section 1 & 3: computeTermsOutcome scales live with shared rent, units ren
   assert.ok(dscrHi.payment > dscrLo.payment);
 });
 
-test('Section 2, 2b & 5: OverviewActionButtons, InPagePanel, PhotoViewer Unit Gallery link, and badge counters behave accurately', () => {
+test('Section 2, 2b & 5: InPagePanel, PhotoViewer Unit Gallery link, and badge counters behave accurately', () => {
   const sheetMod = loadJsx('src/components/OverlaySheet.jsx', {
     'react-dom': { createPortal: (node) => node },
   });
-
-  const btnsHtml = renderToStaticMarkup(React.createElement(sheetMod.OverviewActionButtons, {
-    showDocuments: true,
-    showMessages: true,
-    showCityRecords: true,
-    showComps: false,
-    docCount: 3,
-    msgCount: 2,
-    onOpenDocuments: () => {},
-    onOpenMessages: () => {},
-    onOpenCityRecords: () => {},
-  }));
-  assert.match(btnsHtml, /Docs[\s\S]*?>3</);
-  assert.match(btnsHtml, /Messages[\s\S]*?>2</);
-  assert.match(btnsHtml, /Records/);
-  assert.doesNotMatch(btnsHtml, /Comps/);
-
-  const sellerBtnsHtml = renderToStaticMarkup(React.createElement(sheetMod.OverviewActionButtons, {
-    showDocuments: true,
-    showMessages: true,
-    showCityRecords: false,
-    showComps: false,
-    docCount: 0,
-    msgCount: 0,
-  }));
-  assert.match(sellerBtnsHtml, /Docs/);
-  assert.match(sellerBtnsHtml, /Messages/);
-  assert.doesNotMatch(sellerBtnsHtml, /City records|Comps/);
 
   const panelClosed = renderToStaticMarkup(React.createElement(sheetMod.InPagePanel, { open: false, kind: 'documents', title: 'Documents', onClose: () => {} }, 'Body'));
   assert.equal(panelClosed, '');

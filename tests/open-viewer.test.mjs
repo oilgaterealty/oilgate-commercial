@@ -760,7 +760,7 @@ test('OpenViewer request access form requires Name/Email, shows Company only for
         Field: ({ as: Tag = 'input', ...p }) => React.createElement(Tag, p),
       },
     ),
-    '../components/Photos.jsx': { PhotoGrid: () => null, photosOf: () => [] },
+    '../components/Photos.jsx': { photosOf: () => [] },
     '../components/PhotoViewer.jsx': { __esModule: true, default: () => null },
     '../components/PropertyFacts.jsx': { __esModule: true, default: () => null },
     '../components/UnitGallery.jsx': { __esModule: true, default: () => null },

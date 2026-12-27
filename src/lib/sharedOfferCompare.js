@@ -4,8 +4,7 @@ import { LENDER_DEFAULTS, moneyCents } from './lenderModel.js';
 import { resolveCanonicalLaundry, resolveCanonicalOpex } from './opex.js';
 import { voiceForRole } from './voice.js';
 import { resolveRealtorFee } from './realtorFee.js';
-
-const num = (v, d = 0) => (v !== undefined && v !== null && v !== '' && Number.isFinite(+v) ? +v : d);
+import { num } from './format.js';
 
 // Public/shared-safe like-for-like 1A (Bridge loan) vs 1B (Seller financing) builder
 // for Reviewer, Realtor, and Lender views. Never imports owner-only dealplan.js.

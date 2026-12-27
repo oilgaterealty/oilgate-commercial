@@ -205,28 +205,6 @@ export function FileList({ rows, canShare, owner, onChange }) {
   );
 }
 
-export function PhotoGrid({ rows }) {
-  const photos = (rows || []).filter((r) => r.kind === 'photo' && r.url);
-  const [view, setView] = useState(null);
-  if (!photos.length) return <Empty>Photos will appear here.</Empty>;
-  return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-      {photos.map((p, j) => (
-        <div key={p.id} className="overflow-hidden rounded-xl border border-line">
-          <div className="group relative overflow-hidden">
-            <button type="button" onClick={() => setView(j)} aria-label={`Open ${p.note || 'photo'}`} className="block w-full cursor-zoom-in text-left">
-              <img src={p.url} alt={p.note || 'Property photo'} className="aspect-[4/3] w-full object-cover transition group-hover:scale-[1.02]" />
-            </button>
-            <ThumbOverlay buttons={[{ key: 'open', icon: '⤢', label: 'Open', onClick: () => setView(j) }]} />
-          </div>
-          {p.note && <div className="flex justify-end px-2 py-1.5"><InfoTip label="Photo note" lines={[p.note]} /></div>}
-        </div>
-      ))}
-      <PhotoViewer items={photos.map((p) => ({ url: p.url, alt: p.note || 'Property photo' }))} index={view} onIndex={setView} />
-    </div>
-  );
-}
-
 export function filterUploadsForFiles(rows, only) {
   if (!rows) return rows;
   if (only === 'document') return rows.filter((r) => r && r.kind !== 'photo');

@@ -210,6 +210,8 @@ test('Option E includes explanatory overlay and renders in Card, Table, Plans, a
     '../lib/plain.js': { plain },
     '../lib/occupancy.js': { breakEvenCount: () => '6 of 10 units' },
     '../lib/site.js': { SITE_KIND: '', canAccessDealPlan: () => true },
+    '../lib/v63.js': { chosenComps: (c) => c || [] },
+    '../lib/format.js': { stepFor: () => 25 },
   });
 
   const offer = { id: 'oe', name: 'E: Seller funds part of the rehab, buyout at refi', structure: 'seller_rehab', is_lead: false, inputs: { sellerFund: 25000 } };

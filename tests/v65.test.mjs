@@ -15,7 +15,8 @@ test('page carries a strict security policy', () => {
 });
 
 test('app refuses to run inside another site frame', () => {
-  assert.match(read('src/main.jsx'), /window\.top !== window\.self/);
+  assert.match(read('src/main.jsx'), /isFramed\(window\)/);
+  assert.match(read('src/lib/format.js'), /win\.self !== win\.top/);
 });
 
 test('release is gated by secret scan, dependency check, tests and data lock check', () => {

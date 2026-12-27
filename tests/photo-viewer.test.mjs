@@ -84,7 +84,7 @@ test('every photo grid has a bottom overlay bar on its thumbnails', () => {
   const photos = read('src/components/Photos.jsx');
   assert.equal((photos.match(/<ThumbOverlay /g) || []).length, 1); // All photos grid; the seller strip has no overlay (v6.4)
   const files = read('src/components/Files.jsx');
-  assert.match(files, /export function PhotoGrid[\s\S]*<ThumbOverlay /);
+  assert.doesNotMatch(files, /export function PhotoGrid/);
   assert.match(files, /export function uploadShareButtons/);
 });
 

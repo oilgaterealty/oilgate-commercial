@@ -99,7 +99,8 @@ test('main.jsx and App.jsx keep framed owner sign-in minimal with no hardcoded h
   const main = read('src/main.jsx');
   const app = read('src/App.jsx');
   assert.match(main, /VITE_FRAME_PARENT/);
-  assert.match(main, /window\.top !== window\.self/);
+  assert.match(main, /isFramed\(window\)/);
+  assert.match(read('src/lib/format.js'), /win\.self !== win\.top/);
   // Framed owner: the same OG-ID card; its buttons open the existing sign-in popup.
   assert.match(app, /if \(framedOwner\)[\s\S]*<SignIn [^>]*framedOwnerPopup=\{openPopup\}/);
   assert.match(read('src/lib/frameAuth.js'), /win\.open\(buildUrl\(flow\), 'og-owner-signin'/);

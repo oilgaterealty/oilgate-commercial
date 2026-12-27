@@ -3,6 +3,7 @@
 // Every write goes through validated database functions (migration 0057); nobody writes the table directly.
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase.js';
+import { finiteNum as num } from './format.js';
 export { buyerName } from './people.js';
 
 export const INPUT_ROLES = ['realtor', 'reviewer', 'lender'];
@@ -73,8 +74,6 @@ export function useSubmissions(deal, { enabled = true } = {}) {
 
 // Lender terms never wait on the owner: there's nothing to accept or pass, he just reads them.
 export const waitingCount = (rows) => (rows || []).filter((r) => r.status === 'sent' && r.kind !== 'terms').length;
-
-const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 // The numbers someone changed in the what-if, as typed rows { label, from, to } (numbers only).
 // Mirrors whatIfMessage so the owner sees exactly what the summary text says.

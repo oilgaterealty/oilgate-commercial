@@ -39,7 +39,7 @@ function keyOf(conv, people) {
 }
 
 // The fixed rows everyone sees: one per role for the owner, a few for everyone else. Nobody gets added by hand.
-export function useInbox(deal, me, role, preview, sellerTo = 'realtor') {
+function useInbox(deal, me, role, preview, sellerTo = 'realtor') {
   const owner = role === 'owner';
   const [state, setState] = useState({ slots: null, error: '' });
   const load = async () => {
@@ -108,36 +108,6 @@ function who(slot, owner) {
   if (!owner) return '';
   if (!slot.people.length) return slot.key === 'realtor-lender' ? 'Needs a realtor and a lender invited' : `No ${roleLabel[slot.key].toLowerCase()} invited yet`;
   return slot.people.map((p) => p.display_name || p.email).join(', ');
-}
-
-// Compact block for the overview: the latest message from each role, with a Reply link.
-export function InboxSummary({ deal, me, role, preview }) {
-  const owner = role === 'owner';
-  const { slots, error } = useInbox(deal, me, role, preview);
-  const root = preview ? `#/d/${deal.slug}/view/${role}` : `#/d/${deal.slug}`;
-  if (!CAN_MESSAGE.includes(role)) return null;
-  return (
-    <Card>
-      <CardTitle aside={<a className="inline-flex min-h-[40px] items-center text-sm underline" href={`${root}/messages`}>All messages</a>}>{owner ? 'Messages by role' : 'Messages'}</CardTitle>
-      {error && <p role="alert" className="mb-2 text-sm text-red-700">{error}</p>}
-      {slots === null ? <Empty>Loading…</Empty> : (
-        <ul className="divide-y divide-line">
-          {slots.map((s) => (
-            <li key={s.key} className="py-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2">
-                  <strong className="text-sm">{s.label}</strong>
-                  {owner && <InfoTip label={`Who is in ${s.label}`} lines={[who(s, owner)]} />}
-                </span>
-                <a className="inline-flex min-h-[40px] items-center text-sm underline" href={`${root}/messages?with=${s.key}`}>{s.last ? 'Reply' : 'Write'}</a>
-              </div>
-              {s.last ? <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-sm" title={`${authorLabel(s.last)} · ${when(s.last.created_at)}`}>{s.last.body}</p> : <p className="mt-1 text-sm text-ink">No messages yet.</p>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
 }
 
 function Thread({ deal, me, role, slot, preview, onSent }) {

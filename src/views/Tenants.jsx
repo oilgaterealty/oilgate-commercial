@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { STAGES, stageMove, unitCount, v5Access, canChangeLead, suggestionDiff } from '../lib/leaseUp.js';
-import { roleLabel } from '../lib/format.js';
+import { range, roleLabel } from '../lib/format.js';
 import { Button, Card, CardTitle, Empty, Field, InfoTip } from '../components/Shell.jsx';
 import { DictatedField } from '../components/Dictation.jsx';
 import StrategyIdeas from './StrategyIdeas.jsx';
 
 const BLANK = { name: '', phone: '', email: '', notes: '' };
-const range = (n) => Array.from({ length: n }, (_, i) => i + 1);
 
 function LeadForm({ initial = BLANK, disabled, onSave, onCancel }) {
   const [f, setF] = useState(initial);

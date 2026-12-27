@@ -5,7 +5,7 @@ import { resolveRealtorFee } from './realtorFee.js';
 
 export { resolveHoldMonths };
 
-const num = (v, d = 0) => (v !== undefined && v !== null && v !== '' && Number.isFinite(+v) ? +v : d);
+import { num } from './format.js';
 
 export const DEAL_VERDICT_THRESHOLDS = Object.freeze({
   minDscrDeal: 1.25,

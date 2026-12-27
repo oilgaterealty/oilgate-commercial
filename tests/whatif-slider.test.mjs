@@ -131,10 +131,12 @@ test('RentValue renders after-vacancy Rent in /mo with gross+vacancy overlay, fi
     '../lib/dealmath.js': { money, moneyK },
     '../lib/opex.js': opexLib,
   });
+  const formatLib = await import('../src/lib/format.js');
   const mod = loadJsx('src/components/RentValue.jsx', {
     './Shell.jsx': Shell,
     './OperatingBreakdown.jsx': obMod,
     '../lib/dealmath.js': { money, moneyK },
+    '../lib/format.js': formatLib,
     '../lib/rangeValue.js': { rangeValue, whatIfViews, whatIfGrid },
   });
   assert.equal(mod.whatIfViews, whatIfViews);

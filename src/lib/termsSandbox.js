@@ -1,6 +1,7 @@
 // Owner-only "what if I used this lender" run. Pure math on the fly: nothing here is saved anywhere.
 import { computeTermsOutcome } from './lenderModel.js';
 import { money } from './dealmath.js';
+export { signedMoney } from './format.js';
 
 const REHAB_TEXT = { draws_non_dutch: 'In draws (non-Dutch)', draws_dutch: 'In draws (Dutch)', at_closing: 'All at closing', no_rehab: 'No rehab funding' };
 
@@ -86,9 +87,5 @@ export function runTermsSandbox({ base = {}, offer = null, guide = null, program
   return { lens, rows, cap, defaults, unmodeled: theirs.unmodeledTerms || [], mine, theirs };
 }
 
-// Text for a signed money difference, e.g. "+$1,200/mo" or "−$350".
-export function signedMoney(n, per = '') {
-  if (!n) return `$0${per}`;
-  return `${n > 0 ? '+' : '−'}${money(Math.abs(n))}${per}`;
-}
+
 

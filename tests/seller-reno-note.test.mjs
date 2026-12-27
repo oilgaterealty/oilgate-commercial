@@ -196,7 +196,7 @@ test('contingency counts in the seller renovation note only if used', () => {
   assert.ok(rehab.includes('Contingency'));
 });
 
-test('seller page uses 3 focused tabs (The offer, Your loan, Docs +) with Cover PhotoViewer, DealRoomPanel, and Photos exports PhotoGrid', () => {
+test('seller page uses 3 focused tabs (The offer, Your loan, Docs +) with Cover PhotoViewer and DealRoomPanel', () => {
   const src = readFileSync(join(root, 'src/views/Seller.jsx'), 'utf8');
   assert.match(src, /<JumpNav/);
   assert.match(src, /'The Offer'/);
@@ -206,6 +206,4 @@ test('seller page uses 3 focused tabs (The offer, Your loan, Docs +) with Cover 
   assert.match(src, /<Cover items=\{gallery\.items\} compact flatGrid open=\{photoViewerOpen\} onOpenChange=\{setPhotoViewerOpen\} \/>/);
   assert.match(src, /<DealRoomPanel/);
   assert.doesNotMatch(src, /<OverviewActionButtons/);
-  const photos = readFileSync(join(root, 'src/components/Photos.jsx'), 'utf8');
-  assert.match(photos, /export function PhotoGrid/);
 });

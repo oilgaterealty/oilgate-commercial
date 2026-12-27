@@ -9,6 +9,7 @@ import { useSheetBadges } from '../lib/sheetBadges.js';
 import LoanPosition from '../components/LoanPosition.jsx';
 import { ExecutionPlanCard, LeadOfferCard, SellerProtectionsCard } from '../components/LeadOfferCard.jsx';
 import { coveredLabelOf } from '../components/SellerOffer.jsx';
+import { money as signed } from '../lib/format.js';
 
 // The seller shares documents only (no photo uploads).
 const DOCS = 'application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt';
@@ -41,8 +42,6 @@ export function pickSafeSellerSummary(raw) {
   return Object.keys(out).length ? out : null;
 }
 
-
-const signed = (v) => (v < 0 ? '−$' : '$') + Math.round(Math.abs(v)).toLocaleString('en-US');
 
 // Only plain numbers and short text lines reach the seller page.
 function safeAsIsNow(raw) {

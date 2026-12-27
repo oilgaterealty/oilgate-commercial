@@ -1,8 +1,8 @@
 import { activityText } from './people.js';
 import { isTestAccount, signinActionLabel, signinRoleLabel } from './signinActivity.js';
+import { cap as capFirst } from './format.js';
 
 const normEmail = (email) => String(email || '').trim().toLowerCase();
-const capFirst = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
 
 export function buildMemberIndex(members) {
   const index = {};

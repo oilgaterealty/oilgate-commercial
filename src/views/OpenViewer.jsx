@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { isOpenViewerToken } from '../lib/site.js';
-import { ROOMS, AREA_ROOMS, spaceLabel } from '../lib/leaseUp.js';
+import { ROOMS, AREA_ROOMS, roomName, spaceLabel } from '../lib/leaseUp.js';
 import {
   OPEN_REQUEST_ROLES,
   filterOpenViewerSnapshot,
@@ -17,8 +17,6 @@ import PhotoViewer from '../components/PhotoViewer.jsx';
 import PropertyFacts from '../components/PropertyFacts.jsx';
 import UnitGallery from '../components/UnitGallery.jsx';
 import { InPagePanel } from '../components/OverlaySheet.jsx';
-
-const roomName = (k) => [...ROOMS, ...AREA_ROOMS].find(([x]) => x === k)?.[1] || k;
 
 const BUTTON_LABEL = {
   idle: 'Request access',

@@ -6,14 +6,12 @@ import { useAutoSaveInput, whatIfChanges } from '../lib/submissions.js';
 import { SavedNote } from './SavedNote.jsx';
 import OperatingBreakdown from './OperatingBreakdown.jsx';
 import { Button, Card, CardTitle, OverlayTrigger, GlossaryText as _GlossaryText, voiceForRole as _voiceForRole } from './Shell.jsx';
+import { numOrBlank as num, stepFor } from '../lib/format.js';
 
 const GlossaryText = _GlossaryText || (({ text }) => text ?? null);
 const voiceForRole = _voiceForRole || ((role = 'owner') => ({
   whatIfKeepHeading: role === 'owner' ? 'What you would keep each month, whole building:' : 'What buyer would keep each month, whole building:',
 }));
-
-const num = (v) => (v === '' ? '' : +v);
-const stepFor = (unit, label) => (unit === '%' ? 0.25 : unit === 'x' ? 0.05 : unit === 'n' ? 1 : /\/ mo/.test(label) ? 25 : 1000);
 
 function Money({ label, value, onChange, step = 25, suffix }) {
   return (

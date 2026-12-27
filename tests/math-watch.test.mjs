@@ -905,23 +905,6 @@ test('7. P1/P2 regressions: dealmath waterfall/step5, opex Wi-Fi/laundry, CostSu
     const expected = guide.refi.sellerNotePrincipal + (renoFromSeller ? guide.refi.renoNotePrincipal : 0) + guide.refi.sellerCarriedBills;
     assert.ok(html.includes(money(expected)), 'Legacy payoff includes each visible component once');
   }
-
-  // LenderWhatIf: draws + coversPayoff=false shortfall + clamped NumberStepRow source check
-  const { default: LenderWhatIf } = loadJsx('src/components/LenderWhatIf.jsx', { './Shell.jsx': shellMock });
-  const lowLtvBase = { ...CHARLOTTE_BASE, refiLtv: 30 };
-  const lowPkg = buildLenderPackage({ base: lowLtvBase, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER, lens: 'dscr' });
-  const lwiHtml = renderToStaticMarkup(React.createElement(LenderWhatIf, {
-    deal: { id: 'd1', slug: 'charlotte' },
-    pkg: lowPkg,
-    base: lowLtvBase,
-    offer: CHARLOTTE_OFFER,
-    plan: CHARLOTTE_PLAN,
-    contingencyUsed: 0,
-    lens: 'dscr',
-  }));
-  assert.match(lwiHtml, /\(\$\d[\d,]* short\)/);
-  assert.doesNotMatch(lwiHtml, /Draw schedule unavailable|Pays off bridge/);
-  assert.match(read('src/components/LenderWhatIf.jsx'), /Math\.max\(min,\s*max !== undefined \? Math\.min\(max,\s*n\) : n\)/);
 });
 
 test('7. Realtor & Master-Page parity when guide is present or base carries rehab + contingency (no $281k zero-rehab inflation)', () => {

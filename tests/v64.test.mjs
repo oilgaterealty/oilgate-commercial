@@ -18,12 +18,9 @@ test('seller page: short cover with PhotoViewer, no intro line, 3 focused tabs',
   assert.match(p, /compact \? 'h-20 w-full object-cover sm:h-24'/);
 });
 
-test('seller photo strip: bigger photos, one tap target, no corner button', () => {
+test('photo viewer thumb overlay keeps one tap target', () => {
   const p = src('src/components/Photos.jsx');
-  const strip = p.slice(p.indexOf('export function PhotoStrip'), p.indexOf('export function Cover'));
-  assert.doesNotMatch(strip, /ThumbOverlay/);
-  assert.match(strip, /h-28 w-40[^"]*sm:h-40 sm:w-56/);
-  assert.match(strip, /overflow-x-auto/); // still scroll together
+  assert.doesNotMatch(p, /export function PhotoStrip/);
   const v = src('src/components/PhotoViewer.jsx');
   assert.match(v, /data-thumb-overlay\s+className="pointer-events-none /);
   assert.match(v, /pointer-events-auto flex h-8/);

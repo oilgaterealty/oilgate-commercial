@@ -2,14 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase, BUCKET } from '../lib/supabase.js';
 import { Card, CardTitle, Empty, InfoTip } from './Shell.jsx';
 import { useUploads, Uploader, ShareChips, uploadShareButtons } from './Files.jsx';
-import { ROOMS, AREA_ROOMS, sharedPhotos, spaceLabel } from '../lib/leaseUp.js';
+import { ROOMS, AREA_ROOMS, roomName, sharedPhotos, spaceLabel } from '../lib/leaseUp.js';
 import { coverOf } from '../lib/v63.js';
 import { seenBy } from '../lib/visibility.js';
 import PhotoViewer, { ThumbOverlay } from './PhotoViewer.jsx';
 import { canShareSellerPhoto, isSellerShared, isPublicViewerShared, saveSellerPhotoShare, savePublicViewerPhotoShare } from '../lib/sellerPhotoShare.js';
 
 const IMAGES = 'image/jpeg,image/png,image/webp,image/heic';
-const roomName = (k) => [...ROOMS, ...AREA_ROOMS].find(([x]) => x === k)?.[1] || k;
 export const photosOf = (rows) => (rows || []).filter((r) => r.kind === 'photo' && r.url).sort((a, b) => (b.featured - a.featured));
 
 // Loads every photo (and shared video) permitted for this role, grouped by Property / Unit / Area.
@@ -198,39 +197,6 @@ export function useDealGallery(deal, role, preview = false, { includeWalkthrough
   return { items, uploadRows: visibleUploads, allRows: rows, count: items.length, reload, toggleSellerShare, shareBusy, shareError, shareActions };
 }
 
-export function PhotoStrip({ photos }) {
-  const [view, setView] = useState(null);
-  return (
-    <div className="flex gap-3 overflow-x-auto pb-2" aria-label="Property photos">
-      {photos.length ? photos.map((p, j) => (
-        <button key={p.id} type="button" onClick={() => setView(j)} aria-label={`Open photo ${j + 1} of ${photos.length}`}
-          className="block shrink-0 cursor-zoom-in overflow-hidden rounded-2xl">
-          <img src={p.url} alt={p.note || 'Property photo'} loading="lazy" className="h-28 w-40 object-cover transition hover:scale-[1.02] sm:h-40 sm:w-56" />
-        </button>
-      )) : <Empty>Photos will appear after the walkthrough.</Empty>}
-      <PhotoViewer items={photos.map((p) => ({ url: p.url, alt: p.note || 'Property photo' }))} index={view} onIndex={setView} />
-    </div>
-  );
-}
-
-// Every photo at once in a grid. Tap one to open it full screen, then swipe or use the arrows.
-export function PhotoGrid({ photos }) {
-  const [view, setView] = useState(null);
-  return (
-    <div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-        {photos.map((p, j) => (
-          <button key={p.id || p.url} type="button" onClick={() => setView(j)} aria-label={`Open photo ${j + 1} of ${photos.length}`}
-            className="block aspect-[4/3] w-full cursor-zoom-in overflow-hidden rounded-xl bg-ink/5">
-            <img src={p.url} alt={p.note || 'Property photo'} loading="lazy" className="h-full w-full object-cover" />
-          </button>
-        ))}
-      </div>
-      <PhotoViewer items={photos.map((p) => ({ url: p.url, alt: p.note || 'Property photo' }))} index={view} onIndex={setView} />
-    </div>
-  );
-}
-
 // Tappable hero cover photo with photo count badge; opens the full-screen PhotoViewer across all permitted items.
 export function Cover({ rows, items = null, empty, compact, open: controlledOpen, onOpenChange, actions, onOpenUnitGallery, initialGrid = false, flatGrid = false }) {
   const rowItems = useMemo(() => photosOf(rows).map((r) => ({
@@ -330,59 +296,6 @@ export default function Photos({ deal, role, me, preview }) {
         <PhotoViewer items={photos.map((r) => ({ url: r.url, alt: r.note || r.file_name || 'Property photo' }))} index={view} onIndex={setView}
           actions={(_, j) => (photos[j] ? shareButtons(photos[j]) : [])} />
       </Card>
-    </div>
-  );
-}
-
-// Walkthrough photos the owner switched on for the seller (other roles see all photos).
-export function useSharedWalkPhotos(deal, role) {
-  const [rows, setRows] = useState([]);
-  useEffect(() => {
-    if (role !== 'seller' && role !== 'lender') return;
-    let live = true;
-    (async () => {
-      let q = supabase.from('commercial_walkthrough_photos').select('*').eq('deal_id', deal.id).order('created_at', { ascending: false });
-      if (role === 'seller') q = q.eq('share_seller', true);
-      const { data } = await q;
-      const list = role === 'seller' ? sharedPhotos(role, data) : (data || []);
-      if (!list.length) { if (live) setRows([]); return; }
-      const { data: signed } = await supabase.storage.from(BUCKET).createSignedUrls(list.map((p) => p.storage_path), 3600);
-      const url = Object.fromEntries((signed || []).map((s) => [s.path, s.signedUrl]));
-      if (live) setRows(list.filter((p) => url[p.storage_path]).map((p) => ({ id: `walk-${p.id}`, kind: 'photo', url: url[p.storage_path], note: 'Walkthrough photo', featured: false })));
-    })();
-    return () => { live = false; };
-  }, [deal.id, role]);
-  return rows;
-}
-
-// Walkthrough videos the owner switched on for the seller (other roles see all videos).
-export function useSharedWalkVideos(deal, role) {
-  const [rows, setRows] = useState([]);
-  useEffect(() => {
-    if (role !== 'seller' && role !== 'lender') return;
-    let live = true;
-    (async () => {
-      let q = supabase.from('commercial_walkthrough_videos').select('*').eq('deal_id', deal.id).order('created_at', { ascending: false });
-      if (role === 'seller') q = q.eq('share_seller', true);
-      const { data } = await q;
-      const list = role === 'seller' ? sharedPhotos(role, data) : (data || []);
-      if (!list.length) { if (live) setRows([]); return; }
-      const { data: signed } = await supabase.storage.from(BUCKET).createSignedUrls(list.map((v) => v.storage_path), 3600);
-      const url = Object.fromEntries((signed || []).map((s) => [s.path, s.signedUrl]));
-      if (live) setRows(list.filter((v) => url[v.storage_path]).map((v) => ({ id: `walkvid-${v.id}`, url: url[v.storage_path] })));
-    })();
-    return () => { live = false; };
-  }, [deal.id, role]);
-  return rows;
-}
-
-export function WalkVideos({ videos }) {
-  if (!videos.length) return null;
-  return (
-    <div className="flex gap-3 overflow-x-auto pb-2" aria-label="Walkthrough videos">
-      {videos.map((v) => (
-        <video key={v.id} src={v.url} controls playsInline preload="metadata" className="aspect-video w-72 shrink-0 rounded-xl bg-black" />
-      ))}
     </div>
   );
 }

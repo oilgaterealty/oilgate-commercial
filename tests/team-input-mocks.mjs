@@ -1,6 +1,11 @@
 // Stand-ins for the team-input modules so the JSX render tests can load views that use them.
+import * as formatMod from '../src/lib/format.js';
+import * as v63Mod from '../src/lib/v63.js';
+
 const ok = async () => ({ row: null, error: '' });
 export const TEAM_INPUT_MOCKS = {
+  '../lib/format.js': formatMod,
+  '../lib/v63.js': v63Mod,
   '../lib/submissions.js': {
     __esModule: true,
     INPUT_ROLES: ['realtor', 'reviewer', 'lender'],

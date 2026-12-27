@@ -5,6 +5,7 @@ import {
   pmt,
   pv,
 } from './dealmath.js';
+import { num } from './format.js';
 import {
   computeOpex,
   hasOpex,
@@ -76,8 +77,6 @@ export const LENDER_LENSES = {
     ctaLabel: 'Send DSCR terms',
   },
 };
-
-const num = (v, d = 0) => (v !== undefined && v !== null && v !== '' && Number.isFinite(+v) ? +v : d);
 
 export function parseLenderProtections(rawValue) {
   let list = rawValue;

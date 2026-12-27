@@ -83,6 +83,8 @@ test('Offers letterOf/titleOf/OptionCard handle Plan 1A/1B and A:/E: prefixes cl
     '../lib/plain.js': { plain: () => ({ glance: '', lines: [], risk: '' }) },
     '../lib/occupancy.js': { breakEvenCount: () => '6 of 10' },
     '../lib/site.js': { SITE_KIND: '', canAccessDealPlan: () => true },
+    '../lib/v63.js': { chosenComps: (c) => c || [] },
+    '../lib/format.js': { stepFor: () => 25 },
   });
 
   assert.equal(offersMod.letterOf({ name: '1A: Seller financing' }, 0), '1A');

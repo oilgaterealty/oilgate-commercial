@@ -107,9 +107,9 @@ test('Task 0: always 10 units, no Airbnb anywhere, unit 4 uses its own plan reha
   assert.equal(unit4Items[0].cost, 28000);
   assert.equal(unit4Items[0].label, 'Unit 4 rehab');
 
-  // No Airbnb controls in Switches, DealPlan, Lender, or BASE_FIELDS
+  // No Airbnb controls in Switches, Lender, Dashboard, or BASE_FIELDS
   assert.ok(!BASE_FIELDS.some(([k]) => /str|units/i.test(k)));
-  for (const f of ['src/components/Switches.jsx', 'src/views/DealPlan.jsx', 'src/views/Lender.jsx', 'src/views/Dashboard.jsx']) {
+  for (const f of ['src/components/Switches.jsx', 'src/views/Lender.jsx', 'src/views/Dashboard.jsx']) {
     assert.doesNotMatch(read(f), /Airbnb|strUnits|strNightly|AirbnbSwitch/i, f);
   }
 });
