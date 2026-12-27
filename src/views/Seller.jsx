@@ -32,6 +32,12 @@ const SAFE_SELLER_SUMMARY_KEYS = new Set([
   'billsFromRent', 'renoFromSeller', 'cleanBuyoutPrice', 'asIsNow',
 ]);
 
+export function filterSellerDocuments(rows, email) {
+  return (Array.isArray(rows) ? rows : []).filter(
+    (r) => r && r.kind !== 'photo' && (r.visibility === 'seller' || (Boolean(email) && r.uploaded_by_email === email)),
+  );
+}
+
 export function pickSafeSellerSummary(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const out = {};
@@ -218,13 +224,13 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
   const sellerTo = useSellerMessagesTo(deal);
 
   const gallery = useDealGallery(deal, 'seller', preview, { includeWalkthrough: true, includeVideos: true, externalRows: rows });
-  const mine = (rows || []).filter((r) => r.uploaded_by_email === me.email && r.kind !== 'photo');
+  const sellerDocs = filterSellerDocuments(rows, me?.email);
   const { docBadge, msgBadge, markDocsSeen, markMsgsSeen } = useSheetBadges({
     deal,
     me,
     role: 'seller',
     preview,
-    docs: mine,
+    docs: sellerDocs,
   });
 
   const { activeSection, jumpTo: scrollJumpTo } = useSectionScroll(tab, SECTIONS, {
@@ -371,7 +377,7 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
             <Card>
               <CardTitle>Share documents</CardTitle>
               <Uploader deal={deal} role="seller" me={me} onDone={load} label="Choose files" accept={DOCS} preview={preview} />
-              <div className="mt-4">{mine.length ? <FileList rows={mine} /> : <Empty>No files shared yet.</Empty>}</div>
+              <div className="mt-4">{sellerDocs.length ? <FileList rows={sellerDocs} /> : <Empty>No files shared yet.</Empty>}</div>
             </Card>
           )}
           {dealRoomTab === 'messages' && (
