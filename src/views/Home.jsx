@@ -15,6 +15,7 @@ export default function Home({ session, urlLens = '' }) {
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({ title: '', address: '', slug: '', folder: '' });
   const [msg, setMsg] = useState('');
+  const [folderWarn, setFolderWarn] = useState(null);
 
   const load = async () => {
     const [{ data }, { data: o }] = await Promise.all([
@@ -30,10 +31,22 @@ export default function Home({ session, urlLens = '' }) {
     e.preventDefault();
     const slug = slugify(form.slug || form.title);
     const folder = (form.folder.match(/[A-Za-z0-9_-]{20,}/) || [''])[0];
+    setFolderWarn(null);
     setMsg('Creating…');
     const { data, error } = await supabase.from('commercial_deals').insert({ slug, title: form.title.trim(), address: form.address.trim() }).select('id,slug').single();
     if (error) return setMsg(error.code === '23505' ? 'That page name is taken. Pick another.' : 'Couldn’t create the deal.');
-    if (folder) await supabase.from('commercial_deal_private').insert({ deal_id: data.id, drive_folder_id: folder });
+    if (folder) {
+      const { error: folderErr } = await supabase.from('commercial_deal_private').insert({ deal_id: data.id, drive_folder_id: folder });
+      if (folderErr) {
+        setMsg('');
+        setFolderWarn({
+          slug: data.slug,
+          message: 'Deal was created, but the Drive folder link did not save. You can add it in Property settings.',
+        });
+        load();
+        return;
+      }
+    }
     setForm({ title: '', address: '', slug: '', folder: '' });
     setMsg('');
     window.location.hash = `#/d/${data.slug}`;
@@ -189,6 +202,17 @@ export default function Home({ session, urlLens = '' }) {
                   <Field placeholder="Drive folder link" value={form.folder} onChange={(e) => setForm({ ...form, folder: e.target.value })} />
                   <Button type="submit" className="w-full bg-[#0f1b2d] hover:bg-[#1e2f4b]">Create deal page</Button>
                   {msg && <p role="status" className="text-sm text-ink">{msg}</p>}
+                  {folderWarn && (
+                    <div role="alert" className="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                      <p>{folderWarn.message}</p>
+                      <a
+                        href={appendLensToHash(`#/d/${folderWarn.slug}`, activeLens)}
+                        className="inline-flex font-semibold underline"
+                      >
+                        Open new deal
+                      </a>
+                    </div>
+                  )}
                 </form>
               </Card>
             </div>

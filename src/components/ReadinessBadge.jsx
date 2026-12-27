@@ -10,15 +10,16 @@ export default function ReadinessBadge({ unitNumber, label, editable = false, on
   const [pos, setPos] = useState(null);
   const [draft, setDraft] = useState(text);
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
 
   useEffect(() => { setDraft(text); }, [text]);
 
   useEffect(() => {
     if (!pos) return undefined;
     const outside = (e) => {
-      if (!triggerRef.current?.contains(e.target) && !popupRef.current?.contains(e.target)) setPos(null);
+      if (!triggerRef.current?.contains(e.target) && !popupRef.current?.contains(e.target)) { setPos(null); setErr(''); }
     };
-    const escape = (e) => { if (e.key === 'Escape') setPos(null); };
+    const escape = (e) => { if (e.key === 'Escape') { setPos(null); setErr(''); } };
     document.addEventListener('pointerdown', outside);
     document.addEventListener('keydown', escape);
     return () => {
@@ -31,9 +32,10 @@ export default function ReadinessBadge({ unitNumber, label, editable = false, on
   if (!editable) return <span className={cls}>{text}</span>;
 
   const toggle = () => {
-    if (pos) { setPos(null); return; }
+    if (pos) { setPos(null); setErr(''); return; }
     const r = triggerRef.current?.getBoundingClientRect();
     if (!r) return;
+    setErr('');
     const width = Math.min(320, window.innerWidth - 24);
     const left = Math.max(12, Math.min(r.left + window.scrollX, window.scrollX + window.innerWidth - width - 12));
     setPos({ width, left, top: r.bottom + window.scrollY + 6 });
@@ -42,9 +44,16 @@ export default function ReadinessBadge({ unitNumber, label, editable = false, on
   const commit = async (val) => {
     if (busy || !onSave) return;
     setBusy(true);
+    setErr('');
     try {
-      await onSave(unitNumber, val);
-      setPos(null);
+      const error = await onSave(unitNumber, val);
+      if (error) {
+        setErr(error?.message || 'Readiness did not save. Try again.');
+      } else {
+        setPos(null);
+      }
+    } catch (e) {
+      setErr(e?.message || 'Readiness did not save. Try again.');
     } finally {
       setBusy(false);
     }
@@ -104,6 +113,7 @@ export default function ReadinessBadge({ unitNumber, label, editable = false, on
               Save
             </button>
           </form>
+          {err && <p role="alert" className="mt-2 text-xs font-medium text-red-700">{err}</p>}
         </div>,
         document.body
       )}

@@ -132,8 +132,11 @@ export default function RentValue({ data, editable = false, onSave, Trigger = Ov
   const val = (u, k) => (draft[u.id] && k in draft[u.id] ? draft[u.id][k] : u[k] ?? '');
   const set = (id, k, v) => setDraft((d) => ({ ...d, [id]: { ...d[id], [k]: v } }));
   const dirty = Object.keys(draft).length > 0;
+  const saveFailed = state === 'Not saved. Try again.';
+  const saving = state === 'Saving…';
+  const canSave = (dirty || saveFailed) && !saving;
   const save = async () => {
-    if (!onSave || !dirty) return;
+    if (!onSave || !canSave) return;
     setState('Saving…');
     const units = data.units.map((u) => ({ id: u.id, rentToday: numOrNull(val(u, 'rentToday')), marketRent: numOrNull(val(u, 'marketRent')) }));
     const error = await onSave(units);
@@ -306,9 +309,9 @@ export default function RentValue({ data, editable = false, onSave, Trigger = Ov
                 </button>
                 {tablesOpen.units && (
                   <div className="mt-3 space-y-3 border-t border-line pt-3">
-                    {editable && <div className="flex justify-end"><Button kind="secondary" onClick={save} disabled={!dirty}>Save</Button></div>}
+                    {editable && <div className="flex justify-end"><Button kind="secondary" onClick={save} disabled={!canSave}>Save</Button></div>}
                     {unitsTable}
-                    {editable && state && <p role="status" className="text-sm text-ink-soft">{state}</p>}
+                    {editable && state && <p role={saveFailed ? 'alert' : 'status'} className={`text-sm ${saveFailed ? 'text-red-700' : 'text-ink-soft'}`}>{state}</p>}
                   </div>
                 )}
               </div>
@@ -351,9 +354,9 @@ export default function RentValue({ data, editable = false, onSave, Trigger = Ov
         <>
           {!hideUnits && (
             <Card>
-              <CardTitle aside={editable ? <Button kind="secondary" onClick={save} disabled={!dirty}>Save</Button> : null}>Unit by unit</CardTitle>
+              <CardTitle aside={editable ? <Button kind="secondary" onClick={save} disabled={!canSave}>Save</Button> : null}>Unit by unit</CardTitle>
               {unitsTable}
-              {editable && state && <p role="status" className="mt-2 text-sm text-ink-soft">{state}</p>}
+              {editable && state && <p role={saveFailed ? 'alert' : 'status'} className={`mt-2 text-sm ${saveFailed ? 'text-red-700' : 'text-ink-soft'}`}>{state}</p>}
             </Card>
           )}
 

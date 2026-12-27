@@ -219,7 +219,8 @@ export default function UnitGallery({ deal, me, role, preview, unitSummaries = n
   }, [deal.id, canReadiness]);
 
   const updateReadiness = async (unitNumber, label) => {
-    if (!canReadiness || !readinessState.lib || !me?.uid) return;
+    if (!canReadiness || !readinessState.lib || !me?.uid) return null;
+    setErr('');
     const { data, error } = await readinessState.lib.saveUnitReadiness(supabase, {
       dealId: deal.id,
       unitNumber,
@@ -228,9 +229,14 @@ export default function UnitGallery({ deal, me, role, preview, unitSummaries = n
       uid: me.uid,
       name: me.name,
     });
-    if (!error && data) {
+    if (error) {
+      setErr('Readiness did not save. Try again.');
+      return error;
+    }
+    if (data) {
       setReadinessState((prev) => ({ ...prev, map: { ...prev.map, [unitNumber]: data } }));
     }
+    return null;
   };
 
   const toggleShare = async (row, field, kind = 'photo') => {

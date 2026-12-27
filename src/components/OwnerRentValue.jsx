@@ -35,10 +35,7 @@ export default function OwnerRentValue({ deal, onOpenNumbers = null }) {
   const lead = (model.offers || []).find((o) => o.is_lead) || model.offers?.[0] || {};
   const data = lib.rentValue(model.base, model.plan, lead);
 
-  const onSave = async (units) => {
-    model.setBase({ ...model.base, unitRents: mergeUnitRents(model.base?.unitRents, units) });
-    return null;
-  };
+  const onSave = async (units) => model.saveBaseNow({ ...model.base, unitRents: mergeUnitRents(model.base?.unitRents, units) });
 
   return (
     <RentValue
