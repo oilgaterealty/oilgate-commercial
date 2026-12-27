@@ -284,6 +284,8 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
     files: 'deal-room',
     messages: 'deal-room',
     'city-records': 'deal-room',
+    input: 'deal-room',
+    'your-input': 'deal-room',
     photos: 'overview',
   });
 

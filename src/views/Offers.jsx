@@ -1069,7 +1069,7 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
   }
 
   const showEdit = view === 'edit';
-  const planHrefOf = (x) => (role === 'owner' && !onlyShared && canAccessDealPlan(SITE_KIND, role, preview) ? `#/d/${deal.slug}/plans/${x.structure}` : null);
+  const planHrefOf = () => null;
 
   return (
     <div className="space-y-5">
