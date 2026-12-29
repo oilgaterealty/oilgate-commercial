@@ -14,8 +14,12 @@ export async function loadRealtorPay(client, dealId) {
   if (error) throw error;
   return data;
 }
+const normalizeEmail = (email) => {
+  const clean = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  return clean || null;
+};
 const stamp = (me, at) => ({
-  selected_by_email: me?.email || null,
+  selected_by_email: normalizeEmail(me?.email),
   selected_by_name: me?.name || me?.display_name || me?.user_metadata?.full_name || me?.user_metadata?.name || null,
   selected_at: at,
   updated_at: at,
@@ -36,7 +40,7 @@ export async function saveRealtorAcquisitionPay(client, dealId, acqOption, me, s
 }
 export async function setRealtorPayLock(client, dealId, locked, me) {
   const at = new Date().toISOString();
-  const { data, error } = await client.from(REALTOR_PAY_TABLE).upsert({ deal_id: dealId, locked, locked_by_email: locked ? me?.email : null, locked_at: locked ? at : null, updated_at: at }, { onConflict: 'deal_id' }).select('*').single();
+  const { data, error } = await client.from(REALTOR_PAY_TABLE).upsert({ deal_id: dealId, locked, locked_by_email: locked ? normalizeEmail(me?.email) : null, locked_at: locked ? at : null, updated_at: at }, { onConflict: 'deal_id' }).select('*').single();
   if (error) throw error;
   return data;
 }
