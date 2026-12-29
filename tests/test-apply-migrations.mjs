@@ -63,9 +63,10 @@ afterEach(() => {
   }
 });
 
-test('listMigrationFiles sorts *.sql by filename and ignores non-sql files and directories', () => {
+test('listMigrationFiles sorts *.sql by filename and ignores non-sql files, *.undo.sql files, and directories', () => {
   const dir = makeTempMigrations({
     '0010_second.sql': 'select 2;',
+    '0010_second.undo.sql': 'select -2;',
     '0002_first.sql': 'select 1;',
     '0001_init.sql': 'select 0;',
     'README.txt': 'ignore me',
