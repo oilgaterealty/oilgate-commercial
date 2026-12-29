@@ -9,6 +9,7 @@ import { useSheetBadges } from '../lib/sheetBadges.js';
 import LoanPosition from '../components/LoanPosition.jsx';
 import { ExecutionPlanCard, LeadOfferCard, SellerProtectionsCard } from '../components/LeadOfferCard.jsx';
 import { coveredLabelOf } from '../components/SellerOffer.jsx';
+import { isLegacyDeal } from '../lib/legacyDeal.js';
 
 // The seller shares documents only (no photo uploads).
 const DOCS = 'application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt';
@@ -31,6 +32,12 @@ const SAFE_SELLER_SUMMARY_KEYS = new Set([
   'refiLine', 'terms', 'steps', 'stepBudgets', 'laundryItems', 'paperworkItems',
   'billsFromRent', 'renoFromSeller', 'cleanBuyoutPrice', 'asIsNow',
 ]);
+
+export function filterSellerDocuments(rows, email) {
+  return (Array.isArray(rows) ? rows : []).filter(
+    (r) => r && r.kind !== 'photo' && (r.visibility === 'seller' || (Boolean(email) && r.uploaded_by_email === email)),
+  );
+}
 
 export function pickSafeSellerSummary(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -69,9 +76,14 @@ export function withRealLoanPayment(now, loan) {
   return { ...now, monthlyLoss: Math.round(now.monthlyLoss - now.loanMo + pay), lossLines, loanMo: Math.round(pay) };
 }
 
-const fmtPrice = (v) => (Number.isFinite(+v) && +v > 0 ? '$' + Math.round(+v).toLocaleString('en-US') : '$275,000');
+const fmtPrice = (v, legacy = false) => (Number.isFinite(+v) && +v > 0 ? '$' + Math.round(+v).toLocaleString('en-US') : (legacy ? '$275,000' : 'To be agreed'));
 
-export function CleanBuyoutCard({ price, asIsNow, sellerLoan = null, preview, onAsk }) {
+export function CleanBuyoutCard({ deal, price, asIsNow, sellerLoan = null, preview, onAsk }) {
+  const legacy = isLegacyDeal(deal);
+  const lenderLabel = (typeof sellerLoan?.lender === 'string' && sellerLoan.lender.trim())
+    || (typeof deal?.lenderName === 'string' && deal.lenderName.trim())
+    || (legacy ? 'Fahey Bank' : '');
+  const unitCount = Number.isFinite(+deal?.units) && +deal.units > 0 ? Math.round(+deal.units) : null;
   const [asking, setAsking] = useState(false);
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
@@ -87,19 +99,35 @@ export function CleanBuyoutCard({ price, asIsNow, sellerLoan = null, preview, on
     } finally { setBusy(false); }
   };
   const now = withRealLoanPayment(safeAsIsNow(asIsNow), sellerLoan);
+  const priceDetail = lenderLabel
+    ? `Pays off your ${lenderLabel} note in full at closing — clean walk-away`
+    : 'Pays off your current lender in full at closing — clean walk-away';
+  const worthWhy = legacy
+    ? ['Rent from 1 unit can’t cover the building’s costs, so the value goes below $0.', 'We don’t know if Unit 9 is paying rent.']
+    : ['Rent from 1 unit can’t cover the building’s costs, so the value goes below $0.'];
+  const lossWhy = legacy
+    ? ['If Unit 9 isn’t paying, every bill below comes out of your pocket.']
+    : ['When units sit vacant, every bill below comes out of your pocket.'];
   const terms = [
-    { key: 'price', label: 'Purchase price', primary: fmtPrice(price), tone: 'good', aside: '(or whatever you owe)', detail: 'Pays off your Fahey Bank note in full at closing — clean walk-away' },
-    now && { key: 'worth', label: 'What it’s worth today', primary: `$0 to ${signed(now.valueOneUnit)}`, tone: 'bad', nowrap: true, detail: 'Empty, to 1 unit rented.', why: ['Rent from 1 unit can’t cover the building’s costs, so the value goes below $0.', 'We don’t know if Unit 9 is paying rent.'], lines: now.valueLines },
-    now && { key: 'loss', label: 'You’re losing each month', primary: `−${signed(now.monthlyLoss)}/mo`, nowrap: true, detail: 'Loan, taxes, insurance and bills.', why: ['If Unit 9 isn’t paying, every bill below comes out of your pocket.'], lines: now.lossLines, bleed: true },
+    { key: 'price', label: 'Purchase price', primary: fmtPrice(price, legacy), tone: 'good', aside: '(or whatever you owe)', detail: priceDetail },
+    now && { key: 'worth', label: 'What it’s worth today', primary: `$0 to ${signed(now.valueOneUnit)}`, tone: 'bad', nowrap: true, detail: 'Empty, to 1 unit rented.', why: worthWhy, lines: now.valueLines },
+    now && { key: 'loss', label: 'You’re losing each month', primary: `−${signed(now.monthlyLoss)}/mo`, nowrap: true, detail: 'Loan, taxes, insurance and bills.', why: lossWhy, lines: now.lossLines, bleed: true },
     { key: 'commission', label: 'Realtor commission', primary: <>Buyer pays <span className="text-emerald-700">3%</span></>, detail: <>You pay <span className="font-semibold text-emerald-700">$0</span> out of pocket at closing</> },
     { key: 'repairs', label: 'Repairs & code items', primary: <><span className="text-emerald-700">$0</span> from you</>, detail: 'Strict as-is sale — no repair credits or holdbacks' },
   ].filter(Boolean);
-  const reasons = [
-    ['Whatever is left on your Fahey Bank note is paid off in full at closing', 'Your remaining first-mortgage balance is satisfied directly through the title company on closing day so you walk away completely clean with zero mortgage debt and zero second-position risk.'],
-    ['True net walk-away ($0 commission, $0 repairs, $0 note held)', 'Buyer covers the 3% realtor commission and takes both parcels strictly as-is, with no pre-closing work, inspection re-trades, or escrow holdbacks.'],
-    ['Structured to close on a mostly vacant 10-unit building', 'Conventional bank buyers at higher paper prices stall when banks demand stabilized occupancy, seller financing in second position, or pre-closing repairs. Our commercial acquisition funds are built specifically for vacant value-add buildings as-is.'],
-    ['Immediate relief from monthly holding costs & possible evictions', 'At closing, buyer assumes 100% of taxes, insurance, utilities, city registrations, possible evictions in Unit 3 and Unit 10, and all renovation work across the vacant building (9 of 10 or 10 of 10 units vacant — unknown whether Unit 9 brings in any income).'],
-  ];
+  const reasons = legacy
+    ? [
+        ['Whatever is left on your Fahey Bank note is paid off in full at closing', 'Your remaining first-mortgage balance is satisfied directly through the title company on closing day so you walk away completely clean with zero mortgage debt and zero second-position risk.'],
+        ['True net walk-away ($0 commission, $0 repairs, $0 note held)', 'Buyer covers the 3% realtor commission and takes both parcels strictly as-is, with no pre-closing work, inspection re-trades, or escrow holdbacks.'],
+        ['Structured to close on a mostly vacant 10-unit building', 'Conventional bank buyers at higher paper prices stall when banks demand stabilized occupancy, seller financing in second position, or pre-closing repairs. Our commercial acquisition funds are built specifically for vacant value-add buildings as-is.'],
+        ['Immediate relief from monthly holding costs & possible evictions', 'At closing, buyer assumes 100% of taxes, insurance, utilities, city registrations, possible evictions in Unit 3 and Unit 10, and all renovation work across the vacant building (9 of 10 or 10 of 10 units vacant — unknown whether Unit 9 brings in any income).'],
+      ]
+    : [
+        [lenderLabel ? `Whatever is left on your ${lenderLabel} note is paid off in full at closing` : 'Whatever is left with your current lender is paid off in full at closing', 'Your remaining first-mortgage balance is satisfied directly through the title company on closing day so you walk away completely clean with zero mortgage debt and zero second-position risk.'],
+        ['True net walk-away ($0 commission, $0 repairs, $0 note held)', 'Buyer covers the 3% realtor commission and takes your property strictly as-is, with no pre-closing work, inspection re-trades, or escrow holdbacks.'],
+        [unitCount ? `Structured to close on a ${unitCount}-unit property as-is` : 'Structured to close on your property as-is', 'Conventional bank buyers at higher paper prices stall when banks demand stabilized occupancy, seller financing in second position, or pre-closing repairs. Our commercial acquisition funds are built specifically for value-add buildings as-is.'],
+        ['Immediate relief from monthly holding costs & turnover', 'At closing, buyer assumes 100% of taxes, insurance, utilities, local registrations, leasing, and all renovation work across your property.'],
+      ];
   return (
     <div className="space-y-3">
       <Card data-clean-buyout className="border-2 border-ink !p-3 sm:!p-4">
@@ -133,7 +161,7 @@ export function CleanBuyoutCard({ price, asIsNow, sellerLoan = null, preview, on
             ))}
           </dl>
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3 text-center text-sm font-medium text-emerald-950" data-seller-commission-callout>
-            Buyer covers the 3% realtor commission — you pay $0. Whatever is left on your Fahey Bank loan is paid off at closing so you walk away clean with $0 repairs and $0 note held.
+            Buyer covers the 3% realtor commission — you pay $0. Whatever is left {lenderLabel ? `on your ${lenderLabel} loan` : 'with your current lender'} is paid off at closing so you walk away clean with $0 repairs and $0 note held.
           </div>
         </div>
         {onAsk && (
@@ -169,12 +197,19 @@ export function CleanBuyoutCard({ price, asIsNow, sellerLoan = null, preview, on
   );
 }
 
-export function AsIsRealityCard({ onOpenAlternative }) {
-  const realities = [
-    ['9 or 10 vacant units continue draining monthly expenses', 'With 9 of 10 or 10 of 10 apartments sitting unrented (and no way to assume income is coming in — Unit 9 is the only unit that might possibly produce any rent, which is unknown), property taxes, commercial multi-peril insurance, common and vacant-unit utilities, snow and lawn care, and City of Akron rental registrations continue coming out of pocket every month.'],
-    ['Possible Unit 3 & Unit 10 evictions plus renovations remain ahead', 'Handling possible evictions in Unit 3 and Unit 10, contractor schedules, code items, and funding make-ready work across 9 or 10 empty units stays on your shoulders before regular market rent can start coming in — without assuming Unit 9 is occupied or must be vacated.'],
-    ['Conventional bank contracts keep stalling on occupancy', 'Traditional commercial banks require stabilized 80–90% occupancy before funding — or ask you to hold a risky second-position note behind their bank — leaving the building tied up for months without a close.'],
-  ];
+export function AsIsRealityCard({ deal, onOpenAlternative }) {
+  const legacy = isLegacyDeal(deal);
+  const realities = legacy
+    ? [
+        ['9 or 10 vacant units continue draining monthly expenses', 'With 9 of 10 or 10 of 10 apartments sitting unrented (and no way to assume income is coming in — Unit 9 is the only unit that might possibly produce any rent, which is unknown), property taxes, commercial multi-peril insurance, common and vacant-unit utilities, snow and lawn care, and City of Akron rental registrations continue coming out of pocket every month.'],
+        ['Possible Unit 3 & Unit 10 evictions plus renovations remain ahead', 'Handling possible evictions in Unit 3 and Unit 10, contractor schedules, code items, and funding make-ready work across 9 or 10 empty units stays on your shoulders before regular market rent can start coming in — without assuming Unit 9 is occupied or must be vacated.'],
+        ['Conventional bank contracts keep stalling on occupancy', 'Traditional commercial banks require stabilized 80–90% occupancy before funding — or ask you to hold a risky second-position note behind their bank — leaving the building tied up for months without a close.'],
+      ]
+    : [
+        ['Vacant units continue draining monthly expenses', 'While units sit unrented, property taxes, commercial insurance, utilities, maintenance, and local rental registrations continue coming out of pocket every month for your property.'],
+        ['Make-ready work and leasing remain ahead', 'Coordinating contractors, code items, and funding make-ready work across vacant units stays on your shoulders before regular market rent can start coming in.'],
+        ['Conventional bank contracts keep stalling on occupancy', 'Traditional commercial banks require stabilized 80–90% occupancy before funding — or ask you to hold a risky second-position note behind their bank — leaving your property tied up for months without a close.'],
+      ];
   return (
     <Card data-seller-hold-reality className="!p-3.5 sm:!p-5">
       <CardTitle>What continues if kept as-is</CardTitle>
@@ -218,13 +253,13 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
   const sellerTo = useSellerMessagesTo(deal);
 
   const gallery = useDealGallery(deal, 'seller', preview, { includeWalkthrough: true, includeVideos: true, externalRows: rows });
-  const mine = (rows || []).filter((r) => r.uploaded_by_email === me.email && r.kind !== 'photo');
+  const sellerDocs = filterSellerDocuments(rows, me?.email);
   const { docBadge, msgBadge, markDocsSeen, markMsgsSeen } = useSheetBadges({
     deal,
     me,
     role: 'seller',
     preview,
-    docs: mine,
+    docs: sellerDocs,
   });
 
   const { activeSection, jumpTo: scrollJumpTo } = useSectionScroll(tab, SECTIONS, {
@@ -323,7 +358,7 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
   const rawSummary = liveSafe || dbSafe;
   const cleanBuyoutPrice = Number.isFinite(+rawSummary?.cleanBuyoutPrice) && +rawSummary.cleanBuyoutPrice > 0
     ? +rawSummary.cleanBuyoutPrice
-    : 275000;
+    : (isLegacyDeal(deal) ? 275000 : null);
 
   const sellerSections = SECTIONS.map(([k, label, _b, variant]) => (
     k === 'deal-room' ? [k, label, docBadge + msgBadge, variant] : [k, label, 0, variant]
@@ -340,11 +375,11 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
       <section id="sec-offer" data-section="offer" className="scroll-mt-20 space-y-3">
         <Cover items={gallery.items} compact flatGrid open={photoViewerOpen} onOpenChange={setPhotoViewerOpen} />
 
-        <CleanBuyoutCard price={cleanBuyoutPrice} asIsNow={rawSummary?.asIsNow} sellerLoan={sellerLoan} preview={preview} onAsk={(q) => sendToOwner(deal, me, 'seller', q, 'Offer question')} />
+        <CleanBuyoutCard deal={deal} price={cleanBuyoutPrice} asIsNow={rawSummary?.asIsNow} sellerLoan={sellerLoan} preview={preview} onAsk={(q) => sendToOwner(deal, me, 'seller', q, 'Offer question')} />
 
-        <ExecutionPlanCard content={c} summary={summary || rawSummary} sellerOnly cleanBuyout />
+        <ExecutionPlanCard deal={deal} content={c} summary={summary || rawSummary} sellerOnly cleanBuyout />
 
-        <AsIsRealityCard onOpenAlternative={() => jumpTo('seller-financing', root)} />
+        <AsIsRealityCard deal={deal} onOpenAlternative={() => jumpTo('seller-financing', root)} />
       </section>
 
       <section id="sec-loan" data-section="loan" className="scroll-mt-20 space-y-4">
@@ -371,7 +406,7 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
             <Card>
               <CardTitle>Share documents</CardTitle>
               <Uploader deal={deal} role="seller" me={me} onDone={load} label="Choose files" accept={DOCS} preview={preview} />
-              <div className="mt-4">{mine.length ? <FileList rows={mine} /> : <Empty>No files shared yet.</Empty>}</div>
+              <div className="mt-4">{sellerDocs.length ? <FileList rows={sellerDocs} /> : <Empty>No files shared yet.</Empty>}</div>
             </Card>
           )}
           {dealRoomTab === 'messages' && (
@@ -399,7 +434,7 @@ export default function Seller({ deal, me, preview, tab, liveSummary = null }) {
 
         <SellerProtectionsCard content={c} defaultOpen />
 
-        <ExecutionPlanCard content={c} summary={summary || rawSummary} sellerOnly />
+        <ExecutionPlanCard deal={deal} content={c} summary={summary || rawSummary} sellerOnly />
       </section>
     </div>
   );

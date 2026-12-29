@@ -24,10 +24,13 @@ export function resolveRealtorFee(base = {}, purchasePrice = 0) {
   return { amount, standard, purchasePrice: price, timing: atClosing ? 'closing' : 'refi', closing: atClosing ? amount : 0, refi: atClosing ? 0 : amount };
 }
 
-export function resolveRealtorLeaseUp(base = {}, units = 10) {
+export function resolveRealtorLeaseUp(base = {}, units = undefined) {
   base ||= {};
   const rent = Math.max(0, Number.isFinite(+base.rent) && base.rent != null && base.rent !== '' ? +base.rent : 1000);
-  const unitCount = Math.min(10, Math.max(0, Number.isFinite(+units) ? Math.floor(+units) : 10));
+  const rawUnits = units !== undefined && units !== null && units !== ''
+    ? units
+    : (base.units !== undefined && base.units !== null && base.units !== '' ? base.units : 10);
+  const unitCount = Math.max(0, Number.isFinite(+rawUnits) ? Math.floor(+rawUnits) : 10);
   const standardPerUnit = Math.round(rent * 0.5);
   const moveIn = Math.round(standardPerUnit / 2);
   const thirdMonth = standardPerUnit - moveIn;

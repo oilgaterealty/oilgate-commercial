@@ -13,6 +13,7 @@ import {
   updatePlanState,
 } from './dealStore.js';
 import { supabase } from './supabase.js';
+import { isLegacyDeal } from './legacyDeal.js';
 
 // Shared per-deal state across Owner views & "See as" previews. The owner's changes save; real non-owners stay a local what-if.
 export function useDealModel(deal, { owner, onlyShared } = {}) {
@@ -74,9 +75,10 @@ export function useDealModel(deal, { owner, onlyShared } = {}) {
   const offers = useStoreState
     ? filteredStoreOffers
     : (localWhatIf?.offers ?? filteredStoreOffers);
+  const defaultBase = isLegacyDeal(deal) ? { units: 10, strUnits: 0 } : {};
   const base = useStoreState
-    ? (snapshot?.base || { units: 10, strUnits: 0 })
-    : (localWhatIf?.base ?? (snapshot?.base || { units: 10, strUnits: 0 }));
+    ? (snapshot?.base || defaultBase)
+    : (localWhatIf?.base ?? (snapshot?.base || defaultBase));
 
   const later = (key, fn) => {
     if (!owner || !dealId) return;
@@ -92,9 +94,14 @@ export function useDealModel(deal, { owner, onlyShared } = {}) {
     const curBase = localWhatIf?.base ?? base;
     const resolved = typeof nextBaseOrFn === 'function' ? nextBaseOrFn(curBase) : nextBaseOrFn;
     if (editedAtRev === null) setEditedAtRev(snapshot?.providerRevision ?? 0);
+    const nextLocalBase = { ...(resolved || {}) };
+    if (isLegacyDeal(deal)) {
+      if (!(Number.isFinite(+nextLocalBase.units) && +nextLocalBase.units > 0)) nextLocalBase.units = 10;
+      if (!(Number.isFinite(+nextLocalBase.strUnits) && +nextLocalBase.strUnits >= 0)) nextLocalBase.strUnits = 0;
+    }
     setLocalWhatIf({
       offers: localWhatIf?.offers ?? filteredStoreOffers,
-      base: { ...(resolved || {}), units: 10, strUnits: 0 },
+      base: nextLocalBase,
     });
   };
 
