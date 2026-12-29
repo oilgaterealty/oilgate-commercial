@@ -11,7 +11,7 @@ async function main() {
     console.log('No SUPABASE_DB_URL set; skipping remote sheet webhook push.');
     return;
   }
-  const client = new pg.Client({ connectionString: dbUrl, ssl: { rejectUnauthorized: false } });
+  const client = new pg.Client({ connectionString: dbUrl, ssl: { rejectUnauthorized: true } });
   await client.connect();
   try {
     const { rows: deals } = await client.query("select id, slug, title from public.commercial_deals where slug = 'charlotte' limit 1");
@@ -47,13 +47,9 @@ async function main() {
       dealInputs: data.dealInputs,
     };
     console.log('Computed Master-Page Proforma sync payload:', JSON.stringify({
-      purchasePrice: payload.purchasePrice,
-      repairsTotal: payload.repairsTotal,
-      noiAnnual: Math.round(payload.noiAnnual),
-      arv: Math.round(payload.arv),
-      plan1ARefiCash: Math.round(payload.plan1A.refiCash),
-      plan1BRefiCash: Math.round(payload.plan1B.refiCash),
+      tabsCount: payload.tabs.length,
       dealInputsCount: payload.dealInputs.length,
+      syncedAt: payload.syncedAt,
     }));
     if (process.env.PROFORMA_SHEET_WEBHOOK_URL) {
       const res = await fetch(process.env.PROFORMA_SHEET_WEBHOOK_URL, {
@@ -69,4 +65,4 @@ async function main() {
   }
 }
 
-main().catch((err) => { console.error(err); process.exit(1); });
+main().catch(() => { console.error('proforma_sheet_sync_failed'); process.exit(1); });

@@ -13,6 +13,18 @@ type OutboxRow = { id: string; to_email: string; subject: string; body: string }
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
+function mapSmtpErrorCode(err: unknown): string {
+  const code = typeof err === 'object' && err !== null && 'code' in err
+    ? String((err as { code?: unknown }).code || '').toUpperCase()
+    : '';
+  if (code === 'EAUTH') return 'smtp_auth_failed';
+  if (code === 'ETIMEDOUT' || code === 'ESOCKET') return 'smtp_timeout';
+  if (code === 'ECONNECTION' || code === 'ECONNREFUSED' || code === 'ENOTFOUND') return 'smtp_connection_failed';
+  if (code === 'EENVELOPE') return 'smtp_envelope_rejected';
+  if (code === 'EMESSAGE') return 'smtp_message_rejected';
+  return 'smtp_send_failed';
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
   const user = Deno.env.get('GMAIL_USER') || '';
@@ -35,8 +47,7 @@ Deno.serve(async (req) => {
       await db.rpc('commercial_outbox_done', { p_id: row.id, p_error: null });
       sent += 1;
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      await db.rpc('commercial_outbox_done', { p_id: row.id, p_error: msg.slice(0, 300) });
+      await db.rpc('commercial_outbox_done', { p_id: row.id, p_error: mapSmtpErrorCode(e) });
     }
   }
   return json({ sent, tried: rows.length });
