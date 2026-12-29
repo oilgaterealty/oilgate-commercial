@@ -370,7 +370,9 @@ test('open-viewer-photos edge function reads key only from Deno.env, validates t
 
   // CORS and token validation.
   assert.match(fn, /req\.method === 'OPTIONS'/);
-  assert.match(fn, /'Access-Control-Allow-Origin': '\*'/);
+  assert.doesNotMatch(fn, /'Access-Control-Allow-Origin':\s*'\*'/);
+  assert.match(fn, /Deno\.env\.get\(\s*['"]ALLOWED_ORIGINS['"]\s*\)/);
+  assert.match(fn, /Vary:\s*'Origin'/);
   assert.match(fn, /authorization, apikey, content-type, x-client-info/);
   assert.match(fn, /\^\[A-Za-z0-9_-\]\{32,128\}\$/);
 
