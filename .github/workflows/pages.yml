@@ -28,6 +28,8 @@ jobs:
       - name: Dependency check (blocks on critical issues in shipped packages)
         run: npm audit --omit=dev --audit-level=critical
       - run: npm test
+      - name: Security headers and strict CORS check
+        run: node scripts/checks/security-headers-cors.mjs
       - name: Data lock check (nothing readable or writable without signing in)
         run: node scripts/live-security-check.mjs --data-only
       - name: Build (repo variables, if set, override .env.production)

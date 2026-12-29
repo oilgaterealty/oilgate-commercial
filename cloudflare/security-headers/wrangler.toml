@@ -1,0 +1,9 @@
+name = "oilgate-commercial-security-headers"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+
+# Attach to the oilgate-commercial custom domain route in Cloudflare to inject all 6 HTTP
+# security headers on every response from GitHub Pages.
+routes = [
+  { pattern = "2327charlotte.oilgateai.com/*", zone_name = "oilgateai.com" }
+]

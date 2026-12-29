@@ -8,9 +8,9 @@
 //     whose verified email is on the allow list (PROFORMA_FEED_EMAILS, comma separated).
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { buildProformaFeed, PROFORMA_SHEET_TABS } from './feed.bundle.js';
+import { secureJsonResponse } from '../_shared/security-headers.ts';
 
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+const json = (body: unknown, status = 200) => secureJsonResponse(body, status);
 
 function sameKey(a: string, b: string) {
   if (!a || !b || a.length !== b.length) return false;
