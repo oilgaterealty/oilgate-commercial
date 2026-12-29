@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button, Card, CardTitle, OverlayTrigger, GlossaryText as _GlossaryText, translateSellerCopy as _translateSellerCopy, voiceForRole as _voiceForRole } from './Shell.jsx';
+import { isLegacyDeal } from '../lib/legacyDeal.js';
 
 const GlossaryText = (typeof _GlossaryText !== 'undefined' && _GlossaryText) || (({ text }) => text ?? null);
 const voiceForRole = (typeof _voiceForRole !== 'undefined' && _voiceForRole) || ((role = 'seller') => ({
@@ -12,14 +13,16 @@ const voiceForRole = (typeof _voiceForRole !== 'undefined' && _voiceForRole) || 
 }));
 const translateSellerCopy = (typeof _translateSellerCopy !== 'undefined' && _translateSellerCopy) || ((t) => String(t ?? ''));
 
+export const CHARLOTTE_PARCELS = '6801234 and 6807893';
+
 export const DEFAULT_LEAD_OFFER = {
   price: '',
   buyer_takes_on: 'Day-to-day property operations, rehab coordination, leasing, rent collection, and permanent financing in the buyer’s name.',
-  seller_contributes_receives: 'Seller funds the agreed rehab scope and receives the purchase price agreed upfront for the property at closing.',
+  seller_contributes_receives: 'Seller funds the agreed rehab scope and receives the purchase price agreed upfront for both parcels (6801234 and 6807893) at closing.',
   payment_source: 'Collected rents during operations are intended to cover the existing mortgage payment and operating expenses.',
-  closing_timing: 'Purchase of the property closes once documented rent collections support commercial financing in the buyer’s name.',
+  closing_timing: 'Purchase of both parcels (6801234 and 6807893) closes once documented rent collections support commercial financing in the buyer’s name.',
   timeline_slip: 'Written milestone dates and extension terms are agreed upfront before signing if lease-up or financing takes longer.',
-  lender_condition: 'If the existing loan or rent assignment stays in place during operations, written lender clearance is required before proceeding. Financing is not implied or guaranteed.',
+  lender_condition: 'If the existing Fahey loan or rent assignment stays in place during operations, written lender clearance is required before proceeding. Financing is not implied or guaranteed.',
 };
 
 export const DEFAULT_EXECUTION_PLAN = [
@@ -45,16 +48,51 @@ export const DEFAULT_EXECUTION_PLAN = [
   },
 ];
 
-export function normalizeLeadOffer(content = {}) {
+const NEUTRAL_LEAD_OFFER = {
+  price: '',
+  buyer_takes_on: 'Day-to-day property operations, rehab coordination, leasing, rent collection, and permanent financing in the buyer’s name.',
+  seller_contributes_receives: 'Seller funds the agreed rehab scope and receives the purchase price agreed upfront at closing.',
+  payment_source: 'Collected rents during operations are intended to cover the existing mortgage payment and operating expenses.',
+  closing_timing: 'Purchase closes once documented rent collections support commercial financing in the buyer’s name.',
+  timeline_slip: 'Written milestone dates and extension terms are agreed upfront before signing if lease-up or financing takes longer.',
+  lender_condition: 'If an existing loan or rent assignment stays in place during operations, written lender clearance is required before proceeding. Financing is not implied or guaranteed.',
+};
+
+const NEUTRAL_EXECUTION_PLAN = [
+  {
+    key: 'ready',
+    title: 'Getting the property ready',
+    detail: 'Buyer coordinates the agreed unit-by-unit rehab scope and contractors so vacant units reach rent-ready condition.',
+  },
+  {
+    key: 'leasing',
+    title: 'Leasing and collecting rent',
+    detail: 'Buyer markets vacant units, screens applicants, executes leases, and manages monthly rent collection.',
+  },
+  {
+    key: 'updates',
+    title: 'Keeping you updated',
+    detail: 'Progress, leasing status, and collection updates are posted directly on this deal page and shared in Messages.',
+  },
+  {
+    key: 'closing',
+    title: 'Getting to closing',
+    detail: 'Buyer compiles documented rent collections and operating records to support commercial financing and close on the property.',
+  },
+];
+
+export function normalizeLeadOffer(content = {}, dealOrSlug = null) {
   const raw = content?.lead && typeof content.lead === 'object' ? content.lead : {};
+  const defaults = isLegacyDeal(dealOrSlug) ? DEFAULT_LEAD_OFFER : NEUTRAL_LEAD_OFFER;
   return {
+    parcels: String(raw.parcels || '').trim(),
     price: String(raw.price || '').trim(),
-    buyer_takes_on: String(raw.buyer_takes_on || '').trim() || DEFAULT_LEAD_OFFER.buyer_takes_on,
-    seller_contributes_receives: String(raw.seller_contributes_receives || '').trim() || DEFAULT_LEAD_OFFER.seller_contributes_receives,
-    payment_source: String(raw.payment_source || '').trim() || DEFAULT_LEAD_OFFER.payment_source,
-    closing_timing: String(raw.closing_timing || '').trim() || DEFAULT_LEAD_OFFER.closing_timing,
-    timeline_slip: String(raw.timeline_slip || '').trim() || DEFAULT_LEAD_OFFER.timeline_slip,
-    lender_condition: String(raw.lender_condition || '').trim() || DEFAULT_LEAD_OFFER.lender_condition,
+    buyer_takes_on: String(raw.buyer_takes_on || '').trim() || defaults.buyer_takes_on,
+    seller_contributes_receives: String(raw.seller_contributes_receives || '').trim() || defaults.seller_contributes_receives,
+    payment_source: String(raw.payment_source || '').trim() || defaults.payment_source,
+    closing_timing: String(raw.closing_timing || '').trim() || defaults.closing_timing,
+    timeline_slip: String(raw.timeline_slip || '').trim() || defaults.timeline_slip,
+    lender_condition: String(raw.lender_condition || '').trim() || defaults.lender_condition,
   };
 }
 
@@ -99,7 +137,7 @@ function classifyCostBucket(c = {}) {
   return 'building';
 }
 
-export function resolveStepBudgets(source) {
+export function resolveStepBudgets(source, dealOrSlug = undefined) {
   if (!source || typeof source !== 'object') return null;
   const direct = source.stepBudgets || source.guide?.costSummary?.stepBudgets || source.costSummary?.stepBudgets;
   if (direct && typeof direct === 'object' && typeof direct.units === 'number') {
@@ -136,9 +174,12 @@ export function resolveStepBudgets(source) {
   if (Array.isArray(source.units) || Array.isArray(source.costs)) {
     const unitRows = Array.isArray(source.units) ? source.units : [];
     const units = unitRows.reduce((s, u) => s + Math.max(0, +u?.rehab || 0), 0);
-    const nearReadyUnits = unitRows
-      .filter((u) => NEAR_READY_UNIT_IDS.has(String(u?.id || '').trim()))
-      .reduce((s, u) => s + Math.max(0, +u?.rehab || 0), 0);
+    const useLegacyNearReady = dealOrSlug === undefined ? true : isLegacyDeal(dealOrSlug);
+    const nearReadyUnits = useLegacyNearReady
+      ? unitRows
+          .filter((u) => NEAR_READY_UNIT_IDS.has(String(u?.id || '').trim()))
+          .reduce((s, u) => s + Math.max(0, +u?.rehab || 0), 0)
+      : 0;
     const biggerUnits = Math.max(0, units - nearReadyUnits);
     const costs = Array.isArray(source.costs) ? source.costs : [];
     const buckets = { security: 0, laundry: 0, paperwork: 0, eviction: 0, building: 0, leaseUp: 0 };
@@ -183,7 +224,8 @@ export function classifyExecutionStep(step = {}) {
   return match(title) || match(body);
 }
 
-export function sanitizeLegacyPlanStep(step = {}, budgets = null) {
+export function sanitizeLegacyPlanStep(step = {}, budgets = null, dealOrSlug = undefined) {
+  if (dealOrSlug !== undefined && !isLegacyDeal(dealOrSlug)) return step;
   const key = String(step?.key || '').trim();
   const title = String(step?.title || '').trim();
   const detail = String(step?.detail || '').trim();
@@ -202,8 +244,8 @@ export function sanitizeLegacyPlanStep(step = {}, budgets = null) {
   };
 }
 
-export function normalizeExecutionSteps(content = {}, planOrBudgets = null) {
-  const budgets = resolveStepBudgets(planOrBudgets);
+export function normalizeExecutionSteps(content = {}, planOrBudgets = null, dealOrSlug = undefined) {
+  const budgets = resolveStepBudgets(planOrBudgets, dealOrSlug);
   if (Array.isArray(content?.execution_steps)) {
     const steps = content.execution_steps
       .map((step, i) => {
@@ -253,7 +295,7 @@ export function normalizeExecutionSteps(content = {}, planOrBudgets = null) {
             amount,
             items,
             structured: true,
-          }, budgets);
+          }, budgets, dealOrSlug);
           const hadContent = Boolean(sanitized.detail || items.length || week || amount);
           return {
             ...sanitized,
@@ -293,7 +335,8 @@ export function normalizeExecutionSteps(content = {}, planOrBudgets = null) {
     if (steps.length) return steps;
   }
   const raw = content?.execution && typeof content.execution === 'object' ? content.execution : {};
-  return DEFAULT_EXECUTION_PLAN.map((step) => ({
+  const defaultSteps = isLegacyDeal(dealOrSlug) ? DEFAULT_EXECUTION_PLAN : NEUTRAL_EXECUTION_PLAN;
+  return defaultSteps.map((step) => ({
     ...step,
     week: '',
     budgetKey: null,
@@ -371,7 +414,9 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
   const activeRole = role || (sellerOnly ? 'seller' : 'realtor');
   const v = voiceForRole(activeRole);
   const effectiveCoveredLabel = coveredLabel || v.sellerCostsCovered('wrap');
-  const lead = normalizeLeadOffer(content);
+  const legacy = isLegacyDeal(deal);
+  const lead = normalizeLeadOffer(content, deal);
+  const parcelsValue = lead.parcels || String(deal?.parcels || '').trim() || (legacy ? `Both parcels: ${CHARLOTTE_PARCELS}` : '');
   const [asking, setAsking] = useState(false);
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
@@ -393,7 +438,7 @@ export function LeadOfferCard({ deal, content, summary, preview, onAsk, sellerOn
           : [],
       })).filter((t) => t.label || t.value)
     : [
-        { label: 'Parcels included', value: lead.parcels || 'All included parcels', overlay: [] },
+        ...(parcelsValue ? [{ label: 'Parcels included', value: parcelsValue, overlay: [] }] : []),
         { label: 'Purchase price', value: lead.price || 'To be agreed upfront in writing', overlay: [] },
         { label: 'What the buyer takes on', value: lead.buyer_takes_on, overlay: [] },
         { label: v.whatSellerContributes, value: lead.seller_contributes_receives, overlay: [] },
@@ -596,7 +641,7 @@ export function resolvePaperworkItems(source) {
 }
 
 // "The plan" right below the offer; verified proof renders ONLY when owner-approved entries exist.
-export function ExecutionPlanCard({ content, summary, sellerOnly = false, lenderMode = false, cleanBuyout = false, plan = null, stepBudgets = null, role }) {
+export function ExecutionPlanCard({ deal, content, summary, sellerOnly = false, lenderMode = false, cleanBuyout = false, plan = null, stepBudgets = null, role }) {
   const activeRole = role || (sellerOnly ? 'seller' : 'realtor');
   const [openSteps, setOpenSteps] = useState({});
   const [openLaundry, setOpenLaundry] = useState({});
@@ -605,7 +650,7 @@ export function ExecutionPlanCard({ content, summary, sellerOnly = false, lender
   const hasSummarySteps = Boolean(summary && Array.isArray(summary.steps) && summary.steps.length > 0);
   if (sellerOnly && !hasContentSteps && !hasSummarySteps) return null;
   const budgetSource = stepBudgets || plan || summary;
-  const budgets = resolveStepBudgets(budgetSource);
+  const budgets = resolveStepBudgets(budgetSource, deal);
   const laundryItems = resolveLaundryItems(summary).length
     ? resolveLaundryItems(summary)
     : resolveLaundryItems(plan).length
@@ -618,7 +663,7 @@ export function ExecutionPlanCard({ content, summary, sellerOnly = false, lender
       : resolvePaperworkItems(stepBudgets);
   const toLines = (v) => (Array.isArray(v) ? v : v ? String(v).split('\n') : []).map((x) => String(x || '').trim()).filter(Boolean);
   const rawSteps = hasContentSteps
-    ? normalizeExecutionSteps(content, budgetSource).map((s) => ({
+    ? normalizeExecutionSteps(content, budgetSource, deal).map((s) => ({
         ...s,
         title: translateSellerCopy(s.title, activeRole),
         detail: translateSellerCopy(s.detail, activeRole),
@@ -631,7 +676,7 @@ export function ExecutionPlanCard({ content, summary, sellerOnly = false, lender
             week: String(s?.week || '').trim(),
             title: String(s?.title || '').trim(),
             detail: String(s?.detail || '').trim(),
-          }, budgets);
+          }, budgets, deal);
           return {
             key: sanitized.key,
             week: sanitized.week,
@@ -643,7 +688,7 @@ export function ExecutionPlanCard({ content, summary, sellerOnly = false, lender
             structured: false,
           };
         }).filter((s) => s.title)
-      : normalizeExecutionSteps(content, budgetSource).map((s) => ({
+      : normalizeExecutionSteps(content, budgetSource, deal).map((s) => ({
           ...s,
           title: translateSellerCopy(s.title, activeRole),
           detail: translateSellerCopy(s.detail, activeRole),

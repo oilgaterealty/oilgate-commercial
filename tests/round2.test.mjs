@@ -16,6 +16,7 @@ import { unitCount } from '../src/acquisitions/lib/leaseUp.js';
 import { readinessTone } from '../src/acquisitions/lib/readiness.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
 import { loadJsx } from './helpers/loadJsx.mjs';
+import { LEGACY_DEAL_SLUG } from '../src/acquisitions/lib/legacyDeal.js';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
@@ -170,12 +171,12 @@ test('Task 2 & 3: buildSellerSummary produces plain seller table/terms/steps, re
   assert.doesNotMatch(html, /Month 12/);
 
   const fallbackHtml = renderToStaticMarkup(React.createElement(LeadOfferCard, {
-    deal: { id: 'd1', slug: 'demo' },
+    deal: { id: 'd1', slug: LEGACY_DEAL_SLUG },
     content: { lead: { price: '$350,000' } },
     summary: null,
   }));
   assert.match(fallbackHtml, /\$350,000/);
-  assert.match(fallbackHtml, /All included parcels/);
+  assert.match(fallbackHtml, /6801234 and 6807893/);
 });
 
 test('Task 4: wording rules for seller loans and Value labels', () => {

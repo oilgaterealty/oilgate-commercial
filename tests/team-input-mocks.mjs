@@ -1,6 +1,10 @@
+import * as legacyDeal from '../src/lib/legacyDeal.js';
+
 // Stand-ins for the team-input modules so the JSX render tests can load views that use them.
 const ok = async () => ({ row: null, error: '' });
 export const TEAM_INPUT_MOCKS = {
+  '../lib/legacyDeal.js': { __esModule: true, ...legacyDeal },
+  './legacyDeal.js': { __esModule: true, ...legacyDeal },
   '../lib/submissions.js': {
     __esModule: true,
     INPUT_ROLES: ['realtor', 'reviewer', 'lender'],

@@ -4,6 +4,7 @@ import { useDealModel } from '../lib/useDealModel.js';
 import { supabase } from '../lib/supabase.js';
 import { buildProformaSheetData } from '../lib/proformaSheet.js';
 import { buildProformaTables } from '../lib/proformaTables.js';
+import { isLegacyDeal } from '../lib/legacyDeal.js';
 
 const SHEET_BASE = 'https://docs.google.com/spreadsheets/d/1_hiNc_I6LOdqLjUpn5RK0DM8SGvU-AcZhaaN-PLJP_M';
 
@@ -27,22 +28,26 @@ function SheetTable({ title, columns = ['Amount'], rows }) {
   );
 }
 
-export function NativeProformaSheet({ base, plan, offer, bridgeOffer, guide, comps, role = 'owner' }) {
+export function NativeProformaSheet({ deal = null, dealSlug = null, base, plan, offer, bridgeOffer, guide, comps, role = 'owner' }) {
+  const dealRef = deal || dealSlug;
+  const legacy = isLegacyDeal(dealRef);
   const showSellerTab = role === 'owner';
   const tabs = showSellerTab ? [['1a', 'Plan 1A'], ['1b', 'Plan 1B'], ['comps', 'Rent Comps']] : [['1a', 'Plan 1A'], ['comps', 'Rent Comps']];
   const [rawTab, setTab] = useState('1a');
   const tab = !showSellerTab && rawTab === '1b' ? '1a' : rawTab;
   const id = useId();
-  const data = buildProformaSheetData({ base, plan, offer, bridgeOffer, guide, comps, role });
-  const view = buildProformaTables(data, tab, base);
+  const data = buildProformaSheetData({ deal: dealRef, base, plan, offer, bridgeOffer, guide, comps, role });
+  const view = buildProformaTables(data, tab, base, dealRef);
   return (
     <div className="min-w-0 space-y-4" data-native-proforma>
       <Card>
-        <CardTitle aside={<InfoTip label="Proforma sheet info" lines={['Live numbers from this deal (view-only). Open in Google Sheets to make your own editable copy.']} />}>Proforma sheet</CardTitle>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <a href={`${SHEET_BASE}/edit?usp=sharing`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">Open in Google Sheets</a>
-          <a href={`${SHEET_BASE}/copy`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-ink px-4 py-2 text-sm font-medium text-ink hover:bg-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">Make a copy</a>
-        </div>
+        <CardTitle aside={<InfoTip label="Proforma sheet info" lines={[legacy ? 'Live numbers from this deal (view-only). Open in Google Sheets to make your own editable copy.' : 'Live numbers from this deal (view-only).']} />}>Proforma sheet</CardTitle>
+        {legacy && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <a href={`${SHEET_BASE}/edit?usp=sharing`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">Open in Google Sheets</a>
+            <a href={`${SHEET_BASE}/copy`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-ink px-4 py-2 text-sm font-medium text-ink hover:bg-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">Make a copy</a>
+          </div>
+        )}
       </Card>
       <div role="tablist" aria-label="Proforma worksheets" className={`grid ${tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
         {tabs.map(([key, label]) => (
@@ -86,5 +91,5 @@ export default function ProformaSheetView({ deal, role, preview = false, base: a
   const primaryOffer = wrapOffer || bridgeOffer || model.offers[0] || null;
   const guide = activeGuide || model.liveGuide || sharedGuide || primaryOffer?.seller_summary?.guide || wrapOffer?.seller_summary?.guide;
   if (!primaryOffer) return <Card><CardTitle>Proforma sheet</CardTitle><p role="status">Plan 1A has not been shared with this role.</p></Card>;
-  return <NativeProformaSheet base={activeBase || model.base} plan={model.plan} offer={wrapOffer || primaryOffer} bridgeOffer={bridgeOffer} guide={guide} comps={model.comps} role={role} />;
+  return <NativeProformaSheet deal={deal} base={activeBase || model.base} plan={model.plan} offer={wrapOffer || primaryOffer} bridgeOffer={bridgeOffer} guide={guide} comps={model.comps} role={role} />;
 }

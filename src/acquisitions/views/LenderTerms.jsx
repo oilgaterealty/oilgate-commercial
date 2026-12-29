@@ -9,6 +9,7 @@ const GlossaryText = _GlossaryText || (({ text }) => text ?? null);
 import { BASE_DEFAULTS, computeOpex, money, resolveCanonicalLaundry, resolveCanonicalOpex, resolveCapRate, resolveHoldMonths } from '../lib/dealmath.js';
 import { buildLenderPackage, computeTermsOutcome, LENDER_LENSES, moneyCents } from '../lib/lenderModel.js';
 import { buyerName, saveOrRenew } from '../lib/submissions.js';
+import { isLegacyDeal } from '../lib/legacyDeal.js';
 
 
 export const LENDER_PROGRAMS = {
@@ -832,6 +833,9 @@ export default function LenderTerms({
     }
   };
 
+  const legacy = isLegacyDeal(deal);
+  const badgeTitle = legacy ? '23 & 27 Charlotte' : (String(deal?.title || deal?.address || '').trim() || 'Subject property');
+
   const summaryBadge = program === 'private'
     ? `${money(pkg.privatePool.totalFunds)} pool · ${money(pkg.minParticipation)} min`
     : program === 'dscr'
@@ -869,7 +873,7 @@ export default function LenderTerms({
             </div>
           )}
           <span className="rounded-full bg-paper px-3 py-1 text-xs font-medium text-ink">
-            {deal?.title || 'Subject property'} · {pkg.units} units · {summaryBadge}
+            {badgeTitle} · {pkg.units} units · {summaryBadge}
           </span>
         </div>
 
@@ -986,24 +990,26 @@ export default function LenderTerms({
               >
                 <span className="flex items-center gap-1.5">
                   <span aria-hidden="true">{extrasOpen.collateral ? '▴' : '▾'}</span>
-                  <span>Collateral &amp; optional terms</span>
+                  <span>{legacy ? 'Collateral & optional terms' : 'Optional terms'}</span>
                 </span>
                 <span className="font-medium normal-case text-ink">
-                  {values[COLLATERAL_QUESTION.label] || 'Optional'}
+                  {(legacy && values[COLLATERAL_QUESTION.label]) || 'Optional'}
                 </span>
               </button>
               {extrasOpen.collateral && (
                 <div className="mt-2.5 space-y-3 border-t border-line pt-2.5">
-                  <div className="space-y-1.5">
-                    <div className="text-sm font-medium text-ink">{COLLATERAL_QUESTION.prompt}</div>
-                    <ChoicePills
-                      label={COLLATERAL_QUESTION.prompt}
-                      choices={COLLATERAL_QUESTION.choices}
-                      value={values[COLLATERAL_QUESTION.label] || ''}
-                      preview={preview}
-                      onSelect={(next) => setAnswer(COLLATERAL_QUESTION.label, next)}
-                    />
-                  </div>
+                  {legacy && (
+                    <div className="space-y-1.5">
+                      <div className="text-sm font-medium text-ink">{COLLATERAL_QUESTION.prompt}</div>
+                      <ChoicePills
+                        label={COLLATERAL_QUESTION.prompt}
+                        choices={COLLATERAL_QUESTION.choices}
+                        value={values[COLLATERAL_QUESTION.label] || ''}
+                        preview={preview}
+                        onSelect={(next) => setAnswer(COLLATERAL_QUESTION.label, next)}
+                      />
+                    </div>
+                  )}
                   <div className={`grid gap-3 ${visibleOptionalFields.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
                     {visibleOptionalFields.map((opt) => (
                       <div key={opt.key} className="space-y-1.5">

@@ -49,7 +49,29 @@ test('Seller never imports private pay modules and bundle guard covers all ident
 });
 
 import { REALTOR_ACQUISITION_OPTIONS, saveRealtorAcquisitionPay } from '../src/acquisitions/lib/realtorPaySelection.js';
-import { computeOffMarketMonths } from '../src/acquisitions/lib/realtorFee.js';
+import { computeOffMarketMonths, resolveRealtorFee, resolveRealtorLeaseUp } from '../src/acquisitions/lib/realtorFee.js';
+import { createRequire } from 'node:module';
+import * as React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { transformSync } from 'esbuild';
+import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+
+const require = createRequire(import.meta.url);
+const jsxRuntime = require('react/jsx-runtime');
+
+function loadView(file, mocks) {
+  const allMocks = { ...TEAM_INPUT_MOCKS, ...mocks };
+  const code = transformSync(read(file), { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
+  const mod = { exports: {} };
+  const localRequire = (spec) => {
+    if (spec === 'react') return React;
+    if (spec === 'react/jsx-runtime') return jsxRuntime;
+    if (spec in allMocks) return allMocks[spec];
+    return { __esModule: true, default: () => null };
+  };
+  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
+  return mod.exports;
+}
 
 test('acquisition Option A ($10,000 refi) and Option B ($8,250 closing) persist under Owner lock and auto-increment off-market months from 2026-04-01', async () => {
   assert.deepEqual(REALTOR_ACQUISITION_OPTIONS.map((o) => [o.id, o.timing, o.amount]), [
@@ -74,5 +96,110 @@ test('acquisition Option A ($10,000 refi) and Option B ($8,250 closing) persist 
   assert.doesNotMatch(sql0051, /'seller'\s*\)\s*;\s*grant|\bto anon\b/i);
   for (const word of ['REALTOR_ACQUISITION_OPTIONS', 'acquisition_option', 'option_a_refi', 'option_b_closing']) {
     assert.ok(read('scripts/check-realtor-bundles.mjs').includes(word), 'bundle check includes ' + word);
+  }
+});
+
+test('OwnerRealtorPayCard Lock/Unlock button stays enabled when error is set', () => {
+  const ownerMod = loadView('src/acquisitions/views/Owner.jsx', {
+    '../components/Shell.jsx': {
+      Card: ({ children }) => React.createElement('section', null, children),
+      CardTitle: ({ children }) => React.createElement('h2', null, children),
+      Button: ({ children, ...p }) => React.createElement('button', p, children),
+      Field: () => null,
+      Empty: () => null,
+      InfoTip: () => null,
+      JumpNav: () => null,
+      OverlayTrigger: ({ children }) => React.createElement('span', null, children),
+    },
+    '../lib/realtorPaySelection.js': { REALTOR_ACQUISITION_OPTIONS, REALTOR_PAY_OPTIONS },
+    '../lib/signinActivity.js': {
+      annotateSignins: () => [],
+      formatPhoenixDate: (s) => s || '',
+      formatPhoenixDateTime: (s) => s || '',
+      isTestAccount: () => false,
+      resolveMemberSigninStatus: () => '',
+      signinActionLabel: () => '',
+      signinRoleLabel: () => '',
+    },
+  });
+
+  const errHtml = renderToStaticMarkup(React.createElement(ownerMod.OwnerRealtorPayCard, {
+    selection: { lease_up_option: 'option_1_bonus', locked: false },
+    loading: false,
+    busy: false,
+    error: 'Could not save. Please try again.',
+  }));
+  const lockBtn = errHtml.match(/<button[^>]*data-owner-realtor-pay-lock[^>]*>/);
+  assert.ok(lockBtn, 'expected Lock/Unlock button');
+  assert.doesNotMatch(lockBtn[0], /\sdisabled(?:=|\s|>)/, 'Lock/Unlock button must stay enabled on save error');
+  assert.match(errHtml, /role="alert"[^>]*>Could not save\. Please try again\.</);
+
+  const busyHtml = renderToStaticMarkup(React.createElement(ownerMod.OwnerRealtorPayCard, {
+    selection: { lease_up_option: 'option_1_bonus', locked: false },
+    loading: false,
+    busy: true,
+    error: '',
+  }));
+  const busyBtn = busyHtml.match(/<button[^>]*data-owner-realtor-pay-lock[^>]*>/);
+  assert.match(busyBtn[0], /\sdisabled(?:=|\s|>)/, 'Lock/Unlock button must stay disabled while busy');
+});
+
+test('RealtorPayCard acquisition and lease-up option buttons stay enabled when error is set', () => {
+  const realtorMod = loadView('src/acquisitions/views/Realtor.jsx', {
+    '../components/Shell.jsx': {
+      Card: ({ children }) => React.createElement('section', null, children),
+      Empty: () => null,
+      JumpNav: () => null,
+      OverlayTrigger: ({ children }) => React.createElement('span', null, children),
+      useSectionScroll: () => ({ activeSection: 'overview', jumpTo: () => {} }),
+    },
+    '../lib/dealmath.js': { money: (n) => `$${Number(n || 0).toLocaleString('en-US')}` },
+    '../lib/realtorFee.js': {
+      DEFAULT_TRACKING_SINCE: '2026-04-01',
+      computeOffMarketMonths,
+      resolveRealtorFee,
+      resolveRealtorLeaseUp,
+    },
+    '../lib/realtorPaySelection.js': {
+      REALTOR_ACQUISITION_OPTIONS,
+      REALTOR_PAY_OPTIONS,
+      canSelectRealtorPay,
+    },
+    '../lib/signinActivity.js': { formatPhoenixDateTime: (s) => s || '' },
+  });
+
+  const html = renderToStaticMarkup(React.createElement(realtorMod.RealtorPayCard, {
+    base: { purchasePrice: 275000 },
+    dealId: 'deal-1',
+    loading: false,
+    busy: false,
+    selection: { lease_up_option: 'option_1_bonus', acquisition_option: 'option_a_refi', locked: false },
+    error: 'Could not save. Please try again.',
+  }));
+
+  const acqButtons = html.match(/<button[^>]*data-realtor-acq-option[^>]*>/g) || [];
+  const payButtons = html.match(/<button[^>]*data-realtor-pay-option[^>]*>/g) || [];
+  assert.equal(acqButtons.length, 2, 'expected 2 acquisition option buttons');
+  assert.equal(payButtons.length, 2, 'expected 2 lease-up option buttons');
+  for (const btn of [...acqButtons, ...payButtons]) {
+    assert.doesNotMatch(btn, /\sdisabled(?:=|\s|>)/, 'pay option buttons must stay enabled when error is set');
+  }
+  assert.match(html, /role="alert"[^>]*>Could not save\. Please try again\.</);
+
+  const lockedHtml = renderToStaticMarkup(React.createElement(realtorMod.RealtorPayCard, {
+    base: { purchasePrice: 275000 },
+    dealId: 'deal-1',
+    loading: false,
+    busy: false,
+    selection: { lease_up_option: 'option_1_bonus', acquisition_option: 'option_a_refi', locked: true, locked_at: '2026-12-01T12:00:00Z' },
+    error: 'Could not save. Please try again.',
+  }));
+  const lockedButtons = [
+    ...(lockedHtml.match(/<button[^>]*data-realtor-acq-option[^>]*>/g) || []),
+    ...(lockedHtml.match(/<button[^>]*data-realtor-pay-option[^>]*>/g) || []),
+  ];
+  assert.equal(lockedButtons.length, 4);
+  for (const btn of lockedButtons) {
+    assert.match(btn, /\sdisabled(?:=|\s|>)/, 'locked selection must keep pay option buttons disabled');
   }
 });

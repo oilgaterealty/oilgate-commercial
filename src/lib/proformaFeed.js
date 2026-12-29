@@ -2,11 +2,13 @@
 // Bundled into supabase/functions/proforma-feed by scripts/build-proforma-feed.mjs.
 import { buildProformaSheetData } from '../acquisitions/lib/proformaSheet.js';
 import { buildProformaTables, proformaTabGrid, cash, pct } from '../acquisitions/lib/proformaTables.js';
+import { LEGACY_DEAL_SLUG } from './legacyDeal.js';
 
 export const PROFORMA_SHEET_TABS = ['Mobile Summary', 'Plan 1A — Bridge Loan', 'Plan 1B — Seller Financing', 'Rent Comp Analysis', 'Deal Inputs'];
 
 // rows: { base, planValue (settings text or object), offers, comps }
-export function buildProformaFeed({ base = {}, planValue = null, offers = [], comps = [], title = '23-27 Charlotte St' } = {}, now = new Date()) {
+export function buildProformaFeed({ base = {}, planValue = null, offers = [], comps = [], title = '23-27 Charlotte St', deal = null, slug = null } = {}, now = new Date()) {
+  const dealRef = deal || slug || LEGACY_DEAL_SLUG;
   const plan = typeof planValue === 'string' ? JSON.parse(planValue) : planValue;
   const list = Array.isArray(offers) ? offers : [];
   const wrapOffer = list.find((o) => o.structure === 'wrap') || null;
@@ -14,10 +16,10 @@ export function buildProformaFeed({ base = {}, planValue = null, offers = [], co
   const primaryOffer = wrapOffer || bridgeOffer || list[0] || null;
   const lead = list.find((o) => o.is_lead) || list[0] || null;
   const guide = lead?.seller_summary?.guide || list.find((o) => o.structure === 'wrap' && o.seller_summary?.guide)?.seller_summary?.guide || null;
-  const data = buildProformaSheetData({ base, plan, offer: primaryOffer, bridgeOffer, guide, comps, role: 'owner' });
-  const v1a = buildProformaTables(data, '1a', base);
-  const v1b = buildProformaTables(data, '1b', base);
-  const vComps = buildProformaTables(data, 'comps', base);
+  const data = buildProformaSheetData({ deal: dealRef, base, plan, offer: primaryOffer, bridgeOffer, guide, comps, role: 'owner' });
+  const v1a = buildProformaTables(data, '1a', base, dealRef);
+  const v1b = buildProformaTables(data, '1b', base, dealRef);
+  const vComps = buildProformaTables(data, 'comps', base, dealRef);
   const s = data.snapshot;
   const m1a = s.plan1A.metrics;
   const m1b = s.plan1B.metrics;

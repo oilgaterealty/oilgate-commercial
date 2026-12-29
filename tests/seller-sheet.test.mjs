@@ -10,6 +10,7 @@ import { buildProformaTables, proformaTabGrid } from '../src/acquisitions/lib/pr
 import { buildDealSnapshot } from '../src/acquisitions/lib/dealSnapshot.js';
 import { buildLeadGuide } from '../src/acquisitions/lib/dealplan.js';
 import { money } from '../src/acquisitions/lib/dealmath.js';
+import * as legacyDeal from '../src/acquisitions/lib/legacyDeal.js';
 
 const base = { units: 10, rent: 1000, valueCapRate: 9, refiRate: 7.5, refiYears: 30, refiLtv: 75, refiDscr: 1.25, refiFeesFlat: 15000, realtorFeeAmount: 10000, opex: { taxesAnnual: 13544, insuranceAnnual: 6500, waterSewerTrashAnnual: 12000, commonAreaUtilitiesAnnual: 1800, wifiAnnual: 1140, camerasAnnual: 200, mgmtHelpAnnual: 1200, repairsMaintPct: 8, reservesPerUnitAnnual: 450, snowLawnAnnual: 3000, rentalRegPerUnitAnnual: 15, pestControlAnnual: 0, turnoverAnnual: 0, legalAccountingAnnual: 0, vacancyPct: 5, wifiRentAddPerUnit: 30, waterBillBackPct: 75, capRate: 9 } };
 const plan = { units: Array.from({ length: 10 }, (_, i) => ({ id: String(i + 1), rehab: i === 8 ? 0 : 8000, ready: 0, occupied: i === 8 })), costs: [{ label: 'Speed Queen laundry', group: 'laundry', cost: 16390 }, { label: 'Building setup', group: 'systems', cost: 32050 }], contingency: 20000, refiMonth: 12 };
@@ -23,10 +24,11 @@ test('Sheet renders native financial tables and both safe external links without
     '../lib/proformaSheet.js': { buildProformaSheetData, rentCompBenchmarks: [] },
     '../lib/proformaTables.js': { buildProformaTables },
     '../lib/dealmath.js': { money },
+    '../lib/legacyDeal.js': legacyDeal,
     '../lib/useDealModel.js': {},
     '../lib/supabase.js': {},
   });
-  const html = renderToStaticMarkup(React.createElement(mod.NativeProformaSheet, input));
+  const html = renderToStaticMarkup(React.createElement(mod.NativeProformaSheet, { ...input, dealSlug: legacyDeal.LEGACY_DEAL_SLUG }));
   const base = 'https://docs.google.com/spreadsheets/d/1_hiNc_I6LOdqLjUpn5RK0DM8SGvU-AcZhaaN-PLJP_M';
   assert.doesNotMatch(html, /<iframe/);
   assert.ok(html.includes(`href="${base}/edit?usp=sharing"`));
@@ -42,10 +44,11 @@ test('Sheet shows the seller ask as a low-profile row under purchase price only 
     '../lib/proformaSheet.js': { buildProformaSheetData, rentCompBenchmarks: [] },
     '../lib/proformaTables.js': { buildProformaTables },
     '../lib/dealmath.js': { money },
+    '../lib/legacyDeal.js': legacyDeal,
     '../lib/useDealModel.js': {},
     '../lib/supabase.js': {},
   });
-  const withAsk = renderToStaticMarkup(React.createElement(mod.NativeProformaSheet, { ...input, base: { ...base, askPrice: 600000 }, role: 'reviewer' }));
+  const withAsk = renderToStaticMarkup(React.createElement(mod.NativeProformaSheet, { ...input, dealSlug: legacyDeal.LEGACY_DEAL_SLUG, base: { ...base, askPrice: 600000 }, role: 'reviewer' }));
   const at = withAsk.indexOf('Purchase price');
   const askAt = withAsk.indexOf('Seller’s ask · secondhand, not confirmed');
   assert.ok(at > -1 && askAt > at, 'ask row sits after purchase price');

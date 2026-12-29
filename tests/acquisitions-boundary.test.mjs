@@ -136,7 +136,7 @@ test('Non-default deal renders cleanly with zero hardcoded deal-specific fallbac
   const combined = `${leadHtml}\n${buyoutHtml}\n${sheetHtml}`;
   assert.match(buyoutHtml, /Sample Bank/);
   assert.match(buyoutHtml, /\$480,000/);
-  assert.match(leadHtml, /All included parcels/);
+  assert.doesNotMatch(leadHtml, /Parcels included/);
   assert.match(sheetHtml, /16/);
 
   // Zero hardcoded fallback unit counts or 7-digit parcel IDs from another property

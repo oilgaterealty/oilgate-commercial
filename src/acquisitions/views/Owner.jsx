@@ -41,10 +41,10 @@ export function OwnerRealtorPayCard({ selection = null, loading = false, busy = 
   return <div data-owner-realtor-pay className="mt-4"><Card>
     <CardTitle>Realtor pay selection</CardTitle>
     <p>{loading ? 'Loading selection…' : option?.label || 'No option selected yet'}</p>
-    {selection?.selected_at && <p className="mt-2 text-sm">{selection.selected_by_name || selection.selected_by_email || 'Realtor'} · <time dateTime={selection.selected_at}>{formatPhoenixDateTime(selection.selected_at)}</time></p>}
+    {selection?.selected_at && <p className="mt-2 text-sm">{selection.selected_by_name || selection.selected_by_email || 'Assigned realtor'} · <time dateTime={selection.selected_at}>{formatPhoenixDateTime(selection.selected_at)}</time></p>}
     <p role="status" className="mt-2 font-semibold">{selection?.locked ? `Locked · ${formatPhoenixDateTime(selection.locked_at)}` : 'Unlocked — realtor can change'}</p>
     {error && <p role="alert">{error}</p>}
-    <Button data-owner-realtor-pay-lock disabled={loading || busy || Boolean(error)} onClick={onLock}>{busy ? 'Saving…' : selection?.locked ? 'Unlock' : 'Lock'}</Button>
+    <Button data-owner-realtor-pay-lock disabled={loading || busy} onClick={onLock}>{busy ? 'Saving…' : selection?.locked ? 'Unlock' : 'Lock'}</Button>
   </Card></div>;
 }
 
@@ -406,12 +406,13 @@ export function People({ deal }) {
   );
 }
 
-function OpenViewerLink({ deal }) {
+export function OpenViewerLink({ deal }) {
   const host = useAcquisitionsHost();
   const [links, setLinks] = useState(null);
   const [views, setViews] = useState([]);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState('');
 
   const load = async () => {
     const { data: linkRows } = await supabase
@@ -439,6 +440,7 @@ function OpenViewerLink({ deal }) {
     if (busy) return;
     setBusy(true);
     setCopied(false);
+    setCopyError('');
     await supabase.rpc('commercial_open_link_create', { p_deal: deal.id });
     await load();
     setBusy(false);
@@ -448,15 +450,27 @@ function OpenViewerLink({ deal }) {
     if (!activeLink || busy || !window.confirm('Turn off the open viewer link? Anyone holding it loses access now.')) return;
     setBusy(true);
     setCopied(false);
+    setCopyError('');
     await supabase.rpc('commercial_open_link_revoke', { p_id: activeLink.id });
     await load();
     setBusy(false);
   };
 
-  const copyLink = () => {
+  const copyLink = async () => {
     if (!activeLink) return;
-    navigator.clipboard?.writeText(host.openViewerUrl(deal.slug, activeLink.token));
-    setCopied(true);
+    setCopyError('');
+    if (typeof navigator === 'undefined' || typeof navigator.clipboard?.writeText !== 'function') {
+      setCopied(false);
+      setCopyError('Could not copy link. Please try again.');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(host.openViewerUrl(deal.slug, activeLink.token));
+      setCopied(true);
+    } catch {
+      setCopied(false);
+      setCopyError('Could not copy link. Please try again.');
+    }
   };
 
   return (
@@ -465,24 +479,27 @@ function OpenViewerLink({ deal }) {
       {links === null ? (
         <Skeleton label="Loading open viewer link" lines={2} />
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <OverlayTrigger lines={[lastViewed ? `Last viewed ${when(lastViewed)}` : 'No views yet']}>
-              <span className="rounded-full bg-warm-soft px-3 py-1 text-xs font-medium text-ink">
-                {totalViews} {totalViews === 1 ? 'view' : 'views'} · {uniqueVisitors} unique
-              </span>
-            </OverlayTrigger>
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <OverlayTrigger lines={[lastViewed ? `Last viewed ${when(lastViewed)}` : 'No views yet']}>
+                <span className="rounded-full bg-warm-soft px-3 py-1 text-xs font-medium text-ink">
+                  {totalViews} {totalViews === 1 ? 'view' : 'views'} · {uniqueVisitors} unique
+                </span>
+              </OverlayTrigger>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {activeLink && (
+                <>
+                  <Button type="button" disabled={busy} onClick={copyLink}>{copied ? 'Copied' : 'Copy link'}</Button>
+                  <Button type="button" kind="secondary" disabled={busy} onClick={revokeLink}>Revoke</Button>
+                </>
+              )}
+              <Button type="button" kind={activeLink ? 'secondary' : 'primary'} disabled={busy} onClick={createLink}>New link</Button>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {activeLink && (
-              <>
-                <Button type="button" disabled={busy} onClick={copyLink}>{copied ? 'Copied' : 'Copy link'}</Button>
-                <Button type="button" kind="secondary" disabled={busy} onClick={revokeLink}>Revoke</Button>
-              </>
-            )}
-            <Button type="button" kind={activeLink ? 'secondary' : 'primary'} disabled={busy} onClick={createLink}>New link</Button>
-          </div>
-        </div>
+          {copyError && <p role="alert" className="mt-2 text-sm text-red-700">{copyError}</p>}
+        </>
       )}
     </Card>
   );

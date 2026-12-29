@@ -243,7 +243,7 @@ test('lease-up pay: exact Charlotte options, capped units, pure helper and no se
     units: 10, standardPerUnit: 500, moveIn: 250, thirdMonth: 250,
     bonusPerUnit: 600, standardMax: 5000, bonusMax: 6000, combinedMax: 16000,
   });
-  assert.equal(resolveRealtorLeaseUp(base, 20).units, 10);
+  assert.equal(resolveRealtorLeaseUp(base, 20).units, 20);
   assert.equal(resolveRealtorLeaseUp(base, -1).units, 0);
   assert.equal(resolveRealtorLeaseUp({ rent: 1250, realtorFeeAmount: 12000 }, 4).combinedMax, 14900);
   assert.deepEqual(base, before);

@@ -247,7 +247,7 @@ test('Phone-first cleanup structural guards across all 15 items', () => {
 
   // 13: Realtor hides Tenants section (code kept for direct route) and Messages hides "(Buyer sees it)" for realtor
   const realtorSrc = read('src/acquisitions/views/Realtor.jsx');
-  assert.match(realtorSrc, /tab === 'tenants' && <Tenants/);
+  assert.match(realtorSrc, /panel === 'tenants' && <Tenants/);
   assert.doesNotMatch(realtorSrc.slice(realtorSrc.indexOf('const SECTIONS ='), realtorSrc.indexOf('];', realtorSrc.indexOf('const SECTIONS ='))), /tenants/);
   const msgSrc = read('src/acquisitions/components/Messages.jsx');
   assert.doesNotMatch(msgSrc.slice(msgSrc.indexOf('function slotLabel'), msgSrc.indexOf("if (k === 'realtor' && role === 'lender')")), /sees it/);

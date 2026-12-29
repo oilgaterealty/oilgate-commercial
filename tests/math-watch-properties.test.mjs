@@ -15,7 +15,7 @@ test('lease-up split conserves pay and maxima track rent, units and refi amount'
   fc.assert(fc.property(fc.integer({ min: 0, max: 10000 }), fc.integer({ min: -5, max: 30 }), fc.integer({ min: 0, max: 50000 }), (rent, units, refiAmount) => {
     const base = { rent, realtorFeeAmount: refiAmount, realtorFeeTiming: 'closing' };
     const pay = resolveRealtorLeaseUp(base, units);
-    assert.equal(pay.units, Math.min(10, Math.max(0, units)));
+    assert.equal(pay.units, Math.max(0, units));
     assert.equal(pay.standardPerUnit, Math.round(rent / 2));
     assert.equal(pay.moveIn + pay.thirdMonth, pay.standardPerUnit);
     assert.ok(Math.abs(pay.moveIn - pay.thirdMonth) <= 1);

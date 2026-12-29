@@ -283,6 +283,8 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
     files: 'deal-room',
     messages: 'deal-room',
     'city-records': 'deal-room',
+    input: 'deal-room',
+    'your-input': 'deal-room',
     photos: 'overview',
   });
 
@@ -469,7 +471,7 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
                 </Card>
 
                 {revCompare && (
-                  <OverviewCompareCard compare={revCompare} bridgeOnly offerHref={`${root}/offers`} offerLabel="Open the offer" onOpenOffers={() => jumpTo('offers', root)} />
+                  <OverviewCompareCard compare={revCompare} bridgeOnly offerHref={`${basePath}/offers`} offerLabel="Open the offer" onOpenOffers={() => jumpTo('offers', basePath)} />
                 )}
                 {activeGuide?.costSummary ? (
                   <CostSummary summary={activeGuide.costSummary} />
@@ -484,7 +486,7 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
                   </OverviewCollapsibleCard>
                 )}
                 {overviewSteps.length > 0 && (
-                  <OverviewPlanStepsCard steps={overviewSteps} planHref={`${root}/offers`} planLabel="Open the offer" onOpenPlan={() => jumpTo('offers', root)} />
+                  <OverviewPlanStepsCard steps={overviewSteps} planHref={`${basePath}/offers`} planLabel="Open the offer" onOpenPlan={() => jumpTo('offers', basePath)} />
                 )}
               </>
             )}

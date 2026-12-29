@@ -834,3 +834,155 @@ test('request access never offers Viewer: the view link is public', async () => 
   const { REQUEST_ROLES } = await import('../src/lib/requestRoles.js');
   assert.deepEqual(REQUEST_ROLES.map(([k]) => k).sort(), ['lender', 'reviewer']);
 });
+
+function renderOpenViewerLinkHarness({ activeToken = 't'.repeat(32) } = {}) {
+  const state = [];
+  let cursor = 0;
+  const statefulReact = {
+    ...React,
+    useState(init) {
+      const idx = cursor++;
+      if (!(idx in state)) {
+        state[idx] = typeof init === 'function' ? init() : init;
+      }
+      return [
+        state[idx],
+        (next) => {
+          state[idx] = typeof next === 'function' ? next(state[idx]) : next;
+        },
+      ];
+    },
+    useEffect() {},
+  };
+
+  const ownerMocks = {
+    '../lib/openViewer.js': { summarizeOpenViews },
+    '../lib/site.js': {
+      SITE_KIND: '',
+      canAccessCityRecords: () => false,
+      memberPageUrl: () => '',
+      openViewerUrl,
+      roleLinkUrl: () => '',
+    },
+    '../lib/format.js': { when: () => '', roleLabel: () => '' },
+    '../lib/supabase.js': {
+      supabase: {
+        from: () => ({ select: () => ({ eq: () => ({ order: async () => ({ data: [] }) }), in: () => ({ order: () => ({ limit: async () => ({ data: [] }) }) }) }) }),
+        rpc: async () => ({ data: null, error: null }),
+      },
+    },
+    '../components/Shell.jsx': {
+      Card: ({ children }) => React.createElement('section', null, children),
+      CardTitle: ({ children }) => React.createElement('h2', null, children),
+      Button: ({ children, ...p }) => React.createElement('button', p, children),
+      Field: () => null,
+      Empty: ({ children }) => React.createElement('p', null, children),
+      InfoTip: () => null,
+      JumpNav: () => null,
+      OverlayTrigger: ({ children }) => React.createElement('span', null, children),
+      Skeleton: () => null,
+    },
+    '../host.js': {
+      useAcquisitionsHost: () => ({ openViewerUrl }),
+      summarizeOpenViews,
+    },
+  };
+
+  const code = transformSync(read('src/acquisitions/views/Owner.jsx'), { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
+  const mod = { exports: {} };
+  const localRequire = (spec) => {
+    if (spec === 'react') return statefulReact;
+    if (spec === 'react/jsx-runtime') return jsxRuntime;
+    if (spec in TEAM_INPUT_MOCKS) return TEAM_INPUT_MOCKS[spec];
+    if (spec in ownerMocks) return ownerMocks[spec];
+    return { __esModule: true, default: () => null };
+  };
+  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
+
+  const deal = { id: 'deal-1', slug: 'example-deal' };
+  // Seed first render so state slots are initialized, then populate links with an active link.
+  cursor = 0;
+  mod.exports.OpenViewerLink({ deal });
+  state[0] = [{ id: 'link-1', token: activeToken, revoked_at: null }];
+
+  const render = () => {
+    cursor = 0;
+    return mod.exports.OpenViewerLink({ deal });
+  };
+
+  const findNodes = (node, pred, acc = []) => {
+    if (!node || typeof node !== 'object') return acc;
+    if (Array.isArray(node)) {
+      for (const child of node) findNodes(child, pred, acc);
+      return acc;
+    }
+    if (pred(node)) acc.push(node);
+    if (node.props && 'children' in node.props) findNodes(node.props.children, pred, acc);
+    return acc;
+  };
+
+  const findCopyButton = (tree) => findNodes(tree, (n) => typeof n.props?.onClick === 'function' && (n.props.children === 'Copy link' || n.props.children === 'Copied'))[0];
+  const findAlerts = (tree) => findNodes(tree, (n) => n.props?.role === 'alert');
+
+  return { render, findCopyButton, findAlerts, activeToken, deal };
+}
+
+async function withMockNavigator(mockNav, fn) {
+  const prev = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: mockNav, configurable: true, writable: true });
+  try {
+    return await fn();
+  } finally {
+    if (prev) Object.defineProperty(globalThis, 'navigator', prev);
+    else delete globalThis.navigator;
+  }
+}
+
+test('OpenViewerLink copyLink keeps Copy link label and shows inline alert when clipboard rejects or is missing', async () => {
+  // Case 1: writeText rejects
+  const h1 = renderOpenViewerLinkHarness();
+  await withMockNavigator({ clipboard: { writeText: async () => { throw new Error('denied'); } } }, async () => {
+    const before = h1.render();
+    const btn = h1.findCopyButton(before);
+    assert.ok(btn, 'expected Copy link button');
+    assert.equal(btn.props.children, 'Copy link');
+    await btn.props.onClick();
+
+    const after = h1.render();
+    assert.equal(h1.findCopyButton(after).props.children, 'Copy link');
+    const alerts = h1.findAlerts(after);
+    assert.equal(alerts.length, 1, 'expected inline role="alert" when clipboard write rejects');
+    assert.ok(String(alerts[0].props.children).trim().length > 0);
+  });
+
+  // Case 2: navigator.clipboard is missing
+  const h2 = renderOpenViewerLinkHarness();
+  await withMockNavigator({}, async () => {
+    const before = h2.render();
+    const btn = h2.findCopyButton(before);
+    assert.equal(btn.props.children, 'Copy link');
+    await btn.props.onClick();
+
+    const after = h2.render();
+    assert.equal(h2.findCopyButton(after).props.children, 'Copy link');
+    const alerts = h2.findAlerts(after);
+    assert.equal(alerts.length, 1, 'expected inline role="alert" when navigator.clipboard is missing');
+    assert.ok(String(alerts[0].props.children).trim().length > 0);
+  });
+});
+
+test('OpenViewerLink copyLink updates to Copied with no error alert when clipboard write resolves', async () => {
+  const h = renderOpenViewerLinkHarness();
+  const written = [];
+  await withMockNavigator({ clipboard: { writeText: async (text) => { written.push(text); } } }, async () => {
+    const before = h.render();
+    const btn = h.findCopyButton(before);
+    assert.equal(btn.props.children, 'Copy link');
+    await btn.props.onClick();
+
+    assert.deepEqual(written, [openViewerUrl(h.deal.slug, h.activeToken)]);
+    const after = h.render();
+    assert.equal(h.findCopyButton(after).props.children, 'Copied');
+    assert.equal(h.findAlerts(after).length, 0);
+  });
+});

@@ -2,6 +2,7 @@
 // so both always show the same lines and the same numbers. Pure: no React, no network.
 import { money } from './dealmath.js';
 import { rentCompBenchmarks } from './proformaSheet.js';
+import { isLegacyDeal } from './legacyDeal.js';
 
 export const pct = (n) => (Number.isFinite(n) ? `${n.toFixed(1)}%` : '—');
 export const cash = (n) => (Number.isFinite(n) ? money(n) : 'Not itemized');
@@ -9,32 +10,50 @@ const row = (label, value, total = false) => ({ label, values: [value], total })
 const annualRow = (label, annual, total = false) => ({ label, values: [cash(annual / 12), cash(annual)], total });
 
 // tab: '1a' (Plan 1A bridge), '1b' (Plan 1B seller financing) or 'comps'.
-export function buildProformaTables(data, tab, base = {}) {
+export function buildProformaTables(data, tab, base = {}, dealOrSlug = null) {
   if (tab === 'comps') {
-    const subjectTitle = data.dealTitle ? `Subject · ${data.dealTitle}` : 'Subject property';
-    const subjectRows = [row('Base rent / unit / month', cash(data.rent))];
-    if (Number(data.listedSf) > 0 || Number(data.measuredSf) > 0) {
-      const sfParts = [
-        Number(data.listedSf) > 0 ? `~${data.listedSf} SF listed` : null,
-        Number(data.measuredSf) > 0 ? `~${data.measuredSf} SF measured` : null,
-      ].filter(Boolean);
-      const rateParts = [
-        Number(data.listedSf) > 0 ? `$${(data.rent / data.listedSf).toFixed(2)} listed` : null,
-        Number(data.measuredSf) > 0 ? `$${(data.rent / data.measuredSf).toFixed(2)} measured` : null,
-      ].filter(Boolean);
-      subjectRows.push(
-        row('Average unit size', sfParts.join(' · ')),
-        row('Subject base rent / SF', rateParts.join(' · ')),
-      );
+    const legacy = dealOrSlug !== null && dealOrSlug !== undefined ? isLegacyDeal(dealOrSlug) : Boolean(data?.isLegacy);
+    if (legacy) {
+      return {
+        title: 'Highland Square rent comps',
+        intro: 'Comp survey from the linked workbook, retrieved November 30, 2026. These are survey benchmarks; the subject rent follows this deal’s live model.',
+        tables: [
+          { title: 'Comp summary', columns: ['Rent / mo', 'Rent / SF'], rows: rentCompBenchmarks.map((c) => ({ label: `${c.label} · ${c.count} comps`, values: [cash(c.rent), `$${c.perSf.toFixed(2)}`] })) },
+          { title: 'Subject · 23–27 Charlotte', columns: ['Amount'], rows: [
+            row('Base rent / unit / month', cash(data.rent)), row('Average unit size', '~675 SF listed · ~620 SF measured'), row('Subject base rent / SF', `$${(data.rent / 675).toFixed(2)} listed · $${(data.rent / 620).toFixed(2)} measured`),
+          ] },
+        ],
+        note: `At ${cash(data.rent)}/month, the subject’s base rent is ${data.rent < rentCompBenchmarks[0].rent ? 'below' : 'at or above'} the surveyed 2BR average of ${cash(rentCompBenchmarks[0].rent)}/month. Wi-Fi and water bill-back are separate. Unit size: the seller's listings show ~675 SF; Unit 8 measured ~620 SF on the Nov 23 walkthrough, and the other units are still unmeasured. Rent/SF benchmarks use only comps with reported square footage.`,
+      };
     }
+    const subjectLabel = data?.dealTitle || String(dealOrSlug?.title || dealOrSlug?.address || base?.title || '').trim() || 'Subject property';
+    const liveComps = Array.isArray(data?.comps) ? data.comps : [];
+    const compRows = liveComps.length
+      ? liveComps.map((c, idx) => {
+          const label = String(c?.label || c?.address || c?.title || `Comp ${idx + 1}`).trim();
+          const rentVal = Number(c?.rent ?? c?.monthly_rent);
+          const saleVal = Number(c?.sale_price);
+          const unitsVal = Number(c?.units);
+          const col1 = Number.isFinite(rentVal) && rentVal > 0
+            ? cash(rentVal)
+            : (Number.isFinite(saleVal) && saleVal > 0 ? cash(saleVal) : '—');
+          const col2 = Number.isFinite(Number(c?.perSf)) && Number(c.perSf) > 0
+            ? `$${Number(c.perSf).toFixed(2)}`
+            : (Number.isFinite(unitsVal) && unitsVal > 0 ? `${unitsVal} units` : '—');
+          return { label, values: [col1, col2] };
+        })
+      : [{ label: 'No rent comps added yet', values: ['—', '—'] }];
     return {
-      title: data.compsTitle || 'Rent comps',
-      intro: '',
+      title: 'Rent comps',
+      intro: 'Live comps and subject rent assumptions for this deal.',
       tables: [
-        { title: 'Comp summary', columns: ['Rent / mo', 'Rent / SF'], rows: rentCompBenchmarks.map((c) => ({ label: `${c.label} · ${c.count} comps`, values: [cash(c.rent), `$${c.perSf.toFixed(2)}`] })) },
-        { title: subjectTitle, columns: ['Amount'], rows: subjectRows },
+        { title: 'Comp summary', columns: ['Rent / Price', 'Details'], rows: compRows },
+        { title: `Subject · ${subjectLabel}`, columns: ['Amount'], rows: [
+          row('Base rent / unit / month', cash(data.rent)),
+          row('Residential units', `${data.units}`),
+        ] },
       ],
-      note: '',
+      note: 'Subject rent follows this deal’s live model.',
     };
   }
   const { snapshot: s, withContingency, calc, repairs } = data;

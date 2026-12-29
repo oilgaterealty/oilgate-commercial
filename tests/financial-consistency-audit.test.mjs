@@ -51,10 +51,12 @@ async function loadDealStoreMod(fakeSupabase = null) {
     .replace('./dealplan.js', '../src/acquisitions/lib/dealplan.js');
   const storeCode = transformSync(storeSrc, { loader: 'js', format: 'cjs' }).code;
   const dealplanMod = await import('../src/acquisitions/lib/dealplan.js');
+  const legacyDealMod = await import('../src/acquisitions/lib/legacyDeal.js');
   const storeMod = { exports: {} };
   new Function('module', 'exports', 'require', storeCode)(storeMod, storeMod.exports, (spec) => {
     if (spec === './supabase.js') return { supabase: fakeSupabase };
     if (spec === './dealplan.js') return dealplanMod;
+    if (spec === './legacyDeal.js') return legacyDealMod;
     return require(spec);
   });
   return storeMod.exports;
