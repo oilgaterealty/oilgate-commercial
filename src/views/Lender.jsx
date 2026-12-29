@@ -288,6 +288,8 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
     files: 'deal-room',
     messages: 'deal-room',
     'city-records': 'deal-room',
+    input: 'deal-room',
+    'your-input': 'deal-room',
     photos: 'overview',
   });
   const [lenderLens, setLenderLens] = useState(() => (LENDER_LENSES[initialLens] ? initialLens : 'bridge'));

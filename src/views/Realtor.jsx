@@ -143,10 +143,12 @@ const PANEL_ALIASES = {
   photos: 'photos',
   activity: 'activity',
   seller: 'activity',
+  tenants: 'tenants',
 };
 const PANEL_TITLES = {
   photos: 'Photos by unit',
   activity: 'Recent activity',
+  tenants: 'Tenants',
 };
 const DEAL_ROOM_ALIASES = {
   'deal-room': 'documents',
@@ -249,9 +251,12 @@ export default function Realtor({ deal, me, member, preview = false, tab }) {
     messages: 'deal-room',
     'city-records': 'deal-room',
     comps: 'deal-room',
+    input: 'deal-room',
+    'your-input': 'deal-room',
     photos: 'overview',
     activity: 'overview',
     seller: 'overview',
+    tenants: 'overview',
   });
   const fetchedOfferState = useSellerOffer(deal);
   const [leadGuide, setLeadGuide] = useState(null);
@@ -408,6 +413,7 @@ export default function Realtor({ deal, me, member, preview = false, tab }) {
               </div>
             </div>
           )}
+          {panel === 'tenants' && <Tenants deal={deal} me={me} role="realtor" preview={preview} />}
         </InPagePanel>
 
         {!panel && (
@@ -485,8 +491,6 @@ export default function Realtor({ deal, me, member, preview = false, tab }) {
             </section>
           </>
         )}
-
-        {tab === 'tenants' && <Tenants deal={deal} me={me} role="realtor" preview={preview} />}
       </div>
     </div>
   );
