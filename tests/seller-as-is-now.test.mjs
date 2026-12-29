@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { sellerAsIsNow } from '../src/lib/dealplan.js';
+import { LEGACY_DEAL_SLUG } from '../src/lib/legacyDeal.js';
 
 const base = {
   rent: 1000, units: 10, valueCapRate: 9, emptyUnitUtilMo: 0,
@@ -14,7 +15,7 @@ const base = {
 };
 
 test('as-is value: $0 empty, and the literal (negative) value with one unit rented', () => {
-  const r = sellerAsIsNow(base, {});
+  const r = sellerAsIsNow(base, {}, LEGACY_DEAL_SLUG);
   assert.equal(r.valueEmpty, 0);
   // 1 unit at $1,030 less 5% vacancy + water bill-back − full building costs = −$33,731/yr ÷ 9%.
   assert.equal(r.valueOneUnit, -374787);
@@ -67,6 +68,7 @@ test('monthly loss counts his Fahey Bank loan payment and water', () => {
   const r = sellerAsIsNow(
     { units: 10, rent: 1000, valueCapRate: 9, opex: { taxesAnnual: 13544, insuranceAnnual: 6500, commonAreaUtilitiesAnnual: 1800, snowLawnAnnual: 3000, rentalRegPerUnitAnnual: 15, waterSewerTrashAnnual: 12000, vacancyPct: 5, repairsMaintPct: 8, reservesPerUnitAnnual: 450 } },
     { sellerLoanBalance: 275000, sellerLoanRate: 8, sellerLoanYears: 25 },
+    LEGACY_DEAL_SLUG,
   );
   assert.equal(r.lossLines[0], 'Fahey Bank loan payment: $2,122/mo');
   assert.ok(r.lossLines.includes('Water, sewer and trash: $1,000/mo'));

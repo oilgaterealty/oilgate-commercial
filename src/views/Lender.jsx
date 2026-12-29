@@ -287,6 +287,8 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
     files: 'deal-room',
     messages: 'deal-room',
     'city-records': 'deal-room',
+    input: 'deal-room',
+    'your-input': 'deal-room',
     photos: 'overview',
   });
   const [lenderLens, setLenderLens] = useState(() => (LENDER_LENSES[initialLens] ? initialLens : 'bridge'));
@@ -1196,6 +1198,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                   </Card>
                 )}
                 <ExecutionPlanCard
+                  deal={deal}
                   content={deal.seller_content}
                   summary={guideCostSummary ? { ...plan?.seller_summary, ...guideCostSummary, steps: plan?.seller_summary?.steps } : plan?.seller_summary}
                   stepBudgets={guideCostSummary?.stepBudgets || plan?.seller_summary?.stepBudgets}

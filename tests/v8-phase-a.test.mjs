@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
+import { isLegacyDeal } from '../src/lib/legacyDeal.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -13,15 +14,16 @@ const read = (p) => readFileSync(join(root, p), 'utf8');
 function loadLeadOfferModule() {
   const raw = read('src/components/LeadOfferCard.jsx')
     .replace(/import\s+\{[^}]+\}\s+from\s+'react';/, '')
-    .replace(/import\s+\{[^}]+\}\s+from\s+'\.\/Shell\.jsx';/, '');
+    .replace(/import\s+\{[^}]+\}\s+from\s+'\.\/Shell\.jsx';/, '')
+    .replace(/import\s+\{[^}]+\}\s+from\s+'\.\.\/lib\/legacyDeal\.js';/, '');
   const code = transformSync(raw, { loader: 'jsx', format: 'cjs', jsxFactory: 'h', jsxFragment: 'Fragment' }).code;
   const mod = { exports: {} };
   const Card = ({ children }) => React.createElement('section', null, children);
   const CardTitle = ({ children, aside }) => React.createElement('div', null, React.createElement('h2', null, children), aside || null);
   const Button = ({ children, ...p }) => React.createElement('button', p, children);
   const OverlayTrigger = ({ children }) => React.createElement('span', null, children);
-  const fn = new Function('module', 'exports', 'h', 'Fragment', 'useState', 'Button', 'Card', 'CardTitle', 'OverlayTrigger', code);
-  fn(mod, mod.exports, React.createElement, React.Fragment, React.useState, Button, Card, CardTitle, OverlayTrigger);
+  const fn = new Function('module', 'exports', 'h', 'Fragment', 'useState', 'Button', 'Card', 'CardTitle', 'OverlayTrigger', 'isLegacyDeal', code);
+  fn(mod, mod.exports, React.createElement, React.Fragment, React.useState, Button, Card, CardTitle, OverlayTrigger, isLegacyDeal);
   return mod.exports;
 }
 

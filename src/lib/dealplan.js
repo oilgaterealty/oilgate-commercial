@@ -23,6 +23,7 @@ import {
 import { computeOpex, normalizeLaundry, normalizeOpex, normalizeUpside, resolveCapRate } from './opex.js';
 import { resolveRealtorFee } from './realtorFee.js';
 import { capFirst, num } from './format.js';
+import { isLegacyDeal } from './legacyDeal.js';
 
 const resolveOpex = (baseIn, plan) => resolveCanonicalOpex(baseIn, plan);
 const resolveLaundry = (baseIn, plan) => resolveCanonicalLaundry(baseIn, plan);
@@ -2279,10 +2280,11 @@ export function applySellerLoan(plan, details) {
   };
 }
 
-export function sellerAsIsNow(baseIn = {}, planIn = {}) {
+export function sellerAsIsNow(baseIn = {}, planIn = {}, dealOrSlug = null) {
+  const legacy = isLegacyDeal(dealOrSlug || baseIn?.slug);
   const opex = resolveOpex(baseIn, planIn);
   if (!opex) return null;
-  const units = Math.max(1, Math.round(num(baseIn?.units, 10)));
+  const units = Math.max(1, Math.round(num(baseIn?.units, legacy ? 10 : 1)));
   const rent = Math.max(0, num(baseIn?.rent, 0));
   if (!(rent > 0)) return null;
   const capRate = resolveCapRate(baseIn?.valueCapRate ?? opex.capRate);
@@ -2311,7 +2313,11 @@ export function sellerAsIsNow(baseIn = {}, planIn = {}) {
     : loanBal > 0
       ? (loanRate > 0 && loanYears > 0 ? pmt(loanRate, loanYears, loanBal) : (loanYears > 0 ? loanBal / (loanYears * 12) : 0))
       : 0;
-  const lenderName = typeof planIn?.sellerLoanLender === 'string' && planIn.sellerLoanLender.trim() ? planIn.sellerLoanLender.trim().slice(0, 60) : 'Fahey Bank';
+  const rawLender = (typeof planIn?.sellerLoanLender === 'string' && planIn.sellerLoanLender.trim())
+    || (typeof baseIn?.lenderName === 'string' && baseIn.lenderName.trim())
+    || (typeof dealOrSlug?.lenderName === 'string' && dealOrSlug.lenderName.trim())
+    || '';
+  const lenderName = rawLender ? rawLender.slice(0, 60) : (legacy ? 'Fahey Bank' : 'Current lender');
   if (loanMo > 0) bills.unshift([`${lenderName} loan payment`, loanMo * 12]);
   const lossAnnual = bills.reduce((s, [, a]) => s + a, 0);
   const monthlyLoss = Math.round(lossAnnual / 12);
@@ -2323,7 +2329,7 @@ export function sellerAsIsNow(baseIn = {}, planIn = {}) {
     valueLines: [
       `Empty: no rent, so the building is worth $0.`,
       `1 unit rented at ${money(unitRentMo)}/mo: ${money(one.noiAnnual)}/yr after the building's costs ÷ ${capRate}% = ${money(valueOneUnit)}.`,
-      'We don’t know if Unit 9 is paying rent.',
+      ...(legacy ? ['We don’t know if Unit 9 is paying rent.'] : []),
     ],
     monthlyLoss,
     lossLines: [
@@ -2341,7 +2347,7 @@ export function sellerAsIsNow(baseIn = {}, planIn = {}) {
 export function buildSellerSummary(offer, result, opts = {}) {
   const summary = buildSellerSummaryCore(offer, result, opts);
   if (!summary) return summary;
-  const asIsNow = sellerAsIsNow({ ...(result?.operating?.b || {}), ...(opts.base || {}) }, result?.plan || {});
+  const asIsNow = sellerAsIsNow({ ...(result?.operating?.b || {}), ...(opts.base || {}) }, result?.plan || {}, opts.deal || opts.dealSlug || null);
   return asIsNow ? { ...summary, asIsNow } : summary;
 }
 
@@ -2718,7 +2724,7 @@ export function offerPlanStory(offer, base, plan, comps) {
   return next;
 }
 
-export function offerSellerSummary(offer, base, plan, comps, force = false) {
+export function offerSellerSummary(offer, base, plan, comps, force = false, dealOrSlug = null) {
   const opex = resolveOpex(base, plan);
   const laundry = resolveLaundry(base, plan);
   const b = {
@@ -2729,6 +2735,6 @@ export function offerSellerSummary(offer, base, plan, comps, force = false) {
   };
   const planRes = monthlyPlan(offer.structure, offer.inputs, b, plan);
   return force
-    ? buildSellerSummary(offer, planRes, { base: b, comps })
-    : nextSellerSummary(offer, planRes, { base: b, comps });
+    ? buildSellerSummary(offer, planRes, { base: b, comps, deal: dealOrSlug })
+    : nextSellerSummary(offer, planRes, { base: b, comps, deal: dealOrSlug });
 }
