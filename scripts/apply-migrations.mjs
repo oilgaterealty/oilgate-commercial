@@ -98,12 +98,13 @@ export function stripOuterTransaction(sql) {
 }
 
 /**
- * Lists regular *.sql files in migrationsDir sorted lexicographically by filename.
+ * Lists regular forward *.sql files in migrationsDir sorted lexicographically by filename.
+ * Paired *_undo.sql rollback files are excluded so automated runs never apply rollbacks.
  */
 export function listMigrationFiles(migrationsDir) {
   const entries = readdirSync(migrationsDir);
   const files = entries
-    .filter((filename) => filename.endsWith('.sql'))
+    .filter((filename) => filename.endsWith('.sql') && !/_undo\.sql$/i.test(filename))
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .map((filename) => {
       const filePath = join(migrationsDir, filename);

@@ -1,14 +1,27 @@
 // Apps Script bound to the "23-27 Charlotte St — Live Proforma" Google Sheet.
 // Event-driven: nothing runs on a timer. When the owner changes a deal number in the app,
-// a database trigger (migration 0061) posts to this script's web app URL, and doPost pulls
-// the live proforma from the deal app (proforma-feed) and rewrites each tab.
-// No password is stored here: the feed checks the Google account running this script.
-// A stray post can only cause a harmless refresh from the app's own numbers.
-// Setup (once): paste this file and appsscript.json, Deploy > New deployment > Web app
-// (Execute as: Me, Who has access: Anyone), Allow, then save the web app URL in
-// commercial_access_private.sheet_sync_targets for the deal's slug.
+// a database trigger (migrations 0061 and 0068) posts JSON with a shared secret to this
+// script's web app URL, and doPost pulls the live proforma from the deal app (proforma-feed)
+// and rewrites each tab.
+// Auth: doPost verifies payload.secret in constant time against Script Property SHEET_SYNC_SECRET
+// before acquiring LockService or calling syncProforma().
+// Setup (once): paste this file and appsscript.json, set Script Property SHEET_SYNC_SECRET in
+// Project Settings > Script Properties, Deploy > New deployment > Web app
+// (Execute as: Me, Who has access: Anyone), Allow, then save the web app URL and matching
+// secret in commercial_access_private.sheet_sync_targets for the deal's slug.
 
 var FEED_URL = 'https://ylvgptemlfdjcnjmhgta.supabase.co/functions/v1/proforma-feed?slug=charlotte';
+var SHEET_SYNC_SECRET_PROPERTY = 'SHEET_SYNC_SECRET';
+
+function timingSafeEqual_(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false;
+  var len = Math.max(a.length, b.length);
+  var diff = a.length ^ b.length;
+  for (var i = 0; i < len; i++) {
+    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
 
 function syncProforma() {
   var res = UrlFetchApp.fetch(FEED_URL, {
@@ -57,13 +70,28 @@ function styleTab(sheet, rows, width) {
 }
 
 // Called by the deal app's database right after a number changes.
-function doPost() {
+function doPost(e) {
+  var expectedSecret = PropertiesService.getScriptProperties().getProperty(SHEET_SYNC_SECRET_PROPERTY) || '';
+  var rawBody = e && e.postData && typeof e.postData.contents === 'string' ? e.postData.contents : '';
+  var payload = null;
+  try {
+    payload = rawBody ? JSON.parse(rawBody) : null;
+  } catch (_err) {
+    return ContentService.createTextOutput('unauthorized');
+  }
+  var providedSecret = payload && typeof payload === 'object' && !Array.isArray(payload) && typeof payload.secret === 'string'
+    ? payload.secret
+    : '';
+  if (!timingSafeEqual_(providedSecret, expectedSecret)) {
+    return ContentService.createTextOutput('unauthorized');
+  }
+
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) return ContentService.createTextOutput('busy');
   try {
     return ContentService.createTextOutput('synced ' + syncProforma());
-  } catch (e) {
-    console.error(e);
+  } catch (err) {
+    console.error(err);
     return ContentService.createTextOutput('error');
   } finally {
     lock.releaseLock();
