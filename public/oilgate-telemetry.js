@@ -40,10 +40,15 @@
     return false;
   }
 
-  // Replace random-looking path or hash segments of 20+ chars with ":id" while preserving
-  // normal lowercase hyphenated route slugs (e.g. /buy/property-intelligence).
+  // Replace random-looking path or hash segments of 20+ chars, OGS- referral codes,
+  // and 7-9 digit parcel IDs with ":id" while preserving normal lowercase hyphenated route slugs
+  // (e.g. /buy/property-intelligence).
   function isRandomSegment(seg) {
-    if (!seg || seg.length < 20 || !/^[A-Za-z0-9._~-]+$/.test(seg)) return false;
+    if (!seg || !/^[A-Za-z0-9._~-]+$/.test(seg)) return false;
+    if (/^OGS-[A-Z0-9-]+$/i.test(seg)) return true;
+    if (/^\d{7,9}$/.test(seg)) return true;
+    if (seg.length < 20) return false;
+    if (/\.(html?|xml|txt|json)$/i.test(seg)) return false;
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(seg)) return true;
     if (/^[0-9a-f]{20,}$/i.test(seg)) return true;
     if (/^\d{20,}$/.test(seg)) return true;
@@ -55,9 +60,16 @@
 
   function scrubPath(pathStr) {
     if (!pathStr) return pathStr;
+    var prev = '';
     return String(pathStr)
       .split('/')
       .map(function (seg) {
+        var prevLower = prev.toLowerCase();
+        prev = seg;
+        if (!seg) return seg;
+        if (prevLower === 'track' || prevLower === 'referrals') return ':code';
+        if (prevLower === 'd' || prevLower === 'view') return ':id';
+        if (/^OGS-[A-Z0-9-]+$/i.test(seg)) return ':code';
         return isRandomSegment(seg) ? ':id' : seg;
       })
       .join('/');
@@ -144,10 +156,11 @@
 
   var HUB_URL = 'https://qapbcjvcslablonfpuyd.supabase.co';
   var HUB_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFhcGJjanZjc2xhYmxvbmZwdXlkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxNTAyNDIsImV4cCI6MjExMTcyNjI0Mn0.JStGdcXfiqTfa0hmxblTsRut-oS5k_9g8gCl8SxKAYc';
-  var INTERNAL_RE = /(\/oilgate-admin|\/admin|\/ops|\/str\b|\/internal|\/command-center|\/switches|\/botmaker|\/security)/i;
+  var INTERNAL_RE = /(\/oilgate-admin|\/admin|\/ops|\/str\b|\/internal|\/command-center|\/switches|\/botmaker|\/security|#\/d(?=\/|$)|#\/view(?=\/|$)|\/property\/|\/scout(?=\/|$)|\/challenges(?=\/|$)|\/track(?=\/|$))/i;
 
   function isInternalHost(hostname) {
-    return /(^|\.)oggenerationalwealth\.com$/i.test(String(hostname || '').replace(/\.$/, ''));
+    var h = String(hostname || '').replace(/\.$/, '');
+    return /(^|\.)(oggenerationalwealth\.com|pi\.oilgateai\.com|deals\.oilgaterealty\.com)$/i.test(h);
   }
 
   function isInternalRoute(p, host) {
@@ -193,6 +206,7 @@
   function track(eventType, metadata) {
     if (isSilentOrigin(location) || isAuthAddress()) return Promise.resolve();
     var pathStr = getRoutePath();
+    if (isInternalRoute(pathStr, location.hostname)) return Promise.resolve();
     var meta = {};
     if (metadata && typeof metadata === 'object') {
       for (var k in metadata) {
@@ -274,7 +288,7 @@
   }
 
   // Optional Cloudflare Web Analytics hook (silently no-op until real 32-hex token is set)
-  if (/^[a-f0-9]{32}$/i.test(CF_TOKEN)) {
+  if (/^[a-f0-9]{32}$/i.test(CF_TOKEN) && !isInternalRoute(getRoutePath(), location.hostname)) {
     var cfs = document.createElement('script');
     cfs.defer = true;
     cfs.src = 'https://static.cloudflareinsights.com/beacon.min.js';
