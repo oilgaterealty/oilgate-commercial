@@ -19,12 +19,8 @@ const GlossaryText = _GlossaryText || (({ text }) => text ?? null);
 import { plain } from '../lib/plain.js';
 import { breakEvenCount } from '../lib/occupancy.js';
 import { SITE_KIND, canAccessDealPlan } from '../lib/site.js';
-
-// Value by comps uses the owner's picks (the deal's chosen comps); every comp counts until the owner picks.
-function pickChosenComps(comps, picks) {
-  const ids = new Set((Array.isArray(picks) ? picks : []).filter((x) => x?.picker_role === 'owner').map((x) => x.comp_id));
-  return ids.size ? comps.filter((c) => ids.has(c.id)) : comps;
-}
+import { chosenComps as pickChosenComps } from '../lib/v63.js';
+import { stepFor } from '../lib/format.js';
 
 
 // Owner-only dynamic import so public and seller builds never bundle dealplan or deal_plan data.
@@ -40,8 +36,6 @@ const loadCompareLib =
   import.meta.env.VITE_SITE_KIND === 'public' || import.meta.env.VITE_SITE_KIND === 'seller'
     ? null
     : () => import('../lib/offerCompare.js');
-
-const stepFor = (unit, label) => (unit === '%' ? 0.25 : unit === 'x' ? 0.05 : unit === 'n' ? 1 : /\/ mo/.test(label) ? 25 : 1000);
 
 function NumberRow({ field, label, unit, value, onChange, changed, locked, step: stepProp, inputId, min, max }) {
   const [err, setErr] = useState('');

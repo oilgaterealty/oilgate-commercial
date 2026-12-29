@@ -228,6 +228,7 @@ test('Realtor and Switches read live plan total ($145,850) over stale base.rehab
     './Messages.jsx': { sendToOwner: async () => null },
     './OperatingBreakdown.jsx': { __esModule: true, default: () => null },
     './Shell.jsx': ShellStub,
+    '../lib/format.js': { numOrBlank: (v) => (v === '' ? '' : +v), stepFor: () => 25 },
   });
 
   const html = renderToStaticMarkup(React.createElement(WhatIfNumbers, {

@@ -1,4 +1,5 @@
 // v6.3 pure rules, shared by the pages and the tests. The database enforces the same rules with RLS.
+import { num as parseNum } from './format.js';
 
 // One cover photo: the starred (featured) upload. If nothing is starred yet, the newest photo stands in.
 export function coverOf(rows) {
@@ -21,10 +22,9 @@ export const canDeleteIdea = (role, row, uid) => role === 'owner' || ((role === 
 export const canEditIdea = (role) => role === 'owner';
 
 // Comps.
-const num = (v) => (v === '' || v === null || v === undefined || !Number.isFinite(+v) ? null : +v);
 export function perUnitOf(price, units) {
-  const p = num(price);
-  const u = num(units);
+  const p = parseNum(price, null);
+  const u = parseNum(units, null);
   return p && u && u > 0 ? Math.round(p / u) : null;
 }
 export function yearOf(date) {
@@ -40,7 +40,7 @@ export function compSource(c) {
   return '';
 }
 export function milesLabel(d) {
-  const n = num(d);
+  const n = parseNum(d, null);
   if (n === null) return '';
   return `${n < 10 ? n.toFixed(1) : Math.round(n)} mi away`;
 }
@@ -110,7 +110,7 @@ export const COMP_SORTS = [
 ];
 function sortValue(c, key) {
   if (key === 'per_unit') return perUnitOf(c.sale_price, c.units);
-  if (key === 'units' || key === 'sale_price' || key === 'distance_mi') return num(c[key]);
+  if (key === 'units' || key === 'sale_price' || key === 'distance_mi') return parseNum(c[key], null);
   if (key === 'sale_date') return c.sale_date ? String(c.sale_date) : null;
   if (key === 'source') return compSource(c).toLowerCase() || null;
   return String(c[key] || '').toLowerCase() || null;

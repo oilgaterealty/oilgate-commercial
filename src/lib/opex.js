@@ -1,6 +1,6 @@
 // Single-source operating expense (opex) and laundry income calculator. Pure functions, no network, no hardcoded deal dollars.
-
-const num = (v, d = 0) => (v !== undefined && v !== null && v !== '' && Number.isFinite(+v) ? Math.max(0, +v) : d);
+import { moneyCents, nonNegNum as num } from './format.js';
+export { moneyCents } from './format.js';
 
 export function parseOptionalMgmtFeePct(raw) {
   if (raw === undefined || raw === null || raw === '') return null;
@@ -60,17 +60,6 @@ const moneyRound = (v) => {
   if (rounded === null) return '—';
   return (rounded < 0 ? '−$' : '$') + Math.abs(rounded).toLocaleString('en-US');
 };
-
-export function moneyCents(v) {
-  if (v === null || v === undefined || !Number.isFinite(v)) return '—';
-  const sign = v < 0 ? '−$' : '$';
-  const cents = Math.round(Math.abs(v) * 100);
-  const dollars = Math.floor(cents / 100);
-  const rem = cents % 100;
-  return rem === 0
-    ? sign + dollars.toLocaleString('en-US')
-    : sign + dollars.toLocaleString('en-US') + '.' + String(rem).padStart(2, '0');
-}
 
 export function hasOpex(obj) {
   return Boolean(obj && typeof obj === 'object' && obj.opex && typeof obj.opex === 'object');

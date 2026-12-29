@@ -1,4 +1,6 @@
 import { supabase } from './supabase.js';
+import { chosenComps as pickChosenComps } from './v63.js';
+import { pickCanonicalObj } from './format.js';
 import { isLegacyDeal } from './legacyDeal.js';
 
 function resolveBaseUnits(baseIn, dealOrSlug) {
@@ -13,15 +15,6 @@ function resolveBaseUnits(baseIn, dealOrSlug) {
     ...(strUnits !== undefined ? { strUnits } : {}),
   };
 }
-
-// Value by comps uses the owner's picks (the deal's chosen comps); every comp counts until the owner picks.
-function pickChosenComps(comps, picks) {
-  const ids = new Set((Array.isArray(picks) ? picks : []).filter((x) => x?.picker_role === 'owner').map((x) => x.comp_id));
-  return ids.size ? comps.filter((c) => ids.has(c.id)) : comps;
-}
-
-
-const pickCanonicalObj = (...items) => items.find((x) => x && typeof x === 'object' && Object.keys(x).length > 0) || null;
 
 // Owner-only dynamic import so public and seller builds never bundle dealplan or deal_plan data.
 const loadPlanLib =

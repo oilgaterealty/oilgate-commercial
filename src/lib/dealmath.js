@@ -15,7 +15,9 @@ import {
   syncOpexOverride,
 } from './opex.js';
 import { voiceForRole } from './voice.js';
+import { money, moneyCents, num, pct } from './format.js';
 export { voiceForRole, translateSellerCopy, translateBuyerCopy } from './voice.js';
+export { money, moneyCents, pct } from './format.js';
 export {
   DEFAULT_LAUNDRY,
   computeLaundry,
@@ -133,8 +135,6 @@ export const STRUCTURES = {
     defaults: { sellerFund: 0, fillTarget: 7, buyerSplitPct: 50, refiMonth: 12, closing: 0, shortCarry: 0, buyerCash: 0, addFundToBuyout: false },
   },
 };
-
-const num = (v, d = 0) => (Number.isFinite(+v) && v !== '' && v !== null ? +v : d);
 
 export const NUMERIC_BOUNDS = {
   rent: { min: 0, max: 100000, positive: false, fallback: 0, label: 'Base rent ($)' },
@@ -620,19 +620,6 @@ export function grade(metric, v) {
     default: return 'none';
   }
 }
-
-export const money = (v) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : (v < 0 ? '−$' : '$') + Math.round(Math.abs(v)).toLocaleString('en-US'));
-export const moneyCents = (v) => {
-  if (v === null || v === undefined || !Number.isFinite(v)) return '—';
-  const sign = v < 0 ? '−$' : '$';
-  const cents = Math.round(Math.abs(v) * 100);
-  const dollars = Math.floor(cents / 100);
-  const rem = cents % 100;
-  return rem === 0
-    ? sign + dollars.toLocaleString('en-US')
-    : sign + dollars.toLocaleString('en-US') + '.' + String(rem).padStart(2, '0');
-};
-export const pct = (v, d = 0) => (v === null || !Number.isFinite(v) ? '—' : (v * 100).toFixed(d) + '%');
 
 export function moneyK(v) {
   if (v === null || v === undefined || !Number.isFinite(v)) return '—';

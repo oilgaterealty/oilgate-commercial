@@ -303,14 +303,6 @@ test('Lender, Realtor WhatIfNumbers, and Owner Dashboard render consistent opex 
     '../lib/rangeValue.js': { defaultMarketRent, operatingBreakdownFor, rangeSummary, rangeValue, whatIfViews, whatIfGrid },
   });
   const CostSummaryMod = loadJsx('src/components/CostSummary.jsx', { './Shell.jsx': SHELL_STUB });
-  const LenderWhatIfMod = loadJsx('src/components/LenderWhatIf.jsx', {
-    '../lib/people.js': { buyerName: () => 'Buyer' },
-    '../lib/glossary.js': glossaryLib,
-    '../lib/dealmath.js': { money, moneyCents },
-    '../lib/lenderModel.js': { buildLenderPackage, computePrivateReturn },
-    './Messages.jsx': { sendToOwner: async () => null },
-    './Shell.jsx': SHELL_STUB,
-  });
   const DictationMod = loadJsx('src/components/Dictation.jsx', {
     '../lib/dictation.js': { MAX_RECORDING_MS: 60000 },
     '../lib/mediaCoordinator.js': { mediaCoordinator: { acquire: () => ({ ok: true }), release: () => {} } },

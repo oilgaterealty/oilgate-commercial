@@ -1,10 +1,11 @@
 // One table layout for the proforma, used by the in-app Sheet tab and by the Google Sheet feed,
 // so both always show the same lines and the same numbers. Pure: no React, no network.
 import { money } from './dealmath.js';
+import { pct as formatPct } from './format.js';
 import { rentCompBenchmarks } from './proformaSheet.js';
 import { isLegacyDeal } from './legacyDeal.js';
 
-export const pct = (n) => (Number.isFinite(n) ? `${n.toFixed(1)}%` : '—');
+export const pct = (n) => (Number.isFinite(n) ? formatPct(n / 100, 1) : '—');
 export const cash = (n) => (Number.isFinite(n) ? money(n) : 'Not itemized');
 const row = (label, value, total = false) => ({ label, values: [value], total });
 const annualRow = (label, annual, total = false) => ({ label, values: [cash(annual / 12), cash(annual)], total });

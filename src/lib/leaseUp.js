@@ -52,6 +52,7 @@ export const WALK_AREAS = [
   [16, 'Back stairwell (units 4-10)'],
 ];
 export const AREA_ROOMS = [['general', 'Photos & notes']];
+export const roomName = (k) => [...ROOMS, ...AREA_ROOMS].find(([x]) => x === k)?.[1] || k;
 export const WALK_SPACES = [...Array.from({ length: WALK_UNITS }, (_, i) => i + 1), ...WALK_AREAS.map(([n]) => n)];
 export const LAST_SPACE = WALK_SPACES[WALK_SPACES.length - 1];
 export const spaceLabel = (n) => (n <= WALK_UNITS ? `Unit ${n}` : WALK_AREAS.find(([k]) => k === n)?.[1] || `Area ${n}`);

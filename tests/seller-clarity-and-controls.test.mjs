@@ -317,11 +317,15 @@ test('Section 7: Shared dealStore propagates owner rent changes across Owner, Le
     .replace('./dealplan.js', '../src/lib/dealplan.js');
   const storeCode = transformSync(storeSrc, { loader: 'js', format: 'cjs' }).code;
   const dealplanMod = await import('../src/lib/dealplan.js');
+  const v63Mod = await import('../src/lib/v63.js');
+  const formatMod = await import('../src/lib/format.js');
   const legacyDealMod = await import('../src/lib/legacyDeal.js');
   const storeMod = { exports: {} };
   new Function('module', 'exports', 'require', storeCode)(storeMod, storeMod.exports, (spec) => {
     if (spec === './supabase.js') return { supabase: fakeSupabase };
     if (spec === './dealplan.js') return dealplanMod;
+    if (spec === './v63.js') return v63Mod;
+    if (spec === './format.js') return formatMod;
     if (spec === './legacyDeal.js') return legacyDealMod;
     return require(spec);
   });
@@ -367,7 +371,6 @@ test('Section 7: Shared dealStore propagates owner rent changes across Owner, Le
   assert.match(read('src/components/OwnerNumbersPanel.jsx'), /'seller-note'/);
   assert.match(read('src/components/OwnerNumbersPanel.jsx'), /'lender-refi'/);
   assert.match(read('src/components/OwnerRentValue.jsx'), /hideSlider=\{Boolean\(onOpenNumbers\)\}/);
-  assert.match(read('src/views/DealPlan.jsx'), /Change in Numbers/);
 });
 
 test('Migration 0040 updates week1 StepBudget, paperworkItems RPC, Week 1 Units 3 & 10, and 6 even offer tiles', () => {

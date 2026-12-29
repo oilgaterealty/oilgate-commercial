@@ -6,7 +6,7 @@ import { operating } from '../src/lib/dealmath.js';
 test('short-term / Airbnb exports and UI switches are removed', () => {
   const mathSrc = readFileSync(new URL('../src/lib/dealmath.js', import.meta.url), 'utf8');
   assert.doesNotMatch(mathSrc, /STR_UNIT_CHOICES|strUnitOptions|STR_FIELDS/);
-  for (const f of ['src/components/Switches.jsx', 'src/views/Lender.jsx', 'src/views/DealPlan.jsx']) {
+  for (const f of ['src/components/Switches.jsx', 'src/views/Lender.jsx']) {
     const src = readFileSync(new URL('../' + f, import.meta.url), 'utf8');
     assert.doesNotMatch(src, /Airbnb|strUnitOptions|strUnits/i, f);
   }

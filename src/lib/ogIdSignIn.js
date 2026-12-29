@@ -9,18 +9,11 @@
 //   popup starts the chosen sign-in by itself (see SignIn.jsx) and hands the session back.
 // OG-ID never grants access: the owner check and each role's own rules still decide.
 import { POPUP_QUERY_PARAM } from './frameAuth.js';
+import { isFramed as framed } from './format.js';
 
 export const OG_ID_PROVIDERS = ['oilgate', 'google'];
 
 export const supabaseProvider = (kind) => (kind === 'oilgate' ? 'custom:oilgate' : 'google');
-
-function framed(win) {
-  try {
-    return win.self !== win.top;
-  } catch {
-    return true;
-  }
-}
 
 // The window a sign-in should navigate: this window at top level, the outer window when every
 // frame above is this same site, null inside another site's frame.

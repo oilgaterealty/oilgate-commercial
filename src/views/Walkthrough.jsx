@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { saveWalkShare, walkShareButtons } from '../lib/walkShare.js';
 import { buyerTag } from '../lib/people.js';
 import { supabase, BUCKET } from '../lib/supabase.js';
-import { ROOMS, AREA_ROOMS, WALK_SPACES, WALK_UNITS, spaceLabel, roomsFor, roomFits, stepSpace, canMoveMedia, uploadCounts, v5Access, visibleNotes } from '../lib/leaseUp.js';
-import { when, roleLabel } from '../lib/format.js';
+import { ROOMS, AREA_ROOMS, WALK_SPACES, WALK_UNITS, spaceLabel, roomName as roomLabel, roomsFor, roomFits, stepSpace, canMoveMedia, uploadCounts, v5Access, visibleNotes } from '../lib/leaseUp.js';
+import { range, when, roleLabel } from '../lib/format.js';
 import { MAX_RECORDING_MS, transcribeAudio } from '../lib/dictation.js';
 import { assembleSessionAudio } from '../lib/audioStitch.js';
 import { mediaCoordinator } from '../lib/mediaCoordinator.js';
@@ -54,12 +54,10 @@ const VIDEO_EXT = {
 };
 const MAX_PHOTO_BYTES = 20 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
-const range = (n) => Array.from({ length: n }, (_, i) => i + 1);
 const voiceExt = (type) =>
   type?.includes('wav') ? 'wav' : type?.includes('mp4') ? 'm4a' : type?.includes('ogg') ? 'ogg' : 'webm';
 const storagePathFor = (dealId, uid, ext) =>
   `commercial-v5/${dealId}/walkthrough/${uid}/${crypto.randomUUID()}.${ext}`;
-const roomLabel = (key) => [...ROOMS, ...AREA_ROOMS].find(([k]) => k === key)?.[1] || key;
 const authorTag = (row) => {
   if (row.author_role === 'owner') return buyerTag();
   const role = roleLabel[row.author_role] || row.author_role;

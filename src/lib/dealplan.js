@@ -22,6 +22,7 @@ import {
 } from './dealmath.js';
 import { computeOpex, normalizeLaundry, normalizeOpex, normalizeUpside, resolveCapRate } from './opex.js';
 import { resolveRealtorFee } from './realtorFee.js';
+import { capFirst, num } from './format.js';
 import { isLegacyDeal } from './legacyDeal.js';
 
 const resolveOpex = (baseIn, plan) => resolveCanonicalOpex(baseIn, plan);
@@ -67,7 +68,6 @@ export const PLAN_DEFAULTS = {
   rentOptions: [], // legacy field preserved for normalization compatibility
 };
 
-const num = (v, d = 0) => (Number.isFinite(+v) && v !== '' && v !== null && v !== undefined ? +v : d);
 const optNum = (v) => (v === undefined || v === null || v === '' || !Number.isFinite(+v) ? null : Math.max(0, +v));
 export const monthOfWeek = (w) => Math.floor(Math.max(0, num(w)) / WEEKS_PER_MONTH) + 1;
 export function resolvePlanHoldMonths(baseIn = {}, plan = null) {
@@ -294,11 +294,6 @@ function sellerPayoff(structure, x, credits, sellerLoanRemaining = 0) {
   if (structure === 'partnership') return x.buyout + x.sellerAdvances;
   if (structure === 'seller_rehab') return sellerLoanRemaining + (x.addFundToBuyout ? num(x.sellerFund) : 0);
   return 0;
-}
-
-function capFirst(s) {
-  const t = String(s || '').trim();
-  return t ? t[0].toUpperCase() + t.slice(1) : '';
 }
 
 function joinLabels(labels) {
@@ -2255,8 +2250,6 @@ export function buildLeadGuide(baseIn = {}, planIn = {}, offerIn = {}, _comps = 
   };
 }
 
-const signedMoney = (v) => (v < 0 ? '−$' : '$') + Math.round(Math.abs(v)).toLocaleString('en-US');
-
 // What the building is literally worth to the seller today, from the deal's own numbers.
 // Empty, it earns nothing, so it is worth $0. With one unit rented (we don't know if Unit 9
 // pays), value = yearly NOI ÷ cap rate, shown as-is even when negative. Monthly loss is the
@@ -2335,16 +2328,16 @@ export function sellerAsIsNow(baseIn = {}, planIn = {}, dealOrSlug = null) {
     capRate,
     valueLines: [
       `Empty: no rent, so the building is worth $0.`,
-      `1 unit rented at ${signedMoney(unitRentMo)}/mo: ${signedMoney(one.noiAnnual)}/yr after the building's costs ÷ ${capRate}% = ${signedMoney(valueOneUnit)}.`,
+      `1 unit rented at ${money(unitRentMo)}/mo: ${money(one.noiAnnual)}/yr after the building's costs ÷ ${capRate}% = ${money(valueOneUnit)}.`,
       ...(legacy ? ['We don’t know if Unit 9 is paying rent.'] : []),
     ],
     monthlyLoss,
     lossLines: [
-      ...bills.map(([label, a]) => `${label}: ${signedMoney(a / 12)}/mo`),
+      ...bills.map(([label, a]) => `${label}: ${money(a / 12)}/mo`),
       ...(loanMo > 0
         ? [actualLoanMo > 0 && fromSeller
             ? 'Loan payment is from your own loan details.'
-            : `Loan estimated at ${signedMoney(loanBal)} at ${loanRate}% over ${loanYears} years.`]
+            : `Loan estimated at ${money(loanBal)} at ${loanRate}% over ${loanYears} years.`]
         : []),
     ],
     loanMo: Math.round(loanMo),

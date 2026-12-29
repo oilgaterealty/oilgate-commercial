@@ -3,8 +3,7 @@ import { Suspense, lazy, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { computeOpex, evaluate, money, moneyCents, resolveCapRate, resolveHoldMonths, valueSummary } from '../lib/dealmath.js';
 import { GLOSSARY, abbrLines } from '../lib/glossary.js';
-
-const pickCanonicalObj = (...items) => items.find((x) => x && typeof x === 'object' && Object.keys(x).length > 0) || null;
+import { pickCanonicalObj } from '../lib/format.js';
 import { computePrivateReturn, buildFallbackRentValue, buildLenderPackage, LENDER_LENSES, parseLenderProtections } from '../lib/lenderModel.js';
 import { buildSharedPlanCompare } from '../lib/sharedOfferCompare.js';
 import DealSnapshotCard from '../components/DealSnapshotCard.jsx';

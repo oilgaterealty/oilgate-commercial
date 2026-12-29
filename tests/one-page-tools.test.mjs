@@ -224,14 +224,6 @@ test('reviewer and lender render Offers and SendWhatIf on one page without savin
   const viewerPhotosHtml = renderToStaticMarkup(React.createElement(reviewerMod.default, { deal: DEAL, me: ME, role: 'viewer', preview: false, tab: 'photos' }));
   assert.match(viewerPhotosHtml, /data-mock="UnitGallery"/);
 
-  const lenderWhatIfMod = loadJsx('src/components/LenderWhatIf.jsx', {
-    '../lib/people.js': { buyerName: () => 'Buyer' },
-    '../lib/dealmath.js': { money },
-    '../lib/lenderModel.js': { buildLenderPackage },
-    './Messages.jsx': { sendToOwner: async () => null },
-    './Shell.jsx': SHELL_MOCK,
-  });
-
   const lenderMod = loadJsx('src/views/Lender.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
     '../lib/supabase.js': { supabase: supabaseStub },
@@ -281,7 +273,6 @@ test('reviewer and lender render Offers and SendWhatIf on one page without savin
   const lenderMsgsHtml = renderToStaticMarkup(React.createElement(lenderMod.default, { deal: DEAL, me: ME, preview: false, tab: 'messages' }));
   assert.match(lenderMsgsHtml, /data-mock="Messages"/);
   assert.ok(switchesMod.WhatIfNumbers);
-  assert.ok(lenderWhatIfMod);
 });
 
 test('realtor renders WorkBoard, SellerPulse, Latest, SellerOffer, and WhatIfNumbers with Tenants hidden', async () => {
@@ -421,10 +412,14 @@ test('what-ifs never call a save on commercial_models or commercial_offers', asy
   };
   const storeSrc = read('src/lib/dealStore.js').replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
   const storeCode = transformSync(storeSrc, { loader: 'js', format: 'cjs' }).code;
+  const v63Mod = await import('../src/lib/v63.js');
+  const formatMod = await import('../src/lib/format.js');
   const legacyDealMod = await import('../src/lib/legacyDeal.js');
   const storeMod = { exports: {} };
   new Function('module', 'exports', 'require', storeCode)(storeMod, storeMod.exports, (spec) => {
     if (spec === './supabase.js') return { supabase: supabaseStub };
+    if (spec === './v63.js') return v63Mod;
+    if (spec === './format.js') return formatMod;
     if (spec === './legacyDeal.js') return legacyDealMod;
     return require(spec);
   });
@@ -461,7 +456,6 @@ test('phone-first 390px tap targets and forbidden wording guards pass across upd
     'src/components/Shell.jsx',
     'src/components/Messages.jsx',
     'src/components/Switches.jsx',
-    'src/components/LenderWhatIf.jsx',
     'src/components/DealWorkspace.jsx',
     'src/components/Files.jsx',
     'src/components/UnitGallery.jsx',

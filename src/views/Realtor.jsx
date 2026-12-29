@@ -23,6 +23,7 @@ import { SendWhatIf, WhatIfNumbers } from '../components/Switches.jsx';
 import { useDealModel } from '../lib/useDealModel.js';
 import { supabase } from '../lib/supabase.js';
 import { money } from '../lib/dealmath.js';
+import { cap } from '../lib/format.js';
 import { SITE_KIND, canAccessCityRecords } from '../lib/site.js';
 import { DEFAULT_TRACKING_SINCE, computeOffMarketMonths, resolveRealtorFee, resolveRealtorLeaseUp } from '../lib/realtorFee.js';
 import { REALTOR_ACQUISITION_OPTIONS, REALTOR_PAY_OPTIONS, canSelectRealtorPay } from '../lib/realtorPaySelection.js';
@@ -130,7 +131,6 @@ export function RealtorPayCard({
 }
 
 const INTEREST = { interested: 'Seller wants to talk', questions: 'Seller has questions', not_now: 'Seller: not right now' };
-const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
 
 const SECTIONS = [
   ['overview', 'Overview'],

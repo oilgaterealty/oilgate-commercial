@@ -239,7 +239,7 @@ test('Phone-first cleanup structural guards across all 15 items', () => {
   }
 
   // 5 & 6: Repair budget everywhere, no tenthUnitRepair/Rent-ready budget, Switches empty
-  for (const f of ['src/lib/dealmath.js', 'src/lib/dealplan.js', 'src/views/DealPlan.jsx', 'src/components/Switches.jsx', 'src/views/Reviewer.jsx']) {
+  for (const f of ['src/lib/dealmath.js', 'src/lib/dealplan.js', 'src/components/Switches.jsx', 'src/views/Reviewer.jsx']) {
     assert.doesNotMatch(read(f), /tenthUnitRepair|Rent-ready budget/, f);
   }
 

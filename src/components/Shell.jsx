@@ -144,40 +144,6 @@ export function JumpNav({ sections, active, onJump, base, preview }) {
   );
 }
 
-export function Tabs({ tabs, active, base }) {
-  const navRef = useRef(null);
-
-  useEffect(() => {
-    const el = navRef.current?.querySelector('[aria-current="page"]');
-    if (el && typeof el.scrollIntoView === 'function') {
-      try {
-        el.scrollIntoView({ inline: 'nearest', block: 'nearest' });
-      } catch {}
-    }
-  }, [active]);
-
-  return (
-    <nav
-      ref={navRef}
-      aria-label="Deal sections"
-      className="nav-tabs mb-4 flex w-full max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-1.5"
-    >
-      {tabs.map(([k, label]) => (
-        <a
-          key={k}
-          href={`${base}/${k}`}
-          aria-current={active === k ? 'page' : undefined}
-          className={`inline-flex min-h-[40px] shrink-0 items-center whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium transition ${
-            active === k ? 'bg-ink text-white' : 'text-ink-soft hover:bg-warm-soft'
-          }`}
-        >
-          {label}
-        </a>
-      ))}
-    </nav>
-  );
-}
-
 export const Card = ({ children, className = '' }) => (
   <section className={`rounded-2xl border border-line bg-white p-4 sm:p-5 shadow-[0_1px_0_rgba(20,33,61,0.04)] ${className}`}>{children}</section>
 );

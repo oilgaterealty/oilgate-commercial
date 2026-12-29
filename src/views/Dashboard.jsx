@@ -7,8 +7,8 @@ import { useUploads } from '../components/Files.jsx';
 import { Cover, useDealGallery } from '../components/Photos.jsx';
 import { WorkBoard } from '../components/DealWorkspace.jsx';
 import Activity from '../components/Activity.jsx';
+import { cap } from '../lib/format.js';
 
-const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
 const PREVIEWS = [['seller', 'Seller'], ['realtor', 'Realtor'], ['reviewer', 'Reviewer'], ['lender', 'Lender'], ['viewer', 'Viewer']];
 
 function Tile({ label, children, strong }) {

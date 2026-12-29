@@ -25,11 +25,6 @@ test('owner renders 5 consolidated tabs plus Settings gear and InPagePanel drawe
   assert.doesNotMatch(src, /useSectionScroll\(/);
 });
 
-test('plans offer switch does not change the hash', () => {
-  const src = read('src/views/DealPlan.jsx');
-  assert.doesNotMatch(src, /window\.location\.hash\s*=/);
-  assert.match(src, /history\.replaceState/);
-});
 test('owner Offers opens on the table; phone comps show the first few with Show all', () => {
   assert.match(read('src/views/Offers.jsx'), /useState\(owner \? 'table' : 'cards'\)/);
   const comps = read('src/views/Comps.jsx');

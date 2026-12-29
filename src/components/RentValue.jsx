@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Card, CardTitle, Button, OverlayTrigger } from './Shell.jsx';
 import OperatingBreakdown from './OperatingBreakdown.jsx';
 import { money, moneyK } from '../lib/dealmath.js';
+import { signedDelta as signed } from '../lib/format.js';
 import { defaultMarketRent, operatingBreakdownFor, rangeSummary, rangeValue, whatIfViews, whatIfGrid } from '../lib/rangeValue.js';
 
 const midRent = (mr) => (
@@ -21,8 +22,7 @@ export function isRentValue(rv) {
 }
 
 const dash = '—';
-const cash = (v) => (v === null || v === undefined ? dash : money(v));
-const signed = (v) => (v === null || v === undefined ? dash : `${v > 0 ? '+' : v < 0 ? '−' : ''}${money(Math.abs(v))}`);
+const cash = money;
 const numOrNull = (v) => (v === '' || v === null || v === undefined || !Number.isFinite(+v) ? null : Math.max(0, +v));
 
 // Unit by unit rent, three side-by-side views and a rent × cap rate value grid. Lender, reviewer and owner only.

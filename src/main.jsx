@@ -6,12 +6,13 @@ import { captureOgIdInstallPrompt } from './components/og-id-install.tsx';
 import { SITE_KIND } from './lib/site.js';
 import { isAllowedFrameParent, isSelfFramed } from './lib/frameAuth.js';
 import { installNumberInputGuard } from './lib/numberInputGuard.js';
+import { isFramed } from './lib/format.js';
 
 captureOgIdInstallPrompt();
 installNumberInputGuard();
 
 // Refuse to run inside another site's frame (GitHub Pages can't send a frame-blocking header).
-const framed = (() => { try { return window.top !== window.self; } catch { return true; } })();
+const framed = isFramed(window);
 const allowedParent = import.meta.env?.VITE_FRAME_PARENT || '';
 const allowedFramedOwner = framed && isAllowedFrameParent({
   siteKind: SITE_KIND,

@@ -7,6 +7,8 @@ import { createRequire } from 'node:module';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
+import * as formatMod from '../src/lib/format.js';
+import * as legacyDealMod from '../src/lib/legacyDeal.js';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
@@ -62,6 +64,8 @@ function loadSellerModule(overrides = {}) {
       SellerProtectionsCard: () => null,
     },
     '../components/SellerOffer.jsx': { coveredLabelOf: () => 'Covered?' },
+    '../lib/format.js': formatMod,
+    '../lib/legacyDeal.js': legacyDealMod,
     ...overrides,
   };
   const localRequire = (spec) => (spec in stubs ? stubs[spec] : require(spec));

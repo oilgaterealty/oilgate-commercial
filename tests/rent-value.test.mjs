@@ -85,7 +85,8 @@ test('RentValue renders read-only and editable, no visible subtext', async () =>
     '../lib/dealmath.js': dealmath,
     '../lib/opex.js': opexLib,
   });
-  const mod = loadJsx('src/components/RentValue.jsx', { './Shell.jsx': Shell, './OperatingBreakdown.jsx': obMod, '../lib/dealmath.js': dealmath, '../lib/rangeValue.js': { rangeValue: () => 123456, whatIfViews, whatIfGrid } });
+  const formatLib = await import('../src/lib/format.js');
+  const mod = loadJsx('src/components/RentValue.jsx', { './Shell.jsx': Shell, './OperatingBreakdown.jsx': obMod, '../lib/dealmath.js': dealmath, '../lib/format.js': formatLib, '../lib/rangeValue.js': { rangeValue: () => 123456, whatIfViews, whatIfGrid } });
   const rv = rentValue(BASE, PLAN, {});
   const ro = renderToStaticMarkup(React.createElement(mod.default, { data: rv }));
   assert.match(ro, /Unit by unit/);

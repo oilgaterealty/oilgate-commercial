@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase, BUCKET } from '../lib/supabase.js';
 import { money } from '../lib/dealmath.js';
-import { WALK_SPACES, WALK_UNITS, spaceLabel, ROOMS, AREA_ROOMS } from '../lib/leaseUp.js';
+import { WALK_SPACES, WALK_UNITS, spaceLabel, ROOMS, AREA_ROOMS, roomName } from '../lib/leaseUp.js';
 import { when } from '../lib/format.js';
 import { authorLabel } from '../lib/people.js';
 import { visibleUnitNotes, canWriteUnitNotes } from '../lib/v63.js';
@@ -16,8 +16,6 @@ const loadReadinessLib =
   import.meta.env.VITE_SITE_KIND === 'public' || import.meta.env.VITE_SITE_KIND === 'seller'
     ? null
     : () => Promise.all([import('../lib/readiness.js'), import('./ReadinessBadge.jsx')]);
-
-const roomName = (k) => [...ROOMS, ...AREA_ROOMS].find(([x]) => x === k)?.[1] || k;
 
 function useSigned(paths) {
   const [urls, setUrls] = useState({});

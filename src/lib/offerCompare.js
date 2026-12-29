@@ -4,9 +4,9 @@ import { buildDealSnapshot, resolveHoldMonths } from './dealSnapshot.js';
 import { buildLenderPackage, moneyCents } from './lenderModel.js';
 import { resolveCanonicalLaundry, resolveCanonicalOpex } from './opex.js';
 import { resolveRealtorFee } from './realtorFee.js';
+import { num, signedDelta } from './format.js';
 
-const num = (v, d = 0) => (v !== undefined && v !== null && v !== '' && Number.isFinite(+v) ? +v : d);
-const signed = (v) => (v >= 0 ? `+${money(v)}` : money(v));
+const signed = (v) => signedDelta(v, { plusZero: true });
 const signedCents = (v) => (v >= 0 ? `+${moneyCents(v)}` : moneyCents(v));
 
 // Like-for-like 1A (Bridge loan) vs 1B (Seller financing) comparison over the hold through refinance.

@@ -231,6 +231,8 @@ test('Offers OptionCard and OptionTable render the units-rented table and refina
     '../lib/plain.js': { plain: () => ({ glance: '', lines: [], risk: '' }) },
     '../lib/occupancy.js': { breakEvenCount: () => '6 of 10' },
     '../lib/site.js': { SITE_KIND: '', canAccessDealPlan: () => true },
+    '../lib/v63.js': { chosenComps: (c) => c || [] },
+    '../lib/format.js': { stepFor: () => 25 },
   });
 
   const offer = { id: 'o1', name: 'A: Lease option', structure: 'master_lease', is_lead: true, inputs: { payment: 2000, optionPrice: 300000, sellerAdvances: 20000, creditPct: 100, exerciseClosing: 5000, buyerCash: 0 } };
@@ -256,18 +258,12 @@ test('Offers OptionCard and OptionTable render the units-rented table and refina
 test('Plans removes as-is switch, removes tenthUnitRepair, uses plain pending wording, and overlays never scroll inside', () => {
   assert.equal('tenthUnitRepair' in BASE_DEFAULTS, false);
 
-  const dealPlanSrc = read('src/views/DealPlan.jsx');
   const shellSrc = read('src/components/Shell.jsx');
   const citySrc = read('src/components/CityRecordsView.jsx');
   const offersSrc = read('src/views/Offers.jsx');
 
-  assert.doesNotMatch(dealPlanSrc, /as-is|Pending lender underwriting|Stabilized 10 units \(pending approvals\)|tenthUnitRepair|Added unit/i);
-  assert.match(dealPlanSrc, /No lender has confirmed yet/);
-  assert.match(dealPlanSrc, /Left over each month after every bill/);
-
   // No max-h-* or overflow-y-auto in any overlay/tooltip
   assert.doesNotMatch(shellSrc, /max-h-|overflow-y-auto/);
-  assert.doesNotMatch(dealPlanSrc, /max-h-|overflow-y-auto/);
   assert.doesNotMatch(citySrc.slice(citySrc.indexOf('function SourceOverlay')), /max-h-|overflow-y-auto/);
 
   // Access gating: seller/public builds never load dealplan; guest views never import dealplan
