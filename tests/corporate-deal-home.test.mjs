@@ -99,7 +99,7 @@ test('Home, SignIn, RequestAccess, and DealRoom implement the general deal-picke
 });
 
 test('existing role and site isolation rules remain intact', () => {
-  assert.equal(PUBLIC_SITE, 'https://2327charlotte.oilgateai.com/');
+  assert.equal(PUBLIC_SITE, '');
   assert.deepEqual(siteRules('seller'), { ownerAllowed: false, guestsAllowed: true });
   assert.deepEqual(siteRules('public'), { ownerAllowed: false, guestsAllowed: true });
   assert.deepEqual(siteRules('owner'), { ownerAllowed: true, guestsAllowed: false });

@@ -27,9 +27,9 @@ function loadLeadOfferModule() {
   return mod.exports;
 }
 
-test('Seller page shows one plain-English offer, both parcels, lender clearance, and execution plan without placeholders', () => {
+test('Seller page shows one plain-English offer, deal parcels, lender clearance, and execution plan without placeholders', () => {
   const { LeadOfferCard, ExecutionPlanCard } = loadLeadOfferModule();
-  const deal = { id: 'd1', slug: 'charlotte', title: '23-27 Charlotte St' };
+  const deal = { id: 'd1', slug: 'sample-deal', title: '100 Sample St', parcels: 'Parcel 101 and Parcel 102' };
   const html = renderToStaticMarkup(
     React.createElement(
       React.Fragment,
@@ -38,8 +38,8 @@ test('Seller page shows one plain-English offer, both parcels, lender clearance,
       React.createElement(ExecutionPlanCard, { content: {} })
     )
   );
-  assert.match(html, /6801234 and 6807893/);
-  assert.match(html, /Fahey loan or rent assignment/);
+  assert.match(html, /Parcel 101 and Parcel 102/);
+  assert.match(html, /existing loan or rent assignment/);
   assert.match(html, /The plan/);
   assert.match(html, /Getting the property ready/);
   assert.match(html, /Leasing and collecting rent/);

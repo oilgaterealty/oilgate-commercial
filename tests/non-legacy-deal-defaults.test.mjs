@@ -244,9 +244,8 @@ test('3. LeadOfferCard omits legacy parcels and lender defaults for non-legacy d
     content: {},
     summary: null,
   }));
-  assert.ok(!html.includes(leadMod.CHARLOTTE_PARCELS), 'non-legacy offer card must omit legacy parcel IDs');
+  assert.equal(leadMod.CHARLOTTE_PARCELS, undefined, 'hardcoded parcel constants must not be exported');
   assert.doesNotMatch(html, /Parcels included/, 'parcels row should be omitted when deal provides no parcels');
-  assert.ok(!html.includes(leadMod.DEFAULT_LEAD_OFFER.lender_condition), 'non-legacy offer card must not use legacy lender copy');
   assert.match(html, /If an existing loan or rent assignment stays in place/);
 
   const planHtml = renderToStaticMarkup(React.createElement(leadMod.ExecutionPlanCard, {
@@ -254,7 +253,7 @@ test('3. LeadOfferCard omits legacy parcels and lender defaults for non-legacy d
     content: {},
     summary: null,
   }));
-  assert.ok(!planHtml.includes(leadMod.CHARLOTTE_PARCELS), 'non-legacy execution plan must omit legacy parcel IDs');
+  assert.doesNotMatch(planHtml, /\b\d{6,}\b/, 'execution plan must omit hardcoded parcel IDs');
   assert.match(planHtml, /close on the property/);
 });
 
@@ -447,17 +446,17 @@ test('7. Legacy deal slug regression guard preserves existing legacy defaults', 
   assert.equal(snap.base.units, 10);
   assert.equal(snap.base.strUnits, 0);
 
-  // LeadOfferCard keeps legacy parcels on the legacy slug
+  // LeadOfferCard uses neutral defaults until parcels/copy come from the deal record
   const leadMod = loadModule('src/components/LeadOfferCard.jsx', { './Shell.jsx': SHELL_STUB });
   const leadHtml = renderToStaticMarkup(React.createElement(leadMod.LeadOfferCard, {
-    deal: LEGACY_DEAL,
+    deal: { ...LEGACY_DEAL, parcels: 'Parcel 1 and Parcel 2' },
     content: {},
     summary: null,
   }));
-  assert.ok(leadHtml.includes(leadMod.CHARLOTTE_PARCELS));
+  assert.ok(leadHtml.includes('Parcel 1 and Parcel 2'));
   assert.ok(leadHtml.includes(leadMod.DEFAULT_LEAD_OFFER.lender_condition));
 
-  // ProformaSheetView & proformaTables keep Google Sheet links and benchmark comps on the legacy slug
+  // ProformaSheetView & proformaTables render sheet links only when sheetUrl is configured and use live comps
   const proformaViewMod = loadModule('src/components/ProformaSheetView.jsx', {
     './Shell.jsx': SHELL_STUB,
     '../lib/proformaSheet.js': { buildProformaSheetData, rentCompBenchmarks },
@@ -471,6 +470,7 @@ test('7. Legacy deal slug regression guard preserves existing legacy defaults', 
     base: { units: 10, rent: 1000, opex: SAMPLE_OPEX },
     offer: legacyOffer,
     role: 'owner',
+    sheetUrl: 'https://docs.google.com/spreadsheets/d/SAMPLE_SHEET_ID_1234567890',
   }));
   assert.match(legacySheetHtml, /Open in Google Sheets/);
   assert.match(legacySheetHtml, /Make a copy/);
@@ -479,10 +479,11 @@ test('7. Legacy deal slug regression guard preserves existing legacy defaults', 
     deal: LEGACY_DEAL,
     base: { units: 10, rent: 1000, opex: SAMPLE_OPEX },
     offer: legacyOffer,
+    comps: [{ label: '2BR Comp', rent: 1100, perSf: 1.1 }],
     role: 'owner',
   });
   const legacyComps = buildProformaTables(legacyData, 'comps', { units: 10 }, LEGACY_DEAL);
-  assert.equal(legacyComps.tables[0].rows.length, rentCompBenchmarks.length);
+  assert.equal(legacyComps.tables[0].rows.length, 1);
 
   // LenderTerms keeps legacy collateral section on the legacy slug
   const DictationMod = loadModule('src/components/Dictation.jsx', {

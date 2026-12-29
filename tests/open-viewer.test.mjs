@@ -18,7 +18,7 @@ import {
   summarizeOpenViews,
   validateAccessRequest,
 } from '../src/lib/openViewer.js';
-import { ALLOWED_FACT_KEYS, OPEN_VIEWER_FACTS } from '../src/lib/openViewerFacts.js';
+import { ALLOWED_FACT_KEYS, OPEN_VIEWER_FACTS, normalizeOpenViewerFacts } from '../src/lib/openViewerFacts.js';
 import { VIEWER_REQUEST_ROLES } from '../src/lib/requestRoles.js';
 import { parseHash } from '../src/lib/useHashRoute.js';
 import * as glossaryLib from '../src/lib/glossary.js';
@@ -400,120 +400,109 @@ test('open-viewer-photos edge function reads key only from Deno.env, validates t
   assert.doesNotMatch(ov, /setInterval/);
 });
 
-test('openViewerFacts allows only verified keys for charlotte and matches exact stat tiles', () => {
-  assert.deepEqual(Object.keys(OPEN_VIEWER_FACTS), ['charlotte']);
+const SAMPLE_FACTS = {
+  building: {
+    stats: [
+      { key: 'built', label: 'Built', value: '1950' },
+      { key: 'size', label: 'Building', value: '8,400 sq ft' },
+      { key: 'units', label: 'Units', value: '8 apartments' },
+      { key: 'avgSize', label: 'Average unit', value: '~700 sq ft avg' },
+    ],
+    sources: ['Sample County commercial property card'],
+  },
+  neighborhood: {
+    name: 'Maple District, Sampleville',
+    walkScore: { value: 82, label: 'Walk 82', rating: 'Very Walkable' },
+    transitScore: { value: 40, label: 'Transit 40' },
+    highlight: 'Close to neighborhood cafes, transit stops, and local shops.',
+    sources: ['walkscore.com'],
+  },
+  schools: {
+    district: 'Sample Public Schools',
+    list: ['Maple Elementary', 'Oak Middle', 'Cedar High'],
+    sources: ['District directory'],
+  },
+  nearby: {
+    walk: [{ name: 'Corner Cafe', distance: '0.2 mi', time: '4 min walk' }],
+    drive: [{ name: 'Downtown Center', distance: '1.5 mi', time: '5 min drive' }],
+    sources: ['OpenStreetMap routing'],
+    transit: {
+      label: 'METRO',
+      routes: ['10 Main Line'],
+      sources: ['walkscore.com'],
+    },
+  },
+  map: {
+    embedUrl: 'https://www.openstreetmap.org/export/embed.html?bbox=-80.1,40.1,-80.0,40.2&layer=mapnik',
+    directionsUrl: 'https://www.google.com/maps/search/?api=1&query=Sampleville',
+  },
+};
+
+test('openViewerFacts ships empty static registry and allowlists database-backed payloads', () => {
+  assert.deepEqual(Object.keys(OPEN_VIEWER_FACTS), []);
   assert.deepEqual([...ALLOWED_FACT_KEYS], ['building', 'neighborhood', 'schools', 'nearby', 'map']);
-  const c = OPEN_VIEWER_FACTS.charlotte;
-  assert.deepEqual(Object.keys(c).sort(), ['building', 'map', 'nearby', 'neighborhood', 'schools']);
-  assert.deepEqual(Object.keys(c.building).sort(), ['sources', 'stats']);
-  assert.equal(c.building.style, undefined);
-  assert.deepEqual(Object.keys(c.neighborhood).sort(), ['highlight', 'name', 'sources', 'transitScore', 'walkScore']);
-  assert.deepEqual(Object.keys(c.schools).sort(), ['district', 'list', 'sources']);
-  assert.equal(c.building.stats.length, 4);
-  assert.deepEqual(
-    c.building.stats.map((s) => s.value),
-    ['1919', '10,800 sq ft', '10 apartments', '~620–675 sq ft avg'],
-  );
-  assert.equal(c.neighborhood.name, 'Highland Square, Akron');
-  assert.equal(c.neighborhood.walkScore.value, 79);
-  assert.equal(c.neighborhood.transitScore.value, 35);
-  assert.equal(c.schools.district, 'Akron Public Schools');
-  assert.deepEqual(c.schools.list, [
-    'King Community Learning Center (K-5)',
-    'Litchfield Community Learning Center',
-    'Firestone High School',
-  ]);
+  const normalized = normalizeOpenViewerFacts({ ...SAMPLE_FACTS, secretNotes: 'drop me' });
+  assert.deepEqual(Object.keys(normalized).sort(), ['building', 'map', 'nearby', 'neighborhood', 'schools']);
+  assert.equal(normalized.secretNotes, undefined);
+  assert.equal(normalized.building.stats.length, 4);
+  assert.equal(normalized.neighborhood.name, 'Maple District, Sampleville');
+  assert.equal(normalized.schools.district, 'Sample Public Schools');
 });
 
-test('openViewerFacts nearby list and transit routes match exact verified values', () => {
-  const { nearby } = OPEN_VIEWER_FACTS.charlotte;
-  assert.deepEqual(nearby.walk, [
-    { name: "Frank's Place on Market", distance: '0.1 mi', time: '2 min walk' },
-    { name: 'House Three Thirty and Buckets', distance: '0.2 mi', time: '4 min walk' },
-    { name: 'I Promise School', distance: '0.4 mi', time: '8 min walk' },
-    { name: 'Highland Theatre', distance: '0.5 mi', time: '10 min walk' },
-    { name: 'Mustard Seed Market', distance: '0.6 mi', time: '12 min walk' },
-  ]);
-  assert.deepEqual(nearby.drive, [
-    { name: "Dr. Bob's Home", distance: '1.0 mi', time: '3 min drive' },
-    { name: 'Cleveland Clinic Akron General', distance: '1.3 mi', time: '3 min drive' },
-    { name: 'Downtown Akron (Lock 3)', distance: '1.6 mi', time: '4 min drive' },
-    { name: 'University of Akron', distance: '2.0 mi', time: '5 min drive' },
-    { name: 'Stan Hywet Hall & Gardens', distance: '2.3 mi', time: '6 min drive' },
-    { name: 'Summa Akron City Hospital', distance: '2.4 mi', time: '7 min drive' },
-  ]);
-  assert.deepEqual(nearby.sources, [
-    'Route distance from OpenStreetMap (OSRM), measured Nov 26, 2026',
-  ]);
+test('openViewerFacts nearby list and transit routes normalize cleanly from payload', () => {
+  const { nearby } = normalizeOpenViewerFacts(SAMPLE_FACTS);
+  assert.deepEqual(nearby.walk, [{ name: 'Corner Cafe', distance: '0.2 mi', time: '4 min walk' }]);
+  assert.deepEqual(nearby.drive, [{ name: 'Downtown Center', distance: '1.5 mi', time: '5 min drive' }]);
+  assert.deepEqual(nearby.sources, ['OpenStreetMap routing']);
   assert.deepEqual(nearby.transit, {
-    label: 'METRO RTA',
-    routes: ['1 West Market', '28 Merriman Valley'],
+    label: 'METRO',
+    routes: ['10 Main Line'],
     sources: ['walkscore.com'],
   });
 });
 
-test('openViewerFacts map embed and Get directions link exist only for charlotte and are rendered safely', () => {
-  const { map } = OPEN_VIEWER_FACTS.charlotte;
-  assert.equal(
-    map.embedUrl,
-    'https://www.openstreetmap.org/export/embed.html?bbox=-81.5458,41.0893,-81.5258,41.0993&layer=mapnik&marker=41.0943012,-81.5358543',
-  );
-  assert.equal(
-    map.directionsUrl,
-    'https://www.google.com/maps/dir/?api=1&destination=23-27+Charlotte+St+Akron+OH+44303',
-  );
-  assert.equal(getOpenViewerFacts('charlotte').map, map);
-  assert.equal(getOpenViewerFacts('other-deal'), null);
+test('openViewerFacts map embed and Get directions URLs are allowlisted and rendered safely', () => {
+  const safe = normalizeOpenViewerFacts(SAMPLE_FACTS);
+  assert.equal(safe.map.embedUrl, SAMPLE_FACTS.map.embedUrl);
+  assert.equal(safe.map.directionsUrl, SAMPLE_FACTS.map.directionsUrl);
+
+  const unsafe = normalizeOpenViewerFacts({
+    map: { embedUrl: 'https://evil.example/embed', directionsUrl: 'javascript:alert(1)' },
+  });
+  assert.equal(unsafe, null);
 
   const pf = read('src/components/PropertyFacts.jsx');
   const ov = read('src/views/OpenViewer.jsx');
-  assert.equal(pf.includes('openstreetmap.org'), false, 'map embed URL must live only in openViewerFacts.js');
-  assert.equal(pf.includes('google.com/maps'), false, 'directions URL must live only in openViewerFacts.js');
-  assert.equal(ov.includes('openstreetmap.org'), false, 'map embed URL must live only in openViewerFacts.js');
-  assert.equal(ov.includes('google.com/maps'), false, 'directions URL must live only in openViewerFacts.js');
+  assert.equal(pf.includes('openstreetmap.org'), false, 'map embed URL must not be hardcoded in PropertyFacts.jsx');
+  assert.equal(pf.includes('google.com/maps'), false, 'directions URL must not be hardcoded in PropertyFacts.jsx');
+  assert.equal(ov.includes('openstreetmap.org'), false, 'map embed URL must not be hardcoded in OpenViewer.jsx');
+  assert.equal(ov.includes('google.com/maps'), false, 'directions URL must not be hardcoded in OpenViewer.jsx');
   assert.match(pf, /<iframe[\s\S]*src=\{facts\.map\.embedUrl\}[\s\S]*title="Map"[\s\S]*loading="lazy"[\s\S]*referrerPolicy="no-referrer"/);
   assert.match(pf, /<a[\s\S]*href=\{facts\.map\.directionsUrl\}[\s\S]*target="_blank"[\s\S]*rel="noopener noreferrer"[\s\S]*Get directions/);
-  assert.match(ov, /<PropertyFacts\s+slug=\{deal\.slug\}\s*\/>/);
+  assert.match(ov, /<PropertyFacts\s+slug=\{deal\.slug\}\s+facts=\{facts\}\s*\/>/);
 
   const html = read('index.html');
   assert.match(html, /frame-src[^;]*https:\/\/www\.openstreetmap\.org/);
 });
 
-test('openViewerFacts, PropertyFacts, and OpenViewer contain no banned words, no brick, and no site hostname', () => {
-  const strings = [];
-  const collect = (val) => {
-    if (typeof val === 'string') strings.push(val);
-    else if (Array.isArray(val)) val.forEach(collect);
-    else if (val && typeof val === 'object') Object.values(val).forEach(collect);
-  };
-  collect(OPEN_VIEWER_FACTS);
-
+test('openViewerFacts, PropertyFacts, and OpenViewer contain no banned words, no brick, and no hardcoded site hostname', () => {
   const factsSrc = read('src/lib/openViewerFacts.js');
   const pfSrc = read('src/components/PropertyFacts.jsx');
   const ovSrc = read('src/views/OpenViewer.jsx');
   const banned = /\b(owner|llc|sale|price|rent|mortgage|bank|code\s+case|tenant|brick)\b/i;
-  const siteHost = new URL(GUEST_SITE).hostname;
 
-  for (const s of [...strings, factsSrc]) {
-    assert.doesNotMatch(s, banned);
-    assert.equal(s.includes('$'), false);
-    assert.equal(s.includes(siteHost), false);
-  }
+  assert.doesNotMatch(factsSrc, banned);
+  assert.equal(factsSrc.includes('$'), false);
+  assert.doesNotMatch(factsSrc, /\.oilgateai\.com/i);
   assert.doesNotMatch(pfSrc, /\bbrick\b/i);
-  assert.equal(pfSrc.includes(siteHost), false);
+  assert.doesNotMatch(pfSrc, /\.oilgateai\.com/i);
   assert.doesNotMatch(ovSrc, /\bbrick\b/i);
-  assert.equal(ovSrc.includes(siteHost), false);
+  assert.doesNotMatch(ovSrc, /\.oilgateai\.com/i);
 });
 
 test('PropertyFacts renders sources only in OverlayTrigger and shares exact layout across OpenViewer and Reviewer viewer mode', () => {
-  const c = OPEN_VIEWER_FACTS.charlotte;
-  assert.deepEqual(c.building.sources, ['Summit County Fiscal Office commercial property card, parcel 6801234']);
-  assert.deepEqual(c.neighborhood.sources, ['walkscore.com', 'Highland Square neighborhood listings']);
-  assert.deepEqual(c.schools.sources, ['Zillow school assignment for 23-27 Charlotte St']);
-  assert.deepEqual(c.nearby.sources, ['Route distance from OpenStreetMap (OSRM), measured Nov 26, 2026']);
-  assert.deepEqual(c.nearby.transit.sources, ['walkscore.com']);
-
   const pf = read('src/components/PropertyFacts.jsx');
+  const ov = read('src/views/OpenViewer.jsx');
   assert.match(pf, /import\s+[\s\S]*\bOverlayTrigger\b[\s\S]*from\s+'\.\/Shell\.jsx'/);
   assert.match(pf, /<OverlayTrigger[\s\S]*lines=\{facts\.building\.sources\}/);
   assert.match(pf, /<OverlayTrigger[\s\S]*lines=\{facts\.neighborhood\.sources\}/);
@@ -521,19 +510,6 @@ test('PropertyFacts renders sources only in OverlayTrigger and shares exact layo
   assert.match(pf, /<OverlayTrigger[\s\S]*lines=\{facts\.nearby\.sources\}/);
   assert.match(pf, /<OverlayTrigger[\s\S]*lines=\{facts\.nearby\.transit\.sources\}/);
   assert.match(pf, /tabular-nums/);
-
-  // Source strings must never appear hardcoded as visible text in PropertyFacts.jsx or OpenViewer.jsx
-  const ov = read('src/views/OpenViewer.jsx');
-  for (const srcLine of [
-    ...c.building.sources,
-    ...c.neighborhood.sources,
-    ...c.schools.sources,
-    ...c.nearby.sources,
-    ...c.nearby.transit.sources,
-  ]) {
-    assert.equal(pf.includes(srcLine), false, `source line should only live in openViewerFacts.js: ${srcLine}`);
-    assert.equal(ov.includes(srcLine), false, `source line should only live in openViewerFacts.js: ${srcLine}`);
-  }
 
   // Verify section order in PropertyFacts: 4 stat tiles -> Neighborhood -> Schools -> Nearby -> Map
   const pfStats = pf.indexOf('facts.building.stats');
@@ -550,21 +526,21 @@ test('PropertyFacts renders sources only in OverlayTrigger and shares exact layo
   assert.ok(idxHero > 0 && idxFacts > idxHero && idxRequest > idxFacts);
   assert.match(ov, /<InPagePanel[^>]*open=\{unitGalleryOpen\}[\s\S]*?<UnitGallery/);
 
-  // Render PropertyFacts directly for charlotte and unknown slugs.
+  // Render PropertyFacts with database-backed facts and with missing facts.
   const pfMod = loadJsx('src/components/PropertyFacts.jsx', {
-    '../lib/openViewerFacts.js': { getOpenViewerFacts },
+    '../lib/openViewerFacts.js': { getOpenViewerFacts, normalizeOpenViewerFacts },
     './Shell.jsx': {
       Card: ({ children, className }) => React.createElement('section', { className }, children),
       CardTitle: ({ children, aside }) => React.createElement('div', null, React.createElement('h2', null, children), aside),
       OverlayTrigger: ({ children, lines }) => React.createElement('span', { 'data-sources': (lines || []).join(' | ') }, children),
     },
   });
-  const charlotteHtml = renderToStaticMarkup(React.createElement(pfMod.default, { slug: 'charlotte' }));
-  assert.match(charlotteHtml, /10,800 sq ft/);
-  assert.match(charlotteHtml, /Highland Square, Akron/);
-  assert.match(charlotteHtml, /Akron Public Schools/);
-  assert.match(charlotteHtml, /METRO RTA/);
-  assert.match(charlotteHtml, /Get directions/);
+  const sampleHtml = renderToStaticMarkup(React.createElement(pfMod.default, { slug: 'sample', facts: SAMPLE_FACTS }));
+  assert.match(sampleHtml, /8,400 sq ft/);
+  assert.match(sampleHtml, /Maple District, Sampleville/);
+  assert.match(sampleHtml, /Sample Public Schools/);
+  assert.match(sampleHtml, /METRO/);
+  assert.match(sampleHtml, /Get directions/);
   assert.equal(renderToStaticMarkup(React.createElement(pfMod.default, { slug: 'unknown' })), '');
 });
 
@@ -576,7 +552,7 @@ test('Signed-in viewer mode uses PropertyFacts, removes bare property card, and 
   );
   assert.match(revSrc, /import\s+PropertyFacts\s+from\s+'\.\.\/components\/PropertyFacts\.jsx'/);
   assert.match(revSrc, /import\s+\{\s*VIEWER_REQUEST_ROLES\s*\}\s+from\s+'\.\.\/lib\/requestRoles\.js'/);
-  assert.match(revSrc, /\{viewer\s*\?\s*\(\s*<>\s*<PropertyFacts\s+slug=\{deal\.slug\}\s*\/>\s*<ViewerAccessRequest\s+deal=\{deal\}\s+me=\{me\}\s+member=\{member\}\s+preview=\{preview\}\s*\/>\s*<\/>\s*\)/);
+  assert.match(revSrc, /\{viewer\s*\?\s*\(\s*<>\s*<PropertyFacts\s+slug=\{deal\.slug\}\s+facts=\{deal\?\.facts \|\| deal\?\.property_facts \|\| null\}\s*\/>\s*<ViewerAccessRequest\s+deal=\{deal\}\s+me=\{me\}\s+member=\{member\}\s+preview=\{preview\}\s*\/>\s*<\/>\s*\)/);
   assert.match(viewerReqBlock, /commercial_request_viewer_access/);
   assert.match(viewerReqBlock, /p_name:\s*cleanName/);
   assert.match(viewerReqBlock, /requestedRole === 'lender' \? \{ p_company:/);
@@ -810,10 +786,10 @@ test('0028 migration requires p_name, nulls company for reviewer on both RPCs, a
   assert.match(sql, /req\.source = 'signed_in'/i);
 });
 
-test('getOpenViewerFacts returns facts for charlotte and null for unknown or prototype slugs', () => {
-  assert.equal(getOpenViewerFacts('charlotte'), OPEN_VIEWER_FACTS.charlotte);
-  assert.equal(getOpenViewerFacts('  Charlotte  '), OPEN_VIEWER_FACTS.charlotte);
-  for (const bad of ['unknown', '', null, undefined, 'quayle', '__proto__', 'constructor', 'toString']) {
+test('getOpenViewerFacts returns allowlisted facts for object payloads and null for static/unknown/prototype slugs', () => {
+  assert.equal(getOpenViewerFacts('sample')?.neighborhood?.name, undefined);
+  assert.equal(getOpenViewerFacts(SAMPLE_FACTS).neighborhood.name, 'Maple District, Sampleville');
+  for (const bad of ['charlotte', 'unknown', '', null, undefined, 'quayle', '__proto__', 'constructor', 'toString']) {
     assert.equal(getOpenViewerFacts(bad), null);
   }
 });

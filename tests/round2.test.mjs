@@ -185,12 +185,12 @@ test('Task 2 & 3: buildSellerSummary produces plain seller table/terms/steps, re
   assert.doesNotMatch(html, /Month 12/);
 
   const fallbackHtml = renderToStaticMarkup(React.createElement(LeadOfferCard, {
-    deal: { id: 'd1', slug: LEGACY_DEAL_SLUG },
+    deal: { id: 'd1', slug: LEGACY_DEAL_SLUG, parcels: 'Parcel A and Parcel B' },
     content: { lead: { price: '$350,000' } },
     summary: null,
   }));
   assert.match(fallbackHtml, /\$350,000/);
-  assert.match(fallbackHtml, /6801234 and 6807893/);
+  assert.match(fallbackHtml, /Parcel A and Parcel B/);
 });
 
 test('Task 4: wording rules for seller loans and Value labels', () => {

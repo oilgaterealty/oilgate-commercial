@@ -64,13 +64,13 @@ test('Charlotte bridge ask carries no draw fee', () => {
   assert.match(sql, /'bridgeDrawFee', 0/);
 });
 
-test('monthly loss counts his Fahey Bank loan payment and water', () => {
+test('monthly loss counts existing loan payment and water using neutral lender label when unset', () => {
   const r = sellerAsIsNow(
     { units: 10, rent: 1000, valueCapRate: 9, opex: { taxesAnnual: 13544, insuranceAnnual: 6500, commonAreaUtilitiesAnnual: 1800, snowLawnAnnual: 3000, rentalRegPerUnitAnnual: 15, waterSewerTrashAnnual: 12000, vacancyPct: 5, repairsMaintPct: 8, reservesPerUnitAnnual: 450 } },
     { sellerLoanBalance: 275000, sellerLoanRate: 8, sellerLoanYears: 25 },
     LEGACY_DEAL_SLUG,
   );
-  assert.equal(r.lossLines[0], 'Fahey Bank loan payment: $2,122/mo');
+  assert.equal(r.lossLines[0], 'Current lender loan payment: $2,122/mo');
   assert.ok(r.lossLines.includes('Water, sewer and trash: $1,000/mo'));
   assert.equal(r.monthlyLoss, 5205);
   assert.ok(!r.lossLines.some((l) => /Before your/.test(l)));

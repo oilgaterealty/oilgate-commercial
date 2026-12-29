@@ -1,81 +1,139 @@
-// Verified static public property facts for the unauthenticated visitor view, keyed by deal slug.
+// Allowlisted public property facts for the open-viewer payload, loaded from Supabase RPC / deal data.
 export const ALLOWED_FACT_KEYS = Object.freeze(['building', 'neighborhood', 'schools', 'nearby', 'map']);
 
-export const OPEN_VIEWER_FACTS = Object.freeze({
-  charlotte: Object.freeze({
-    building: Object.freeze({
-      stats: Object.freeze([
-        Object.freeze({ key: 'built', label: 'Built', value: '1919' }),
-        Object.freeze({ key: 'size', label: 'Building', value: '10,800 sq ft' }),
-        Object.freeze({ key: 'units', label: 'Units', value: '10 apartments' }),
-        Object.freeze({ key: 'avgSize', label: 'Average unit', value: '~620–675 sq ft avg' }),
-      ]),
-      sources: Object.freeze([
-        'Summit County Fiscal Office commercial property card, parcel 6801234',
-      ]),
-    }),
-    neighborhood: Object.freeze({
-      name: 'Highland Square, Akron',
-      walkScore: Object.freeze({ value: 79, label: 'Walk 79', rating: 'Very Walkable' }),
-      transitScore: Object.freeze({ value: 35, label: 'Transit 35' }),
-      highlight: "Steps from West Market Street's local restaurants, coffee shops and small businesses, and the historic Highland Theatre.",
-      sources: Object.freeze([
-        'walkscore.com',
-        'Highland Square neighborhood listings',
-      ]),
-    }),
-    schools: Object.freeze({
-      district: 'Akron Public Schools',
-      list: Object.freeze([
-        'King Community Learning Center (K-5)',
-        'Litchfield Community Learning Center',
-        'Firestone High School',
-      ]),
-      sources: Object.freeze([
-        'Zillow school assignment for 23-27 Charlotte St',
-      ]),
-    }),
-    nearby: Object.freeze({
-      walk: Object.freeze([
-        Object.freeze({ name: "Frank's Place on Market", distance: '0.1 mi', time: '2 min walk' }),
-        Object.freeze({ name: 'House Three Thirty and Buckets', distance: '0.2 mi', time: '4 min walk' }),
-        Object.freeze({ name: 'I Promise School', distance: '0.4 mi', time: '8 min walk' }),
-        Object.freeze({ name: 'Highland Theatre', distance: '0.5 mi', time: '10 min walk' }),
-        Object.freeze({ name: 'Mustard Seed Market', distance: '0.6 mi', time: '12 min walk' }),
-      ]),
-      drive: Object.freeze([
-        Object.freeze({ name: "Dr. Bob's Home", distance: '1.0 mi', time: '3 min drive' }),
-        Object.freeze({ name: 'Cleveland Clinic Akron General', distance: '1.3 mi', time: '3 min drive' }),
-        Object.freeze({ name: 'Downtown Akron (Lock 3)', distance: '1.6 mi', time: '4 min drive' }),
-        Object.freeze({ name: 'University of Akron', distance: '2.0 mi', time: '5 min drive' }),
-        Object.freeze({ name: 'Stan Hywet Hall & Gardens', distance: '2.3 mi', time: '6 min drive' }),
-        Object.freeze({ name: 'Summa Akron City Hospital', distance: '2.4 mi', time: '7 min drive' }),
-      ]),
-      sources: Object.freeze([
-        'Route distance from OpenStreetMap (OSRM), measured Nov 26, 2026',
-      ]),
-      transit: Object.freeze({
-        label: 'METRO RTA',
-        routes: Object.freeze([
-          '1 West Market',
-          '28 Merriman Valley',
-        ]),
-        sources: Object.freeze([
-          'walkscore.com',
-        ]),
-      }),
-    }),
-    map: Object.freeze({
-      embedUrl: 'https://www.openstreetmap.org/export/embed.html?bbox=-81.5458,41.0893,-81.5258,41.0993&layer=mapnik&marker=41.0943012,-81.5358543',
-      directionsUrl: 'https://www.google.com/maps/dir/?api=1&destination=23-27+Charlotte+St+Akron+OH+44303',
-    }),
-  }),
-});
+export const OPEN_VIEWER_FACTS = Object.freeze({});
+
+const cleanText = (value) => String(value ?? '').trim();
+const cleanStringList = (list) => (Array.isArray(list) ? list.map(cleanText).filter(Boolean) : []);
+
+function isAllowedUrl(value, prefix) {
+  const s = cleanText(value);
+  return Boolean(s && s.startsWith(prefix));
+}
+
+function normalizePlaceList(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((item) => item && typeof item === 'object')
+    .map((item) => ({
+      name: cleanText(item.name),
+      distance: cleanText(item.distance),
+      time: cleanText(item.time),
+    }))
+    .filter((item) => item.name);
+}
 
 /**
- * Returns verified static public facts for a deal slug, or null for any unknown slug.
+ * Validates and allowlists a database-backed open-viewer facts object.
+ * Returns null if no recognized fact section is present.
  */
-export function getOpenViewerFacts(slug) {
-  const key = String(slug || '').trim().toLowerCase();
-  return key && Object.hasOwn(OPEN_VIEWER_FACTS, key) ? OPEN_VIEWER_FACTS[key] : null;
+export function normalizeOpenViewerFacts(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = {};
+
+  if (raw.building && typeof raw.building === 'object' && !Array.isArray(raw.building)) {
+    const stats = Array.isArray(raw.building.stats)
+      ? raw.building.stats
+          .filter((s) => s && typeof s === 'object')
+          .map((s, i) => ({
+            key: cleanText(s.key) || ('stat-' + i),
+            label: cleanText(s.label),
+            value: cleanText(s.value),
+          }))
+          .filter((s) => s.label && s.value)
+      : [];
+    if (stats.length) {
+      out.building = {
+        stats,
+        sources: cleanStringList(raw.building.sources),
+      };
+    }
+  }
+
+  if (raw.neighborhood && typeof raw.neighborhood === 'object' && !Array.isArray(raw.neighborhood)) {
+    const name = cleanText(raw.neighborhood.name);
+    const highlight = cleanText(raw.neighborhood.highlight);
+    const ws = raw.neighborhood.walkScore && typeof raw.neighborhood.walkScore === 'object'
+      ? {
+          value: Number.isFinite(Number(raw.neighborhood.walkScore.value)) ? Number(raw.neighborhood.walkScore.value) : null,
+          label: cleanText(raw.neighborhood.walkScore.label),
+          rating: cleanText(raw.neighborhood.walkScore.rating),
+        }
+      : null;
+    const ts = raw.neighborhood.transitScore && typeof raw.neighborhood.transitScore === 'object'
+      ? {
+          value: Number.isFinite(Number(raw.neighborhood.transitScore.value)) ? Number(raw.neighborhood.transitScore.value) : null,
+          label: cleanText(raw.neighborhood.transitScore.label),
+        }
+      : null;
+    if (name || highlight || ws?.label || ts?.label) {
+      out.neighborhood = {
+        name,
+        walkScore: ws && ws.label ? ws : null,
+        transitScore: ts && ts.label ? ts : null,
+        highlight,
+        sources: cleanStringList(raw.neighborhood.sources),
+      };
+    }
+  }
+
+  if (raw.schools && typeof raw.schools === 'object' && !Array.isArray(raw.schools)) {
+    const district = cleanText(raw.schools.district);
+    const list = cleanStringList(raw.schools.list);
+    if (district || list.length) {
+      out.schools = {
+        district,
+        list,
+        sources: cleanStringList(raw.schools.sources),
+      };
+    }
+  }
+
+  if (raw.nearby && typeof raw.nearby === 'object' && !Array.isArray(raw.nearby)) {
+    const walk = normalizePlaceList(raw.nearby.walk);
+    const drive = normalizePlaceList(raw.nearby.drive);
+    const transit = raw.nearby.transit && typeof raw.nearby.transit === 'object'
+      ? {
+          label: cleanText(raw.nearby.transit.label),
+          routes: cleanStringList(raw.nearby.transit.routes),
+          sources: cleanStringList(raw.nearby.transit.sources),
+        }
+      : null;
+    if (walk.length || drive.length || transit?.routes?.length) {
+      out.nearby = {
+        walk,
+        drive,
+        sources: cleanStringList(raw.nearby.sources),
+        transit: transit && transit.routes.length ? transit : null,
+      };
+    }
+  }
+
+  if (raw.map && typeof raw.map === 'object' && !Array.isArray(raw.map)) {
+    const embedUrl = isAllowedUrl(raw.map.embedUrl, 'https://www.openstreetmap.org/')
+      ? cleanText(raw.map.embedUrl)
+      : '';
+    const directionsUrl = isAllowedUrl(raw.map.directionsUrl, 'https://www.google.com/maps/')
+      ? cleanText(raw.map.directionsUrl)
+      : '';
+    if (embedUrl || directionsUrl) {
+      out.map = { embedUrl, directionsUrl };
+    }
+  }
+
+  return Object.keys(out).length ? out : null;
+}
+
+/**
+ * Returns allowlisted public facts from a payload object or optional slug map, or null when absent.
+ */
+export function getOpenViewerFacts(slugOrPayload, factsBySlug = OPEN_VIEWER_FACTS) {
+  if (slugOrPayload && typeof slugOrPayload === 'object' && !Array.isArray(slugOrPayload)) {
+    return normalizeOpenViewerFacts(slugOrPayload.facts || slugOrPayload);
+  }
+  const key = String(slugOrPayload || '').trim().toLowerCase();
+  if (!key || !factsBySlug || typeof factsBySlug !== 'object' || !Object.hasOwn(factsBySlug, key)) {
+    return null;
+  }
+  return normalizeOpenViewerFacts(factsBySlug[key]);
 }

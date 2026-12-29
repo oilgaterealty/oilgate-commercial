@@ -2309,7 +2309,7 @@ export function sellerAsIsNow(baseIn = {}, planIn = {}, dealOrSlug = null) {
     ['City rental registration', units * opex.rentalRegPerUnitAnnual],
     ['Water, sewer and trash', Math.max(0, num(opex.waterSewerTrashAnnual, 0)) || Math.max(0, num(baseIn?.waterMo, 0)) * 12],
   ].filter(([, a]) => a > 0);
-  // His Fahey Bank mortgage is the biggest bill, so it is counted too (owner, Dec 1 2026).
+  // The seller's existing mortgage is the biggest bill, so it is counted too.
   const loanBal = Math.max(0, num(planIn?.sellerLoanBalance, 0));
   const loanRate = Math.max(0, num(planIn?.sellerLoanRate, 0));
   const loanYears = Math.max(0, num(planIn?.sellerLoanYears, 0));
@@ -2324,7 +2324,7 @@ export function sellerAsIsNow(baseIn = {}, planIn = {}, dealOrSlug = null) {
     || (typeof baseIn?.lenderName === 'string' && baseIn.lenderName.trim())
     || (typeof dealOrSlug?.lenderName === 'string' && dealOrSlug.lenderName.trim())
     || '';
-  const lenderName = rawLender ? rawLender.slice(0, 60) : (legacy ? 'Fahey Bank' : 'Current lender');
+  const lenderName = rawLender ? rawLender.slice(0, 60) : 'Current lender';
   if (loanMo > 0) bills.unshift([`${lenderName} loan payment`, loanMo * 12]);
   const lossAnnual = bills.reduce((s, [, a]) => s + a, 0);
   const monthlyLoss = Math.round(lossAnnual / 12);

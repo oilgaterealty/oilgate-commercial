@@ -1,5 +1,6 @@
 // Pure helpers for the unauthenticated open viewer link, view counter, and lender/reviewer request form.
-export { getOpenViewerFacts } from './openViewerFacts.js';
+import { normalizeOpenViewerFacts } from './openViewerFacts.js';
+export { getOpenViewerFacts, normalizeOpenViewerFacts } from './openViewerFacts.js';
 
 export const OPEN_REQUEST_ROLES = [
   ['lender', 'Lender'],
@@ -81,7 +82,9 @@ export function filterOpenViewerSnapshot(raw) {
         }))
     : [];
 
-  return { deal, photos, walkthroughPhotos };
+  const facts = normalizeOpenViewerFacts(raw.facts || d.facts || d.property_facts || null);
+
+  return { deal, photos, walkthroughPhotos, ...(facts ? { facts } : {}) };
 }
 
 /**

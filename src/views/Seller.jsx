@@ -82,7 +82,7 @@ export function CleanBuyoutCard({ deal, price, asIsNow, sellerLoan = null, previ
   const legacy = isLegacyDeal(deal);
   const lenderLabel = (typeof sellerLoan?.lender === 'string' && sellerLoan.lender.trim())
     || (typeof deal?.lenderName === 'string' && deal.lenderName.trim())
-    || (legacy ? 'Fahey Bank' : '');
+    || '';
   const unitCount = Number.isFinite(+deal?.units) && +deal.units > 0 ? Math.round(+deal.units) : null;
   const [asking, setAsking] = useState(false);
   const [question, setQuestion] = useState('');
@@ -117,7 +117,7 @@ export function CleanBuyoutCard({ deal, price, asIsNow, sellerLoan = null, previ
   ].filter(Boolean);
   const reasons = legacy
     ? [
-        ['Whatever is left on your Fahey Bank note is paid off in full at closing', 'Your remaining first-mortgage balance is satisfied directly through the title company on closing day so you walk away completely clean with zero mortgage debt and zero second-position risk.'],
+        [lenderLabel ? `Whatever is left on your ${lenderLabel} note is paid off in full at closing` : 'Whatever is left with your current lender is paid off in full at closing', 'Your remaining first-mortgage balance is satisfied directly through the title company on closing day so you walk away completely clean with zero mortgage debt and zero second-position risk.'],
         ['True net walk-away ($0 commission, $0 repairs, $0 note held)', 'Buyer covers the 3% realtor commission and takes both parcels strictly as-is, with no pre-closing work, inspection re-trades, or escrow holdbacks.'],
         ['Structured to close on a mostly vacant 10-unit building', 'Conventional bank buyers at higher paper prices stall when banks demand stabilized occupancy, seller financing in second position, or pre-closing repairs. Our commercial acquisition funds are built specifically for vacant value-add buildings as-is.'],
         ['Immediate relief from monthly holding costs & possible evictions', 'At closing, buyer assumes 100% of taxes, insurance, utilities, city registrations, possible evictions in Unit 3 and Unit 10, and all renovation work across the vacant building (9 of 10 or 10 of 10 units vacant — unknown whether Unit 9 brings in any income).'],

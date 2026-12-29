@@ -157,7 +157,7 @@ export default function OpenViewer({ slug, token, tab }) {
   }
 
   const { deal } = snapshot;
-  const facts = getOpenViewerFacts(deal.slug);
+  const facts = snapshot.facts || getOpenViewerFacts(deal.slug);
   const city = (deal.address || '').split(',').slice(1).join(',').trim();
 
   const submitRequest = async (e) => {
@@ -267,7 +267,7 @@ export default function OpenViewer({ slug, token, tab }) {
             )}
 
             {facts ? (
-              <PropertyFacts slug={deal.slug} />
+              <PropertyFacts slug={deal.slug} facts={facts} />
             ) : (
               <Card>
                 <CardTitle>The property</CardTitle>
