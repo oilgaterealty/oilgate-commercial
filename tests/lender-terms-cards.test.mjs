@@ -12,32 +12,18 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
 
-function loadJsx(file, mocks) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const src = read(file).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
-  const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return React;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec in mocks) return mocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
-
 async function loadLenderTermsModule() {
-  const formatMod = await import('../src/lib/format.js');
-  const v63Mod = await import('../src/lib/v63.js');
-  const dealmathMod = await import('../src/lib/dealmath.js');
-  const DictationMod = loadJsx('src/components/Dictation.jsx', {
+  const formatMod = await import('../src/acquisitions/lib/format.js');
+  const v63Mod = await import('../src/acquisitions/lib/v63.js');
+  const dealmathMod = await import('../src/acquisitions/lib/dealmath.js');
+  const DictationMod = loadJsx('src/acquisitions/components/Dictation.jsx', {
     '../lib/dictation.js': { MAX_RECORDING_MS: 60000 },
     '../lib/mediaCoordinator.js': { mediaCoordinator: { acquire: () => ({ ok: true }), release: () => {} } },
   });
@@ -54,13 +40,13 @@ async function loadLenderTermsModule() {
       }),
     }),
   };
-  return loadJsx('src/views/LenderTerms.jsx', {
+  return loadJsx('src/acquisitions/views/LenderTerms.jsx', {
     '../components/Dictation.jsx': DictationMod,
     '../lib/supabase.js': { supabase: { from: () => noopQuery } },
     '../lib/format.js': formatMod,
     '../lib/v63.js': v63Mod,
     '../lib/dealmath.js': dealmathMod,
-    '../lib/lenderModel.js': await import('../src/lib/lenderModel.js'),
+    '../lib/lenderModel.js': await import('../src/acquisitions/lib/lenderModel.js'),
     '../components/Shell.jsx': { Card, CardTitle, Button, Empty },
     '../components/Messages.jsx': { sendToOwner: async () => null },
   });

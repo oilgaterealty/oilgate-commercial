@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { checkedLabel, latestCompDate } from '../src/lib/v63.js';
+import { checkedLabel, latestCompDate } from '../src/acquisitions/lib/v63.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -34,5 +34,5 @@ test('last-checked dates', () => {
   assert.equal(checkedLabel(''), '');
   assert.equal(latestCompDate([{ created_at: '2026-11-20T01:00:00Z' }, { created_at: '2026-11-23T01:00:00Z' }, {}]), '2026-11-23T01:00:00Z');
   assert.equal(latestCompDate(null), '');
-  assert.match(read('src/views/Comps.jsx'), /Comp list last updated/);
+  assert.match(read('src/acquisitions/views/Comps.jsx'), /Comp list last updated/);
 });

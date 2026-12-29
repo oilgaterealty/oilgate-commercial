@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { validateLoanForm, cleanMoneyInput, cleanPercentInput, shownLoanValue, LOAN_FIELDS } from '../src/lib/loanFields.js';
-import { applySellerLoan, sellerAsIsNow, normalizePlan } from '../src/lib/dealplan.js';
-import { blockedNumberKey } from '../src/lib/numberInputGuard.js';
+import { validateLoanForm, cleanMoneyInput, cleanPercentInput, shownLoanValue, LOAN_FIELDS } from '../src/acquisitions/lib/loanFields.js';
+import { applySellerLoan, sellerAsIsNow, normalizePlan } from '../src/acquisitions/lib/dealplan.js';
+import { blockedNumberKey } from '../src/acquisitions/lib/numberInputGuard.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -33,7 +33,7 @@ test('the seller loan overrides the plan estimate; price sync leaves it alone', 
   assert.equal(next.sellerLoanSource, 'seller');
   assert.equal(applySellerLoan(plan, { rate: 'x' }), plan);
   assert.equal(applySellerLoan(plan, { rate: 35 }), plan);
-  const store = read('src/lib/dealStore.js');
+  const store = read('src/acquisitions/lib/dealStore.js');
   assert.match(store, /from\('commercial_seller_loans'\)\.select\('details'\)/);
   assert.match(store, /lib\.applySellerLoan\(rawPlan, loanDetails\)/);
   assert.match(store, /entry\.plan\.sellerLoanSource !== 'seller'/);
@@ -49,7 +49,7 @@ test('monthly loss uses his real payment and says so', () => {
 });
 
 test('seller page applies his saved payment at once; RPC validates server-side', () => {
-  const seller = read('src/views/Seller.jsx');
+  const seller = read('src/acquisitions/views/Seller.jsx');
   assert.match(seller, /export function withRealLoanPayment\(now, loan\)/);
   assert.match(seller, /withRealLoanPayment\(safeAsIsNow\(asIsNow\), sellerLoan\)/);
   const sql = read('supabase/migrations/0056_seller_loan_truth.sql');
@@ -57,7 +57,7 @@ test('seller page applies his saved payment at once; RPC validates server-side',
   assert.match(sql, /p_rate < 0 or p_rate > 20/);
   assert.match(sql, /p_due date/);
   assert.match(sql, /'loanMo', case when jsonb_typeof\(v_summary->'asIsNow'->'loanMo'\) = 'number'/);
-  const lp = read('src/components/LoanPosition.jsx');
+  const lp = read('src/acquisitions/components/LoanPosition.jsx');
   assert.match(lp, /rpc\('commercial_seller_save_loan'/);
   assert.match(lp, /type="date"/);
   assert.match(lp, /inputMode="decimal"/);

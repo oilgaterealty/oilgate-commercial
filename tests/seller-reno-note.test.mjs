@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { STRUCTURES, evaluate, buildLeadStory, applyGuideRefi } from '../src/lib/dealmath.js';
-import { buildLeadGuide, deferredAtRefi, offerSellerSummary, refi, sellerNote, unitsRentedTable } from '../src/lib/dealplan.js';
+import { STRUCTURES, evaluate, buildLeadStory, applyGuideRefi } from '../src/acquisitions/lib/dealmath.js';
+import { buildLeadGuide, deferredAtRefi, offerSellerSummary, refi, sellerNote, unitsRentedTable } from '../src/acquisitions/lib/dealplan.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const near = (a, b, tol = 0.01) => assert.ok(Math.abs(a - b) <= tol, a + ' not within ' + tol + ' of ' + b);
@@ -162,7 +162,7 @@ test('non-owner snapshot uses the guide refi payoff (both notes + deferred costs
 });
 
 test('shared offer story adds up: purchase note, repairs by seller note or a repair loan, lease-up, payoff breakdown', async () => {
-  const { sharedRefiStory } = await import('../src/lib/dealmath.js');
+  const { sharedRefiStory } = await import('../src/acquisitions/lib/dealmath.js');
   const ev = evaluate('wrap', LEAD.inputs, BASE);
   const g = buildLeadGuide(BASE, PLAN, LEAD);
   const st = sharedRefiStory(applyGuideRefi(buildLeadStory('wrap', ev, { base: BASE }), g.refi, g), { loanOption: true });
@@ -197,7 +197,7 @@ test('contingency counts in the seller renovation note only if used', () => {
 });
 
 test('seller page uses 3 focused tabs (The offer, Your loan, Docs +) with Cover PhotoViewer, DealRoomPanel, and Photos exports PhotoGrid', () => {
-  const src = readFileSync(join(root, 'src/views/Seller.jsx'), 'utf8');
+  const src = readFileSync(join(root, 'src/acquisitions/views/Seller.jsx'), 'utf8');
   assert.match(src, /<JumpNav/);
   assert.match(src, /'The Offer'/);
   assert.match(src, /'Your Loan'/);
@@ -206,6 +206,6 @@ test('seller page uses 3 focused tabs (The offer, Your loan, Docs +) with Cover 
   assert.match(src, /<Cover items=\{gallery\.items\} compact flatGrid open=\{photoViewerOpen\} onOpenChange=\{setPhotoViewerOpen\} \/>/);
   assert.match(src, /<DealRoomPanel/);
   assert.doesNotMatch(src, /<OverviewActionButtons/);
-  const photos = readFileSync(join(root, 'src/components/Photos.jsx'), 'utf8');
+  const photos = readFileSync(join(root, 'src/acquisitions/components/Photos.jsx'), 'utf8');
   assert.match(photos, /export function PhotoGrid/);
 });

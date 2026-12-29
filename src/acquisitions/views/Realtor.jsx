@@ -23,7 +23,7 @@ import { SendWhatIf, WhatIfNumbers } from '../components/Switches.jsx';
 import { useDealModel } from '../lib/useDealModel.js';
 import { supabase } from '../lib/supabase.js';
 import { money } from '../lib/dealmath.js';
-import { SITE_KIND, canAccessCityRecords } from '../lib/site.js';
+import { useAcquisitionsHost } from '../host.js';
 import { DEFAULT_TRACKING_SINCE, computeOffMarketMonths, resolveRealtorFee, resolveRealtorLeaseUp } from '../lib/realtorFee.js';
 import { REALTOR_ACQUISITION_OPTIONS, REALTOR_PAY_OPTIONS, canSelectRealtorPay } from '../lib/realtorPaySelection.js';
 import { useRealtorPaySelection } from '../lib/useRealtorPaySelection.js';
@@ -99,7 +99,7 @@ export function RealtorPayCard({
         <h3 className="text-base font-bold">Lease-up pay</h3>
         <p className="text-sm">Choose one · stacks on top · up to {leaseUp.units} units</p>
         <div role="status" className="mt-2 text-sm" data-realtor-pay-status>
-          {loading ? 'Loading selection…' : selection?.locked ? `Locked · ${formatPhoenixDateTime(selection.locked_at)}` : preview ? ((previewOpt || previewAcqOpt) ? `Preview test · tapped ${[previewAcqOpt?.shortLabel, previewOpt?.label.split(':')[0]].filter(Boolean).join(' + ')} (not saved — live record unchanged)` : 'Preview · tap an option to test (not saved)') : 'You can switch anytime until Owner locks it.'}
+          {loading ? 'Loading selection…' : selection?.locked ? `Locked · ${formatPhoenixDateTime(selection.locked_at)}` : preview ? ((previewOpt || previewAcqOpt) ? `Preview test · tapped ${[previewAcqOpt?.shortLabel, previewOpt?.label.split(':')[0]].filter(Boolean).join(' + ')} (not saved — live record unchanged)` : 'Preview · tap an option to test (not saved)') : null}
           {selection?.selected_at && <p>Selected {formatPhoenixDateTime(selection.selected_at)}</p>}
           {busy && <p>Saving…</p>}
         </div>
@@ -382,7 +382,8 @@ export default function Realtor({ deal, me, member, preview = false, tab }) {
   const realtorSections = SECTIONS.map(([k, label]) => (
     k === 'deal-room' ? [k, label, docBadge + msgBadge] : [k, label]
   ));
-  const showRecords = canAccessCityRecords(SITE_KIND, 'realtor', preview);
+  const host = useAcquisitionsHost();
+  const showRecords = host.canAccessCityRecords(host.siteKind, 'realtor', preview);
   const dealRoomTabs = [
     { key: 'documents', label: 'Docs', badge: docBadge },
     { key: 'messages', label: 'Messages', badge: msgBadge },

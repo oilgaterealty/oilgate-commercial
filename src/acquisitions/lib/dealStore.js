@@ -25,7 +25,7 @@ const pickCanonicalObj = (...items) => items.find((x) => x && typeof x === 'obje
 
 // Owner-only dynamic import so public and seller builds never bundle dealplan or deal_plan data.
 const loadPlanLib =
-  import.meta.env.VITE_SITE_KIND === 'public' || import.meta.env.VITE_SITE_KIND === 'seller'
+  import.meta.env?.VITE_SITE_KIND === 'public' || import.meta.env?.VITE_SITE_KIND === 'seller'
     ? null
     : () => import('./dealplan.js');
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeOpex, groupOpexCalc } from '../src/lib/opex.js';
+import { computeOpex, groupOpexCalc } from '../src/acquisitions/lib/opex.js';
 
 test('vacancy overlay displays the monthly deduction matching the annual rent line', () => {
   for (const wifiRentAddPerUnit of [0, 25]) {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { normalizePlan, offerSellerSummary } from '../src/lib/dealplan.js';
+import { normalizePlan, offerSellerSummary } from '../src/acquisitions/lib/dealplan.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -28,13 +28,13 @@ test('round 4: seller summary is generated, plain and holds nothing the buyer ma
 });
 
 test('round 4: owner view has no seller page tab or hand-typed seller text', () => {
-  const owner = read('src/views/Owner.jsx');
+  const owner = read('src/acquisitions/views/Owner.jsx');
   assert.doesNotMatch(owner, /'seller-page'/);
   assert.doesNotMatch(owner, /SellerEditor/);
-  const offers = read('src/views/Offers.jsx');
+  const offers = read('src/acquisitions/views/Offers.jsx');
   assert.doesNotMatch(offers, /SellerSummaryEditor|Seller page text|Lock text|Reset from numbers/);
-  const card = read('src/components/LeadOfferCard.jsx');
+  const card = read('src/acquisitions/components/LeadOfferCard.jsx');
   assert.doesNotMatch(card, /Pick lead terms/);
-  const seller = read('src/views/Seller.jsx');
+  const seller = read('src/acquisitions/views/Seller.jsx');
   assert.match(seller, /sellerOnly/);
 });

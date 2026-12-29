@@ -5,9 +5,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { computeTakeout, pmt, pv } from '../src/lib/dealmath.js';
-import { computeOpex } from '../src/lib/opex.js';
-import { buildLeadGuide, normalizePlan, offerSellerSummary, simulateSellerNoteLedger } from '../src/lib/dealplan.js';
+import { computeTakeout, pmt, pv } from '../src/acquisitions/lib/dealmath.js';
+import { computeOpex } from '../src/acquisitions/lib/opex.js';
+import { buildLeadGuide, normalizePlan, offerSellerSummary, simulateSellerNoteLedger } from '../src/acquisitions/lib/dealplan.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');

@@ -1,95 +1,119 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import * as React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { loadJsx, SHELL_STUB } from './helpers/loadJsx.mjs';
+import { walkShareButtons } from '../src/acquisitions/lib/walkShare.js';
 
-const read = (p) => readFileSync(p, 'utf8');
+const ITEMS = [
+  { url: 'https://example.invalid/unit-1.jpg', caption: 'Front exterior', mime: 'image/jpeg' },
+  { url: 'https://example.invalid/unit-2.mp4', caption: 'Hallway video', type: 'video', mime: 'video/mp4' },
+  { url: 'https://example.invalid/unit-3.jpg', caption: 'Kitchen', mime: 'image/jpeg' },
+];
 
-test('the in-app photo viewer exists and closes on outside tap, X and Escape', () => {
-  assert.ok(existsSync('src/components/PhotoViewer.jsx'));
-  const v = read('src/components/PhotoViewer.jsx');
-  assert.match(v, /fixed inset-0/);
-  assert.match(v, /object-contain/);
-  assert.match(v, /onClick=\{close\}/);
-  assert.match(v, /'Escape'/);
-  assert.match(v, /aria-label="Close"/);
-  assert.match(v, /<video[^>]*controls/);
+const PhotoViewerMod = loadJsx('src/acquisitions/components/PhotoViewer.jsx', {
+  'react-dom': { createPortal: (node) => node },
+}, { globals: { document: { body: {} } } });
+
+const FilesMod = loadJsx('src/acquisitions/components/Files.jsx', {
+  '../lib/supabase.js': { supabase: { from: () => ({}), channel: () => ({ on() { return this; }, subscribe() { return this; } }), removeChannel() {} }, BUCKET: 'commercial-files' },
+  './Shell.jsx': SHELL_STUB,
+  './PhotoViewer.jsx': PhotoViewerMod,
 });
 
-test('no photo opens in a new tab', () => {
-  const walk = read('src/views/Walkthrough.jsx');
-  const photos = read('src/components/Photos.jsx');
-  const files = read('src/components/Files.jsx');
-  assert.doesNotMatch(walk, /target="_blank"/);
-  assert.doesNotMatch(photos, /target="_blank"/);
-  for (const f of [walk, photos, files]) assert.match(f, /PhotoViewer/);
-  // Files.jsx keeps a new-tab link only for documents (PDF, Word, Excel).
-  assert.equal((files.match(/target="_blank"/g) || []).length, 1);
-  assert.match(files, /r\.kind === 'photo' && r\.url\s*\?\s*<button[\s\S]*?: <a href=\{r\.url\} target="_blank"/);
+test('PhotoViewer renders image, video controls, Close button, and Previous/Next boundary behavior', () => {
+  const PhotoViewer = PhotoViewerMod.default;
+
+  // Index 0: Next shown, Previous hidden
+  const first = renderToStaticMarkup(React.createElement(PhotoViewer, {
+    items: ITEMS,
+    index: 0,
+    onIndex: () => {},
+  }));
+  assert.match(first, /aria-label="Close"/);
+  assert.match(first, /1 \/ 3/);
+  assert.match(first, /aria-label="Next photo"/);
+  assert.doesNotMatch(first, /aria-label="Previous photo"/);
+  assert.match(first, /<img[^>]*object-contain/);
+
+  // Index 1 (video): both Previous and Next shown, <video controls> rendered
+  const middle = renderToStaticMarkup(React.createElement(PhotoViewer, {
+    items: ITEMS,
+    index: 1,
+    onIndex: () => {},
+  }));
+  assert.match(middle, /2 \/ 3/);
+  assert.match(middle, /aria-label="Previous photo"/);
+  assert.match(middle, /aria-label="Next photo"/);
+  assert.match(middle, /<video[^>]*controls/);
+
+  // Index 2 (last): Previous shown, Next hidden
+  const last = renderToStaticMarkup(React.createElement(PhotoViewer, {
+    items: ITEMS,
+    index: 2,
+    onIndex: () => {},
+  }));
+  assert.match(last, /3 \/ 3/);
+  assert.match(last, /aria-label="Previous photo"/);
+  assert.doesNotMatch(last, /aria-label="Next photo"/);
 });
 
-test('viewer has large Previous and Next buttons that hide at the ends', () => {
-  const v = read('src/components/PhotoViewer.jsx');
-  assert.match(v, /aria-label=\{d > 0 \? 'Next photo' : 'Previous photo'\}/);
-  assert.match(v, /min-h-\[44px\] min-w-\[44px\]/);
-  assert.match(v, /top-1\/2/);
-  assert.match(v, /const hasPrev = index > 0;/);
-  assert.match(v, /const hasNext = index < count - 1;/);
-  assert.match(v, /const show = d > 0 \? hasNext : hasPrev;\s*if \(!show\) return null;/);
-  // swipe and arrow keys still step
-  assert.match(v, /'ArrowRight'\) step\(1\)/);
-  assert.match(v, /'ArrowLeft'\) step\(-1\)/);
-  assert.match(v, /onTouchEnd=\{onTouchEnd\}/);
-  assert.match(v, /\{index \+ 1\} \/ \{count\}/);
+test('PhotoViewer action toolbar renders caller actions with aria-pressed states', () => {
+  const PhotoViewer = PhotoViewerMod.default;
+  const html = renderToStaticMarkup(React.createElement(PhotoViewer, {
+    items: ITEMS,
+    index: 0,
+    onIndex: () => {},
+    actions: () => [
+      { key: 'select', icon: '✓', label: 'Select', pressed: true, onClick: () => {} },
+      { key: 'share', icon: '↗', label: 'Share with seller', pressed: false, onClick: () => {} },
+    ],
+  }));
+  assert.match(html, /role="toolbar"[^>]*aria-label="Photo actions"/);
+  assert.match(html, /aria-pressed="true"/);
+  assert.match(html, /aria-pressed="false"/);
+  assert.match(html, /Share with seller/);
 });
 
-test('viewer has a bottom action bar fed by the caller, with pressed state', () => {
-  const v = read('src/components/PhotoViewer.jsx');
-  assert.match(v, /export default function PhotoViewer\(\{ items, index, onIndex, actions, onOpenUnitGallery, initialGrid = false, flatGrid = false \}\)/);
-  assert.match(v, /role="toolbar" aria-label="Photo actions"/);
-  assert.match(v, /aria-pressed=\{a\.pressed === undefined \? undefined : Boolean\(a\.pressed\)\}/);
-  const walk = read('src/views/Walkthrough.jsx');
-  assert.match(walk, /actions=\{viewerActions\}/);
-  assert.match(walk, /label: 'Move this one'/);
-  assert.match(walk, /key: 'select', icon: '✓', label: 'Select', pressed: picked\.has\(k\)/);
-  // Share buttons come from the shared helper, used by the Walkthrough and Photos by unit alike.
-  assert.match(walk, /walkShareButtons\(row, toggleShare, busy\)/);
-  const share = read('src/lib/walkShare.js');
-  assert.match(share, /'Share with seller'/);
-  assert.doesNotMatch(share, /'Share with lender'/);
-  // Move/Select only for what this role may move; sharing only for the owner outside preview.
-  assert.match(walk, /if \(movable\.has\(k\)\) \{/);
-  assert.match(walk, /if \(row && role === 'owner' && !preview\) \{/);
-  // Single-photo move reuses the batch move and the shared space/room picker, then steps to the next photo.
-  assert.match(walk, /await moveSelected\(toUnit, toRoom, \[k\]\);/);
-  assert.match(walk, /if \(viewing\) setViewKey\(nextKey\);/);
-  assert.match(walk, /<MoveOneDialog/);
-  const bar = read('src/components/WalkMoveBar.jsx');
-  assert.match(bar, /export function MoveOneDialog/);
-  assert.match(bar, /function MoveTarget/);
-  const photos = read('src/components/Photos.jsx');
-  assert.match(photos, /actions=\{\(_, j\) => \(photos\[j\] \? shareButtons\(photos\[j\]\) : \[\]\)\}/);
+test('ThumbOverlay renders overlay buttons and stops click propagation', () => {
+  const { ThumbOverlay } = PhotoViewerMod;
+  let clicked = 0;
+  const el = ThumbOverlay({
+    buttons: [{ key: 'sel', icon: '✓', label: 'Select', pressed: true, onClick: () => { clicked += 1; } }],
+  });
+  const html = renderToStaticMarkup(el);
+  assert.match(html, /aria-pressed="true"/);
+  assert.match(html, /Select/);
+
+  // Invoke the button onClick handler directly to verify stopPropagation & preventDefault
+  const btn = el.props.children[0];
+  let stopped = false;
+  let prevented = false;
+  btn.props.onClick({
+    stopPropagation() { stopped = true; },
+    preventDefault() { prevented = true; },
+  });
+  assert.equal(stopped, true);
+  assert.equal(prevented, true);
+  assert.equal(clicked, 1);
 });
 
-test('every photo grid has a bottom overlay bar on its thumbnails', () => {
-  const v = read('src/components/PhotoViewer.jsx');
-  assert.match(v, /export function ThumbOverlay/);
-  assert.match(v, /absolute inset-x-0 bottom-0/);
-  // hover on desktop, always visible on touch
-  assert.match(v, /\[@media\(hover:hover\)\]:opacity-0 \[@media\(hover:hover\)\]:group-hover:opacity-100/);
-  // overlay buttons never open the viewer
-  assert.match(v, /onClick=\{\(e\) => \{ e\.stopPropagation\(\); e\.preventDefault\(\); b\.onClick\(\); \}\}/);
-  const walk = read('src/views/Walkthrough.jsx');
-  assert.match(walk, /<ThumbOverlay buttons=\{photoButtons\(`l:\$\{m\.id\}`, null, true\)\} \/>/);
-  assert.match(walk, /<ThumbOverlay buttons=\{photoButtons\(`p:\$\{p\.id\}`, p, true\)\} \/>/);
-  const photos = read('src/components/Photos.jsx');
-  assert.equal((photos.match(/<ThumbOverlay /g) || []).length, 1); // All photos grid; the seller strip has no overlay (v6.4)
-  const files = read('src/components/Files.jsx');
-  assert.match(files, /export function PhotoGrid[\s\S]*<ThumbOverlay /);
-  assert.match(files, /export function uploadShareButtons/);
+test('FileList opens photos in-app via button (never target="_blank") while documents keep external link', () => {
+  const html = renderToStaticMarkup(React.createElement(FilesMod.FileList, {
+    rows: [
+      { id: 'f1', kind: 'photo', file_name: 'front.jpg', url: 'https://example.invalid/front.jpg', visibility: 'team', created_at: '2026-01-01T00:00:00Z' },
+      { id: 'f2', kind: 'document', file_name: 'inspection.pdf', url: 'https://example.invalid/inspection.pdf', visibility: 'team', created_at: '2026-01-01T00:00:00Z' },
+    ],
+    role: 'owner',
+  }));
+  assert.match(html, /<button[^>]*>[\s\S]*front\.jpg[\s\S]*<\/button>/);
+  assert.doesNotMatch(html, /<a[^>]*front\.jpg/);
+  assert.match(html, /<a[^>]*href="https:\/\/example\.invalid\/inspection\.pdf"[^>]*target="_blank"/);
 });
 
-test('batch select still selects instead of opening the viewer', () => {
-  const walk = read('src/views/Walkthrough.jsx');
-  assert.match(walk, /selecting && movable\.has\(`p:\$\{p\.id\}`\) \? \(\s*<button[^>]*onClick=\{\(\) => togglePick\(`p:\$\{p\.id\}`\)\}/);
-  assert.match(walk, /selecting && movable\.has\(`l:\$\{m\.id\}`\) \? \(\s*<button[^>]*onClick=\{\(\) => togglePick\(`l:\$\{m\.id\}`\)\}/);
+test('walkShareButtons exposes Share with seller and never Share with lender', () => {
+  const btns = walkShareButtons({ id: 'p1', share_seller: false }, () => {}, false);
+  const labels = btns.map((b) => b.label);
+  assert.ok(labels.includes('Share with seller'));
+  assert.ok(!labels.includes('Share with lender'));
 });

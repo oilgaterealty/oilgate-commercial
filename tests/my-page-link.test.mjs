@@ -18,8 +18,9 @@ test('owner site and seller site send team members to their page instead of a de
   const app = read('src/App.jsx');
   assert.match(app, /!isOwner && !rules\.guestsAllowed\)[\s\S]{0,200}<MyPageLink/);
   assert.doesNotMatch(app, /There’s nothing here for this email/);
-  const room = read('src/views/DealRoom.jsx');
-  assert.match(room, /<MyPageLink session=\{session\}/);
+  assert.match(app, /renderNoAccessFallback:[\s\S]{0,200}<MyPageLink/);
+  const room = read('src/acquisitions/views/DealRoom.jsx');
+  assert.match(room, /host\.renderNoAccessFallback/);
 });
 
 test('0058 queues owner and approval emails through an outbox nobody reads from the browser', () => {
@@ -50,10 +51,10 @@ test('0060 extra views: owner grants them, the person switches on their own page
   assert.match(sql, /m\.role in \('owner', 'seller'\)/);
   assert.match(sql, /not \(p_role = any\(m\.extra_roles\)\)/);
   assert.match(sql, /grant execute on function public\.commercial_switch_role\(uuid, text\) to authenticated/);
-  const room = read('src/views/DealRoom.jsx');
+  const room = read('src/acquisitions/views/DealRoom.jsx');
   assert.match(room, /function RoleSwitch/);
   assert.match(room, /commercial_switch_role/);
-  const owner = read('src/views/Owner.jsx');
+  const owner = read('src/acquisitions/views/Owner.jsx');
   assert.match(owner, /data-extra-views/);
   assert.match(owner, /EXTRA_VIEW_ROLES = \['reviewer', 'lender', 'realtor', 'viewer'\]/);
 });

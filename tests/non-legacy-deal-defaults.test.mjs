@@ -8,13 +8,13 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
 
-import * as legacyDeal from '../src/lib/legacyDeal.js';
-import { isLegacyDeal, LEGACY_DEAL_SLUG, normalizeDealSlug } from '../src/lib/legacyDeal.js';
-import { resolveRealtorLeaseUp } from '../src/lib/realtorFee.js';
-import { sellerAsIsNow } from '../src/lib/dealplan.js';
-import { buildDealInputsRows, buildProformaSheetData, rentCompBenchmarks } from '../src/lib/proformaSheet.js';
-import { buildProformaTables } from '../src/lib/proformaTables.js';
-import { money } from '../src/lib/dealmath.js';
+import * as legacyDeal from '../src/acquisitions/lib/legacyDeal.js';
+import { isLegacyDeal, LEGACY_DEAL_SLUG, normalizeDealSlug } from '../src/acquisitions/lib/legacyDeal.js';
+import { resolveRealtorLeaseUp } from '../src/acquisitions/lib/realtorFee.js';
+import { sellerAsIsNow } from '../src/acquisitions/lib/dealplan.js';
+import { buildDealInputsRows, buildProformaSheetData, rentCompBenchmarks } from '../src/acquisitions/lib/proformaSheet.js';
+import { buildProformaTables } from '../src/acquisitions/lib/proformaTables.js';
+import { money } from '../src/acquisitions/lib/dealmath.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
 
 const require = createRequire(import.meta.url);
@@ -26,7 +26,7 @@ function loadModule(file, mocks = {}, loader = 'jsx') {
   const allMocks = { ...TEAM_INPUT_MOCKS, ...mocks };
   const src = read(file)
     .replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""')
-    .replace(/import\(['"]\.\/dealplan\.js['"]\)/g, "import('../src/lib/dealplan.js')");
+    .replace(/import\(['"]\.\/dealplan\.js['"]\)/g, "import('../src/acquisitions/lib/dealplan.js')");
   const code = transformSync(src, { loader, format: 'cjs', jsx: 'automatic' }).code;
   const mod = { exports: {} };
   const localRequire = (spec) => {
@@ -136,7 +136,7 @@ test('1. dealStore, useDealModel, and realtorFee preserve non-legacy unit counts
     rpc: async () => ({ data: [], error: null }),
   };
 
-  const dealStore = loadModule('src/lib/dealStore.js', {
+  const dealStore = loadModule('src/acquisitions/lib/dealStore.js', {
     './supabase.js': { supabase: fakeSupabase },
     './legacyDeal.js': legacyDeal,
   }, 'js');
@@ -165,7 +165,7 @@ test('1. dealStore, useDealModel, and realtorFee preserve non-legacy unit counts
     useEffect: () => {},
     useSyncExternalStore: (_sub, getSnap) => getSnap(),
   };
-  const useDealModelMod = loadModule('src/lib/useDealModel.js', {
+  const useDealModelMod = loadModule('src/acquisitions/lib/useDealModel.js', {
     react: reactStub,
     './supabase.js': { supabase: fakeSupabase },
     './dealStore.js': dealStore,
@@ -191,7 +191,7 @@ test('1. dealStore, useDealModel, and realtorFee preserve non-legacy unit counts
 
 test('2. OwnerRealtorPayCard renders neutral fallback when name and email are empty', async () => {
   const noop = () => null;
-  const ownerMod = loadModule('src/views/Owner.jsx', {
+  const ownerMod = loadModule('src/acquisitions/views/Owner.jsx', {
     '../lib/people.js': { setDealNames: () => {} },
     './Walkthrough.jsx': { __esModule: true, default: noop },
     './Tenants.jsx': { __esModule: true, default: noop },
@@ -199,11 +199,15 @@ test('2. OwnerRealtorPayCard renders neutral fallback when name and email are em
     '../components/UnitGallery.jsx': { __esModule: true, default: noop },
     './LenderTerms.jsx': { LenderBoard: noop },
     '../lib/supabase.js': { supabase: {} },
-    '../lib/format.js': await import('../src/lib/format.js'),
-    '../lib/signinActivity.js': await import('../src/lib/signinActivity.js'),
+    '../lib/format.js': await import('../src/acquisitions/lib/format.js'),
+    '../lib/signinActivity.js': await import('../src/acquisitions/lib/signinActivity.js'),
     '../lib/site.js': { SITE_KIND: 'owner', canAccessCityRecords: () => false, memberPageUrl: () => '', openViewerUrl: () => '', roleLinkUrl: () => '' },
     '../lib/lenderLens.js': { LENDER_LENS_LABELS: {}, LENDER_LENS_OPTIONS: [], normalizeLenderLens: () => '', appendLensToHash: () => '' },
     '../lib/openViewer.js': { summarizeOpenViews: () => ({}) },
+    '../host.js': {
+      useAcquisitionsHost: () => ({ siteKind: 'owner', canAccessCityRecords: () => false, memberPageUrl: () => '', openViewerUrl: () => '', roleLinkUrl: () => '', enableAccessRequests: () => false }),
+      summarizeOpenViews: () => ({}),
+    },
     '../components/Shell.jsx': SHELL_STUB,
     '../components/OverlaySheet.jsx': { DealRoomPanel: noop, InPagePanel: noop },
     '../lib/sheetBadges.js': { useSheetBadges: () => ({ docBadge: 0, msgBadge: 0, markDocsSeen: () => {}, markMsgsSeen: () => {} }) },
@@ -218,7 +222,7 @@ test('2. OwnerRealtorPayCard renders neutral fallback when name and email are em
     '../components/AccessRequests.jsx': { __esModule: true, default: noop },
     '../components/Activity.jsx': { __esModule: true, default: noop },
     '../components/ProformaSheetView.jsx': { __esModule: true, default: noop },
-    '../lib/realtorPaySelection.js': await import('../src/lib/realtorPaySelection.js'),
+    '../lib/realtorPaySelection.js': await import('../src/acquisitions/lib/realtorPaySelection.js'),
     '../lib/useRealtorPaySelection.js': { useRealtorPaySelection: () => ({}) },
   });
 
@@ -235,7 +239,7 @@ test('2. OwnerRealtorPayCard renders neutral fallback when name and email are em
 });
 
 test('3. LeadOfferCard omits legacy parcels and lender defaults for non-legacy deals', () => {
-  const leadMod = loadModule('src/components/LeadOfferCard.jsx', {
+  const leadMod = loadModule('src/acquisitions/components/LeadOfferCard.jsx', {
     './Shell.jsx': SHELL_STUB,
   });
 
@@ -260,7 +264,7 @@ test('3. LeadOfferCard omits legacy parcels and lender defaults for non-legacy d
 
 test('4. Seller view and sellerAsIsNow use deal lender and neutral wording without legacy defaults', async () => {
   const noop = () => null;
-  const sellerMod = loadModule('src/views/Seller.jsx', {
+  const sellerMod = loadModule('src/acquisitions/views/Seller.jsx', {
     '../lib/supabase.js': { supabase: {} },
     '../components/Shell.jsx': SHELL_STUB,
     '../components/Messages.jsx': { __esModule: true, default: noop, sendToOwner: async () => null, useSellerMessagesTo: () => 'owner' },
@@ -317,7 +321,7 @@ test('4. Seller view and sellerAsIsNow use deal lender and neutral wording witho
 });
 
 test('5. LenderTerms displays deal title in badge and hides legacy two-parcel collateral question', async () => {
-  const DictationMod = loadModule('src/components/Dictation.jsx', {
+  const DictationMod = loadModule('src/acquisitions/components/Dictation.jsx', {
     '../lib/dictation.js': { MAX_RECORDING_MS: 60000 },
     '../lib/mediaCoordinator.js': { mediaCoordinator: { acquire: () => ({ ok: true }), release: () => {} } },
   });
@@ -330,13 +334,13 @@ test('5. LenderTerms displays deal title in badge and hides legacy two-parcel co
       }),
     }),
   };
-  const ltMod = loadModule('src/views/LenderTerms.jsx', {
+  const ltMod = loadModule('src/acquisitions/views/LenderTerms.jsx', {
     '../components/Dictation.jsx': DictationMod,
     '../lib/supabase.js': { supabase: { from: () => noopQuery } },
-    '../lib/format.js': await import('../src/lib/format.js'),
-    '../lib/v63.js': await import('../src/lib/v63.js'),
-    '../lib/dealmath.js': await import('../src/lib/dealmath.js'),
-    '../lib/lenderModel.js': await import('../src/lib/lenderModel.js'),
+    '../lib/format.js': await import('../src/acquisitions/lib/format.js'),
+    '../lib/v63.js': await import('../src/acquisitions/lib/v63.js'),
+    '../lib/dealmath.js': await import('../src/acquisitions/lib/dealmath.js'),
+    '../lib/lenderModel.js': await import('../src/acquisitions/lib/lenderModel.js'),
     '../components/Shell.jsx': SHELL_STUB,
     '../components/Messages.jsx': { sendToOwner: async () => null },
   });
@@ -354,7 +358,7 @@ test('5. LenderTerms displays deal title in badge and hides legacy two-parcel co
 });
 
 test('6. ProformaSheetView, proformaTables, and proformaSheet omit legacy sheet links, comps, and fallbacks for non-legacy deals', () => {
-  const proformaViewMod = loadModule('src/components/ProformaSheetView.jsx', {
+  const proformaViewMod = loadModule('src/acquisitions/components/ProformaSheetView.jsx', {
     './Shell.jsx': SHELL_STUB,
     '../lib/proformaSheet.js': { buildProformaSheetData, rentCompBenchmarks },
     '../lib/proformaTables.js': { buildProformaTables },
@@ -438,7 +442,7 @@ test('7. Legacy deal slug regression guard preserves existing legacy defaults', 
     }),
     rpc: async () => ({ data: [], error: null }),
   };
-  const dealStore = loadModule('src/lib/dealStore.js', {
+  const dealStore = loadModule('src/acquisitions/lib/dealStore.js', {
     './supabase.js': { supabase: fakeSupabase },
     './legacyDeal.js': legacyDeal,
   }, 'js');
@@ -448,7 +452,7 @@ test('7. Legacy deal slug regression guard preserves existing legacy defaults', 
   assert.equal(snap.base.strUnits, 0);
 
   // LeadOfferCard keeps legacy parcels on the legacy slug
-  const leadMod = loadModule('src/components/LeadOfferCard.jsx', { './Shell.jsx': SHELL_STUB });
+  const leadMod = loadModule('src/acquisitions/components/LeadOfferCard.jsx', { './Shell.jsx': SHELL_STUB });
   const leadHtml = renderToStaticMarkup(React.createElement(leadMod.LeadOfferCard, {
     deal: LEGACY_DEAL,
     content: {},
@@ -458,7 +462,7 @@ test('7. Legacy deal slug regression guard preserves existing legacy defaults', 
   assert.ok(leadHtml.includes(leadMod.DEFAULT_LEAD_OFFER.lender_condition));
 
   // ProformaSheetView & proformaTables keep Google Sheet links and benchmark comps on the legacy slug
-  const proformaViewMod = loadModule('src/components/ProformaSheetView.jsx', {
+  const proformaViewMod = loadModule('src/acquisitions/components/ProformaSheetView.jsx', {
     './Shell.jsx': SHELL_STUB,
     '../lib/proformaSheet.js': { buildProformaSheetData, rentCompBenchmarks },
     '../lib/proformaTables.js': { buildProformaTables },
@@ -485,7 +489,7 @@ test('7. Legacy deal slug regression guard preserves existing legacy defaults', 
   assert.equal(legacyComps.tables[0].rows.length, rentCompBenchmarks.length);
 
   // LenderTerms keeps legacy collateral section on the legacy slug
-  const DictationMod = loadModule('src/components/Dictation.jsx', {
+  const DictationMod = loadModule('src/acquisitions/components/Dictation.jsx', {
     '../lib/dictation.js': { MAX_RECORDING_MS: 60000 },
     '../lib/mediaCoordinator.js': { mediaCoordinator: { acquire: () => ({ ok: true }), release: () => {} } },
   });
@@ -498,13 +502,13 @@ test('7. Legacy deal slug regression guard preserves existing legacy defaults', 
       }),
     }),
   };
-  const ltMod = loadModule('src/views/LenderTerms.jsx', {
+  const ltMod = loadModule('src/acquisitions/views/LenderTerms.jsx', {
     '../components/Dictation.jsx': DictationMod,
     '../lib/supabase.js': { supabase: { from: () => noopQuery } },
-    '../lib/format.js': await import('../src/lib/format.js'),
-    '../lib/v63.js': await import('../src/lib/v63.js'),
-    '../lib/dealmath.js': await import('../src/lib/dealmath.js'),
-    '../lib/lenderModel.js': await import('../src/lib/lenderModel.js'),
+    '../lib/format.js': await import('../src/acquisitions/lib/format.js'),
+    '../lib/v63.js': await import('../src/acquisitions/lib/v63.js'),
+    '../lib/dealmath.js': await import('../src/acquisitions/lib/dealmath.js'),
+    '../lib/lenderModel.js': await import('../src/acquisitions/lib/lenderModel.js'),
     '../components/Shell.jsx': SHELL_STUB,
     '../components/Messages.jsx': { sendToOwner: async () => null },
   });

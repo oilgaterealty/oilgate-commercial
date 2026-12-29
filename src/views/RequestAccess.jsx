@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase.js';
 import Shell, { Button, Card } from '../components/Shell.jsx';
 import RoleChoice from '../components/RoleChoice.jsx';
 import { clearRequestRole, readRequestRole, saveRequestRole } from '../lib/requestRoles.js';
-import { appendLensToHash, clearStoredLenderLens, normalizeLenderLens, readLensFromLocation, readStoredLenderLens } from '../lib/lenderLens.js';
+import { appendLensToHash, clearStoredLenderLens, normalizeLenderLens, readLensFromLocation, readStoredLenderLens } from '../acquisitions/lib/lenderLens.js';
 
 const messages = {
   pending: 'Request sent.',

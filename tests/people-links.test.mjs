@@ -26,7 +26,7 @@ test('memberPageUrl builds role-specific and lender-tab-specific deal page URLs'
 });
 
 test('Owner invite card has lender tab picker and one-tap copy; member rows show no links', () => {
-  const owner = read('src/views/Owner.jsx');
+  const owner = read('src/acquisitions/views/Owner.jsx');
   assert.ok(owner.includes('memberPageUrl(f.role, deal.slug'));
   assert.ok(owner.includes('aria-label="Lender tab"'));
   assert.ok(owner.includes('Copy their link'));

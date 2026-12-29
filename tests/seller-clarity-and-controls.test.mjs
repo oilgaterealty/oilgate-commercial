@@ -13,30 +13,16 @@ import {
   overallRepairBudget,
   planPaperworkItems,
   planStepBudgets,
-} from '../src/lib/dealplan.js';
-import { BASE_DEFAULTS, evaluate } from '../src/lib/dealmath.js';
-import { buildLenderPackage } from '../src/lib/lenderModel.js';
+} from '../src/acquisitions/lib/dealplan.js';
+import { BASE_DEFAULTS, evaluate } from '../src/acquisitions/lib/dealmath.js';
+import { buildLenderPackage } from '../src/acquisitions/lib/lenderModel.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
-
-function loadJsx(rel, mocks = {}, reactOverride = React) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const src = read(rel).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
-  const { code } = transformSync(src, { loader: rel.endsWith('.jsx') ? 'jsx' : 'js', format: 'cjs', jsx: 'automatic' });
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return reactOverride;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec in mocks) return mocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
 
 const SHELL_STUB = {
   Button: ({ children, ...p }) => React.createElement('button', p, children),
@@ -159,7 +145,7 @@ test('Sections 1 & 2: 6 even offer tiles, real $/mo Building bills, no empty cel
   assert.ok(payTile.overlay.some((l) => /Covers your full payment once \d+ units are rented\./.test(l)));
 
   // Render LeadOfferCard: 6-tile uses sm:grid-cols-3 (even 2x3/3x2), concise dark headers, Added to payoff overlay
-  const { LeadOfferCard } = loadJsx('src/components/LeadOfferCard.jsx', { './Shell.jsx': SHELL_STUB });
+  const { LeadOfferCard } = loadJsx('src/acquisitions/components/LeadOfferCard.jsx', { './Shell.jsx': SHELL_STUB });
   const html = renderToStaticMarkup(React.createElement(LeadOfferCard, {
     deal: { id: 'd1', slug: 'charlotte' },
     content: {},
@@ -179,7 +165,7 @@ test('Sections 1 & 2: 6 even offer tiles, real $/mo Building bills, no empty cel
 });
 
 test('Section 3: SellerProtectionsCard defaults OPEN on Seller and COLLAPSED on Realtor', () => {
-  const { SellerProtectionsCard } = loadJsx('src/components/LeadOfferCard.jsx', { './Shell.jsx': SHELL_STUB });
+  const { SellerProtectionsCard } = loadJsx('src/acquisitions/components/LeadOfferCard.jsx', { './Shell.jsx': SHELL_STUB });
   const content = { protections: ['You hold first lien.', 'Buyer keeps hazard insurance current.'] };
 
   const closedHtml = renderToStaticMarkup(React.createElement(SellerProtectionsCard, { content }));
@@ -190,9 +176,9 @@ test('Section 3: SellerProtectionsCard defaults OPEN on Seller and COLLAPSED on 
   assert.match(openHtml, /aria-expanded="true"/);
   assert.match(openHtml, /You hold first lien\./);
 
-  const sellerSrc = read('src/views/Seller.jsx');
+  const sellerSrc = read('src/acquisitions/views/Seller.jsx');
   assert.match(sellerSrc, /<SellerProtectionsCard content=\{c\} defaultOpen \/>/);
-  const sellerOfferSrc = read('src/components/SellerOffer.jsx');
+  const sellerOfferSrc = read('src/acquisitions/components/SellerOffer.jsx');
   assert.match(sellerOfferSrc, /<SellerProtectionsCard content=\{c\} role=\{role\} \/>/);
 });
 
@@ -252,7 +238,7 @@ test('Sections 4 & 5: Paperwork $6,800 collapsed breakdown + Week 1 Unit 3 ($2,7
       return [init, () => {}];
     },
   };
-  const { ExecutionPlanCard: OpenPlanCard } = loadJsx('src/components/LeadOfferCard.jsx', { './Shell.jsx': SHELL_STUB }, openReact);
+  const { ExecutionPlanCard: OpenPlanCard } = loadJsx('src/acquisitions/components/LeadOfferCard.jsx', { './Shell.jsx': SHELL_STUB }, openReact);
   const expandedHtml = renderToStaticMarkup(React.createElement(OpenPlanCard, {
     content: { execution_steps: steps },
     summary: s,
@@ -272,7 +258,7 @@ test('Sections 4 & 5: Paperwork $6,800 collapsed breakdown + Week 1 Unit 3 ($2,7
   assert.match(expandedHtml, /\$0 unless needed/);
 
   // And collapsed by default on initial load
-  const { ExecutionPlanCard: DefaultPlanCard } = loadJsx('src/components/LeadOfferCard.jsx', { './Shell.jsx': SHELL_STUB });
+  const { ExecutionPlanCard: DefaultPlanCard } = loadJsx('src/acquisitions/components/LeadOfferCard.jsx', { './Shell.jsx': SHELL_STUB });
   const collapsedHtml = renderToStaticMarkup(React.createElement(DefaultPlanCard, {
     content: { execution_steps: steps },
     summary: s,
@@ -283,7 +269,7 @@ test('Sections 4 & 5: Paperwork $6,800 collapsed breakdown + Week 1 Unit 3 ($2,7
 });
 
 test('Section 6: Seller renders 4 tabs (The offer, Your loan, Docs +, Alt offer) without Photos tab and LoanPosition open on Tab 2', () => {
-  const sellerSrc = read('src/views/Seller.jsx');
+  const sellerSrc = read('src/acquisitions/views/Seller.jsx');
   assert.match(sellerSrc, /\[\s*\['offer', 'The Offer'\],\s*\['loan', 'Your Loan'\],\s*\['deal-room', 'Docs \+'\],\s*\['seller-financing', 'Alt Offer', 0, 'gold-text'\],?\s*\]/);
   assert.match(sellerSrc, /collapsedByDefault=\{false\}/);
   assert.doesNotMatch(sellerSrc, /dealplan|commercial_offers|commercial_models|deal_private|Upside/i);
@@ -312,12 +298,12 @@ test('Section 7: Shared dealStore propagates owner rent changes across Owner, Le
     rpc: async () => ({ data: [CHARLOTTE_OFFER], error: null }),
   };
 
-  const storeSrc = read('src/lib/dealStore.js')
+  const storeSrc = read('src/acquisitions/lib/dealStore.js')
     .replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""')
-    .replace('./dealplan.js', '../src/lib/dealplan.js');
+    .replace('./dealplan.js', '../src/acquisitions/lib/dealplan.js');
   const storeCode = transformSync(storeSrc, { loader: 'js', format: 'cjs' }).code;
-  const dealplanMod = await import('../src/lib/dealplan.js');
-  const legacyDealMod = await import('../src/lib/legacyDeal.js');
+  const dealplanMod = await import('../src/acquisitions/lib/dealplan.js');
+  const legacyDealMod = await import('../src/acquisitions/lib/legacyDeal.js');
   const storeMod = { exports: {} };
   new Function('module', 'exports', 'require', storeCode)(storeMod, storeMod.exports, (spec) => {
     if (spec === './supabase.js') return { supabase: fakeSupabase };
@@ -357,17 +343,17 @@ test('Section 7: Shared dealStore propagates owner rent changes across Owner, Le
   assert.ok(writes.some((w) => w.table === 'commercial_offers' && w.payload.seller_summary));
 
   // Verify Owner merged Offers+Numbers entry points & 6 collapsed groups
-  assert.doesNotMatch(read('src/views/Dashboard.jsx'), /data-open-numbers="true"/);
-  assert.match(read('src/views/Offers.jsx'), /<OwnerNumbersPanel/);
-  assert.match(read('src/components/OwnerNumbersPanel.jsx'), /useState\(\{\}\)/);
-  assert.match(read('src/components/OwnerNumbersPanel.jsx'), /'rent-units'/);
-  assert.match(read('src/components/OwnerNumbersPanel.jsx'), /'operating-costs'/);
-  assert.match(read('src/components/OwnerNumbersPanel.jsx'), /'laundry-extras'/);
-  assert.match(read('src/components/OwnerNumbersPanel.jsx'), /'repair-plan'/);
-  assert.match(read('src/components/OwnerNumbersPanel.jsx'), /'seller-note'/);
-  assert.match(read('src/components/OwnerNumbersPanel.jsx'), /'lender-refi'/);
-  assert.match(read('src/components/OwnerRentValue.jsx'), /hideSlider=\{Boolean\(onOpenNumbers\)\}/);
-  assert.match(read('src/views/DealPlan.jsx'), /Change in Numbers/);
+  assert.doesNotMatch(read('src/acquisitions/views/Dashboard.jsx'), /data-open-numbers="true"/);
+  assert.match(read('src/acquisitions/views/Offers.jsx'), /<OwnerNumbersPanel/);
+  assert.match(read('src/acquisitions/components/OwnerNumbersPanel.jsx'), /useState\(\{\}\)/);
+  assert.match(read('src/acquisitions/components/OwnerNumbersPanel.jsx'), /'rent-units'/);
+  assert.match(read('src/acquisitions/components/OwnerNumbersPanel.jsx'), /'operating-costs'/);
+  assert.match(read('src/acquisitions/components/OwnerNumbersPanel.jsx'), /'laundry-extras'/);
+  assert.match(read('src/acquisitions/components/OwnerNumbersPanel.jsx'), /'repair-plan'/);
+  assert.match(read('src/acquisitions/components/OwnerNumbersPanel.jsx'), /'seller-note'/);
+  assert.match(read('src/acquisitions/components/OwnerNumbersPanel.jsx'), /'lender-refi'/);
+  assert.match(read('src/acquisitions/components/OwnerRentValue.jsx'), /hideSlider=\{Boolean\(onOpenNumbers\)\}/);
+  assert.match(read('src/acquisitions/views/DealPlan.jsx'), /Change in Numbers/);
 });
 
 test('Migration 0040 updates week1 StepBudget, paperworkItems RPC, Week 1 Units 3 & 10, and 6 even offer tiles', () => {

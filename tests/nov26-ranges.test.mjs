@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rentValue } from '../src/lib/dealplan.js';
-import { rangeValue } from '../src/lib/rangeValue.js';
+import { rentValue } from '../src/acquisitions/lib/dealplan.js';
+import { rangeValue } from '../src/acquisitions/lib/rangeValue.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -31,16 +31,16 @@ test('value range: floor is the locked value, top is value after repairs; market
 });
 
 test('market range shows for lender and owner, not the reviewer', () => {
-  assert.match(read('src/views/Lender.jsx'), /<RentValue data=\{effectiveGuide\.rentValue\} showMarket hideUnits\b/);
-  assert.doesNotMatch(read('src/views/Reviewer.jsx'), /showMarket/);
-  assert.match(read('src/components/OwnerRentValue.jsx'), /showMarket[\s\S]*sourceLines=\{model\.plan\.marketRent\?\.source/);
+  assert.match(read('src/acquisitions/views/Lender.jsx'), /<RentValue data=\{effectiveGuide\.rentValue\} showMarket hideUnits\b/);
+  assert.doesNotMatch(read('src/acquisitions/views/Reviewer.jsx'), /showMarket/);
+  assert.match(read('src/acquisitions/components/OwnerRentValue.jsx'), /showMarket[\s\S]*sourceLines=\{model\.plan\.marketRent\?\.source/);
   const mig = read('supabase/migrations/0024_note_waits_market_range.sql');
   assert.match(mig, /if r = 'reviewer' and g is not null then g := g #- '\{rentValue,marketRange\}'/);
   assert.match(mig, /'noteWaits', t->'noteWaits'/);
 });
 
 test('realtor overview: short phone-first overview with cover, lead offer, units, repair budget, status and next step (no repeated address)', () => {
-  const r = read('src/views/Realtor.jsx');
+  const r = read('src/acquisitions/views/Realtor.jsx');
   assert.match(r, /<Cover items=\{gallery\.items\} compact/);
   assert.doesNotMatch(r.slice(r.indexOf('function RealtorOverview'), r.indexOf('export default function Realtor')), />Address</);
   assert.match(r, />Post-rehab leasing</);
@@ -49,21 +49,21 @@ test('realtor overview: short phone-first overview with cover, lead offer, units
   assert.match(r, />Buyer’s plans</);
   assert.doesNotMatch(r, />Next step</);
   assert.doesNotMatch(r, /Not shared yet/i);
-  assert.doesNotMatch(read('src/views/Dashboard.jsx'), /sub=\{|sub="/);
+  assert.doesNotMatch(read('src/acquisitions/views/Dashboard.jsx'), /sub=\{|sub="/);
 });
 
 test('lender page: no unit-by-unit table, identical views merge, terms before the plan, no buyer net in shared tables', async () => {
-  const { mergeViews } = await import('../src/components/RentValue.jsx').catch(() => ({}));
-  const lender = read('src/views/Lender.jsx');
+  const { mergeViews } = await import('../src/acquisitions/components/RentValue.jsx').catch(() => ({}));
+  const lender = read('src/acquisitions/views/Lender.jsx');
   assert.ok(lender.indexOf("['terms', 'Your Terms']") < lender.indexOf("['plan', 'The Plan']"));
   assert.ok(lender.indexOf('id="sec-terms"') < lender.indexOf('id="sec-plan"'));
-  assert.match(read('src/components/UnitsRentedGuide.jsx'), /\{!shared && <th scope="col" className="px-3 py-2\.5">\{v\.youNet\}<\/th>\}/);
-  assert.match(read('src/components/RentValue.jsx'), /export function mergeViews/);
-  assert.match(read('src/views/LenderTerms.jsx'), />Bridge<|label:\s*'Bridge'/);
-  assert.match(read('src/views/LenderTerms.jsx'), /label:\s*'Private'/);
-  assert.match(read('src/views/LenderTerms.jsx'), /label:\s*'DSCR'/);
-  assert.doesNotMatch(read('src/views/LenderTerms.jsx'), /Your name/);
-  assert.match(read('src/views/LenderTerms.jsx'), /resolveLenderIdentity/);
+  assert.match(read('src/acquisitions/components/UnitsRentedGuide.jsx'), /\{!shared && <th scope="col" className="px-3 py-2\.5">\{v\.youNet\}<\/th>\}/);
+  assert.match(read('src/acquisitions/components/RentValue.jsx'), /export function mergeViews/);
+  assert.match(read('src/acquisitions/views/LenderTerms.jsx'), />Bridge<|label:\s*'Bridge'/);
+  assert.match(read('src/acquisitions/views/LenderTerms.jsx'), /label:\s*'Private'/);
+  assert.match(read('src/acquisitions/views/LenderTerms.jsx'), /label:\s*'DSCR'/);
+  assert.doesNotMatch(read('src/acquisitions/views/LenderTerms.jsx'), /Your name/);
+  assert.match(read('src/acquisitions/views/LenderTerms.jsx'), /resolveLenderIdentity/);
   void mergeViews;
 });
 
@@ -72,8 +72,8 @@ test('realtor file access is owner-controlled; people show who has opened their 
   assert.match(sql, /array_append\(coalesce\(audience, '\{\}'::text\[\]\), 'realtor'\)/);
   assert.doesNotMatch(sql, /array\['owner'::text, 'realtor'::text, 'guest'::text\]/);
   assert.match(sql, /'reviewer'::text, 'lender'::text, 'viewer'::text, 'realtor'::text\]\)\) and \(public\.commercial_member_role\(deal_id\) = any \(audience\)\)/);
-  assert.match(read('src/components/Files.jsx'), /\['realtor', 'Realtor'\]/);
-  const owner = read('src/views/Owner.jsx');
+  assert.match(read('src/acquisitions/components/Files.jsx'), /\['realtor', 'Realtor'\]/);
+  const owner = read('src/acquisitions/views/Owner.jsx');
   assert.match(owner, /\.eq\('kind', 'view'\)/);
   assert.match(owner, /Not opened yet/);
 });

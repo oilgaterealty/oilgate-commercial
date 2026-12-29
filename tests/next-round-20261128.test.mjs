@@ -17,42 +17,23 @@ import {
   evaluate,
   operating,
   sharedRefiStory,
-} from '../src/lib/dealmath.js';
-import { buildLeadGuide, offerSellerSummary } from '../src/lib/dealplan.js';
-import { GLOSSARY } from '../src/lib/glossary.js';
-import { buildSharedPlanCompare } from '../src/lib/sharedOfferCompare.js';
-import { seenBy } from '../src/lib/visibility.js';
-import * as loanFieldsMod from '../src/lib/loanFields.js';
-import { translateSellerCopy, voiceForRole } from '../src/lib/voice.js';
+} from '../src/acquisitions/lib/dealmath.js';
+import { buildLeadGuide, offerSellerSummary } from '../src/acquisitions/lib/dealplan.js';
+import { GLOSSARY } from '../src/acquisitions/lib/glossary.js';
+import { buildSharedPlanCompare } from '../src/acquisitions/lib/sharedOfferCompare.js';
+import { seenBy } from '../src/acquisitions/lib/visibility.js';
+import * as loanFieldsMod from '../src/acquisitions/lib/loanFields.js';
+import { translateSellerCopy, voiceForRole } from '../src/acquisitions/lib/voice.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
-function loadJsx(rel, mocks = {}) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const src = read(rel);
-  const { code } = esbuild.transformSync(src, {
-    loader: rel.endsWith('.jsx') ? 'jsx' : 'js',
-    format: 'cjs',
-    jsx: 'automatic',
-    sourcefile: rel,
-  });
-  const mod = { exports: {} };
-  const fn = new Function('require', 'module', 'exports', code);
-  fn((id) => {
-    if (id === 'react') return React;
-    if (id === 'react/jsx-runtime') return JsxRuntime;
-    if (Object.prototype.hasOwnProperty.call(mocks, id)) return mocks[id];
-    throw new Error(`Unexpected import ${id} in ${rel}`);
-  }, mod, mod.exports);
-  return mod.exports;
-}
-
 function makeShellWithGlossary() {
   const OverlayTrigger = ({ children, label, lines = [], className = '' }) =>
     React.createElement('button', { type: 'button', 'aria-label': label || undefined, 'data-overlay': (lines || []).join(' | '), className }, children);
-  const glossaryMod = loadJsx('src/components/Shell.jsx', {
+  const glossaryMod = loadJsx('src/acquisitions/components/Shell.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer', possessive: () => "Buyer's" },
     '../lib/supabase.js': { supabase: {} },
     './Dictation.jsx': { DictatedField: (p) => React.createElement('input', p) },
@@ -159,7 +140,7 @@ const CHARLOTTE_LEAD_WRAP = {
 
 test('1. Hotfix: Owner Docs shows every non-photo upload while non-owners keep seenBy permissions + 0045 renames income statement', () => {
   const ShellStub = makeShellWithGlossary();
-  const FilesMod = loadJsx('src/components/Files.jsx', {
+  const FilesMod = loadJsx('src/acquisitions/components/Files.jsx', {
     './Dictation.jsx': { DictatedField: (p) => React.createElement('input', p) },
     './og-id-install.tsx': { OgIdInstallButton: () => React.createElement('button', { type: 'button' }, 'Install App') },
     './PhotoViewer.jsx': { __esModule: true, default: () => null },
@@ -192,7 +173,7 @@ test('1. Hotfix: Owner Docs shows every non-photo upload while non-owners keep s
   assert.equal(seenBy('lender', rows).some((r) => r.id === '29789a52-4f0c-400b-a21f-074c52d9f653'), false);
 
   // Owner.jsx wires only="document" and r.kind !== 'photo'
-  const ownerSrc = read('src/views/Owner.jsx');
+  const ownerSrc = read('src/acquisitions/views/Owner.jsx');
   assert.match(ownerSrc, /only="document"/);
   assert.match(ownerSrc, /r\.kind !== 'photo'/);
 
@@ -216,13 +197,13 @@ test('2. Shared Glossary: Abbr & GlossaryText make all 8 standard acronyms tappa
 
 test('3. Role Voice ("tense"): Seller, Owner, Reviewer, and Realtor stay strictly in their own POV', () => {
   const ShellStub = makeShellWithGlossary();
-  const LeadOfferCardMod = loadJsx('src/components/LeadOfferCard.jsx', { './Shell.jsx': ShellStub });
-  const UnitsGuideMod = loadJsx('src/components/UnitsRentedGuide.jsx', {
+  const LeadOfferCardMod = loadJsx('src/acquisitions/components/LeadOfferCard.jsx', { './Shell.jsx': ShellStub });
+  const UnitsGuideMod = loadJsx('src/acquisitions/components/UnitsRentedGuide.jsx', {
     './CostSummary.jsx': { __esModule: true, default: () => null },
     './Shell.jsx': ShellStub,
     '../lib/dealmath.js': { money: (n) => `$${Math.round(n || 0).toLocaleString('en-US')}` },
   });
-  const LoanPosMod = loadJsx('src/components/LoanPosition.jsx', {
+  const LoanPosMod = loadJsx('src/acquisitions/components/LoanPosition.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
     '../lib/supabase.js': { supabase: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }) } },
     './Shell.jsx': ShellStub,
@@ -340,19 +321,19 @@ test('5. Seller (1:48 PM): shows 25-year schedule and remains 100% isolated from
   const offerUpdateSql = migSql.slice(migSql.indexOf('update public.commercial_offers'));
   assert.doesNotMatch(offerUpdateSql, /Bridge|1B|lender/i);
 
-  for (const f of ['src/views/Seller.jsx', 'src/components/SellerOffer.jsx', 'src/components/LeadOfferCard.jsx']) {
+  for (const f of ['src/acquisitions/views/Seller.jsx', 'src/acquisitions/components/SellerOffer.jsx', 'src/acquisitions/components/LeadOfferCard.jsx']) {
     assert.doesNotMatch(read(f), /bridge|Plan 1B|\b1B\b|lenderModel|dealplan|offerCompare|sharedOfferCompare|SharedPlanCards/i, f);
   }
 });
 
 test('6 & 7. Reviewer & Realtor: like-for-like 1A + 1B stacked cards, no QuickOpinion, CostSummary, tenant all-in cost, locked known facts, single Refi fees', () => {
-  const revSrc = read('src/views/Reviewer.jsx');
+  const revSrc = read('src/acquisitions/views/Reviewer.jsx');
   assert.doesNotMatch(revSrc, /QuickOpinion|data-quick-opinion/);
   assert.match(revSrc, /<CostSummary/);
   assert.match(revSrc, /Plan 1A · Bridge loan/);
   assert.match(revSrc, /Tenant all-in cost/);
 
-  const offersSrc = read('src/views/Offers.jsx');
+  const offersSrc = read('src/acquisitions/views/Offers.jsx');
   assert.match(offersSrc, /1\. Purchase &amp; financing terms/);
   assert.match(offersSrc, /2\. The plan/);
   assert.match(offersSrc, /3\. Refinance/);
@@ -380,7 +361,7 @@ test('6 & 7. Reviewer & Realtor: like-for-like 1A + 1B stacked cards, no QuickOp
   assert.ok(cmp.plan1B.cashOutAtRefi > cmp.plan1A.cashOutAtRefi);
 
   const ShellStub = makeShellWithGlossary();
-  const CardsMod = loadJsx('src/components/SharedPlanCards.jsx', {
+  const CardsMod = loadJsx('src/acquisitions/components/SharedPlanCards.jsx', {
     './Shell.jsx': ShellStub,
     './GlossaryTerm.jsx': { GlossaryText: ShellStub.GlossaryText },
     '../lib/dealmath.js': { money: (n) => `$${Math.round(n || 0).toLocaleString('en-US')}` },
@@ -394,7 +375,7 @@ test('6 & 7. Reviewer & Realtor: like-for-like 1A + 1B stacked cards, no QuickOp
   assert.doesNotMatch(html, /% of loan|Paid to you|Your money in|You take home/);
 
   // Realtor overview & offer view include both 1A and 1B and respect third-person voice
-  const realSrc = read('src/views/Realtor.jsx');
+  const realSrc = read('src/acquisitions/views/Realtor.jsx');
   assert.match(realSrc, /Plan 1A · Bridge loan \(clean buyout\)/);
   assert.match(realSrc, /<SharedPlanCards compare=\{sharedCompare\} showRefiBlock bridgeOnly \/>/);
   assert.match(realSrc, /role="realtor" sellerOnly=\{false\}/);

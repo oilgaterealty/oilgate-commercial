@@ -5,11 +5,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
-const reviewerSrc = readFileSync(join(repoRoot, 'src/views/Reviewer.jsx'), 'utf8');
+const reviewerSrc = readFileSync(join(repoRoot, 'src/acquisitions/views/Reviewer.jsx'), 'utf8');
 
 function getOverviewSection(src) {
   const start = src.indexOf('id="sec-overview"');
-  assert.notEqual(start, -1, 'Expected id="sec-overview" block in src/views/Reviewer.jsx');
+  assert.notEqual(start, -1, 'Expected id="sec-overview" block in src/acquisitions/views/Reviewer.jsx');
   const end = src.indexOf('</section>', start);
   assert.notEqual(end, -1, 'Expected closing </section> for id="sec-overview"');
   return src.slice(start, end);

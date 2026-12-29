@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runTermsSandbox, parseArvCapPct, signedMoney } from '../src/lib/termsSandbox.js';
+import { runTermsSandbox, parseArvCapPct, signedMoney } from '../src/acquisitions/lib/termsSandbox.js';
 
 const jake = {
   'Draw fee': '$225 per draw', 'Loan term': '12 months', 'Rehab draws': 'In draws (non-Dutch)', 'Interest rate': '10.5%',
@@ -52,18 +52,18 @@ test('signed money', () => {
 });
 
 test('lender terms never count as waiting', () => {
-  const src = readFileSync(new URL('../src/lib/submissions.js', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/acquisitions/lib/submissions.js', import.meta.url), 'utf8');
   const body = src.match(/export const waitingCount = (.*);/)[1];
   const waitingCount = eval(body);
   assert.equal(waitingCount([{ kind: 'terms', status: 'sent' }, { kind: 'comp', status: 'sent' }]), 1);
 });
 
 test('terms card: no Accept or Pass, Ask a question, sandbox only for the owner', () => {
-  const src = readFileSync(new URL('../src/components/TeamInput.jsx', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/acquisitions/components/TeamInput.jsx', import.meta.url), 'utf8');
   assert.match(src, /\{!isTerms && <div className="flex flex-wrap gap-2">/);
   assert.match(src, /Ask \$\{who\} a question/);
   assert.match(src, /\{owner && isTerms && <TermsSandbox/);
   assert.doesNotMatch(src, /supabase\.from\([^)]*\)\.(insert|update|upsert)/);
-  const sb = readFileSync(new URL('../src/lib/termsSandbox.js', import.meta.url), 'utf8');
+  const sb = readFileSync(new URL('../src/acquisitions/lib/termsSandbox.js', import.meta.url), 'utf8');
   assert.doesNotMatch(sb, /supabase|fetch\(|localStorage/);
 });

@@ -7,31 +7,17 @@ import { createRequire } from 'node:module';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
-import { buildPrivateFundingOptions, buildLenderPackage, computePrivateReturn, LENDER_LENSES, parseLenderProtections } from '../src/lib/lenderModel.js';
-import { BASE_DEFAULTS, evaluate, money, moneyCents, valueSummary } from '../src/lib/dealmath.js';
-import { buildLeadGuide } from '../src/lib/dealplan.js';
-import { effectiveMarketRange } from '../src/lib/rangeValue.js';
+import { buildPrivateFundingOptions, buildLenderPackage, computePrivateReturn, LENDER_LENSES, parseLenderProtections } from '../src/acquisitions/lib/lenderModel.js';
+import { BASE_DEFAULTS, evaluate, money, moneyCents, valueSummary } from '../src/acquisitions/lib/dealmath.js';
+import { buildLeadGuide } from '../src/acquisitions/lib/dealplan.js';
+import { effectiveMarketRange } from '../src/acquisitions/lib/rangeValue.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
-
-function loadJsx(rel, mocks = {}, reactOverride = React) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const src = read(rel).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
-  const { code } = transformSync(src, { loader: rel.endsWith('.jsx') ? 'jsx' : 'js', format: 'cjs', jsx: 'automatic' });
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return reactOverride;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec in mocks) return mocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
 
 const SHELL_STUB = {
   Button: ({ children, ...p }) => React.createElement('button', p, children),
@@ -43,8 +29,8 @@ const SHELL_STUB = {
 };
 
 test('Seller.jsx and Realtor.jsx remove 8-of-10 vacancy copy and use 9-or-10 vacant + Unit 3 & Unit 10 possible evictions', () => {
-  const sellerSrc = read('src/views/Seller.jsx');
-  const realtorSrc = read('src/views/Realtor.jsx');
+  const sellerSrc = read('src/acquisitions/views/Seller.jsx');
+  const realtorSrc = read('src/acquisitions/views/Realtor.jsx');
 
   for (const src of [sellerSrc, realtorSrc]) {
     assert.doesNotMatch(src, /8\s*(vacant|of\s*10|empty|-unit|apartments)/i);
@@ -58,7 +44,7 @@ test('Seller.jsx and Realtor.jsx remove 8-of-10 vacancy copy and use 9-or-10 vac
 });
 
 test('JumpNav renders Alt Offer as a normal pill with gold text that fills blue when picked', () => {
-  const { JumpNav } = loadJsx('src/components/Shell.jsx', {
+  const { JumpNav } = loadJsx('src/acquisitions/components/Shell.jsx', {
     '../lib/people.js': { buyerTag: () => 'Buyer', sellerTag: () => 'Seller', viewingRole: () => 'seller' },
     '../lib/supabase.js': { supabase: {} },
     '../lib/glossary.js': { GLOSSARY: {}, abbrLines: () => [] },
@@ -157,7 +143,7 @@ test('ExecutionPlanCard sanitizes legacy Step 2 copy, keeps $2,750 eviction budg
     total: 145940,
   };
 
-  const { ExecutionPlanCard } = loadJsx('src/components/LeadOfferCard.jsx', { './Shell.jsx': SHELL_STUB });
+  const { ExecutionPlanCard } = loadJsx('src/acquisitions/components/LeadOfferCard.jsx', { './Shell.jsx': SHELL_STUB });
   const collapsedHtml = renderToStaticMarkup(React.createElement(ExecutionPlanCard, {
     content: legacyContent,
     stepBudgets: { stepBudgets },
@@ -183,7 +169,7 @@ test('ExecutionPlanCard sanitizes legacy Step 2 copy, keeps $2,750 eviction budg
       return [init, () => {}];
     },
   };
-  const { ExecutionPlanCard: OpenStep2Card } = loadJsx('src/components/LeadOfferCard.jsx', { './Shell.jsx': SHELL_STUB }, step2OpenReact);
+  const { ExecutionPlanCard: OpenStep2Card } = loadJsx('src/acquisitions/components/LeadOfferCard.jsx', { './Shell.jsx': SHELL_STUB }, step2OpenReact);
   const openHtml = renderToStaticMarkup(React.createElement(OpenStep2Card, {
     content: legacyContent,
     stepBudgets: { stepBudgets },
@@ -228,7 +214,7 @@ test('buildPrivateFundingOptions produces exactly 3 options and Lender.jsx rende
       }),
     }),
   };
-  const LenderMod = loadJsx('src/views/Lender.jsx', {
+  const LenderMod = loadJsx('src/acquisitions/views/Lender.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
     '../lib/glossary.js': { GLOSSARY: { IO: { full: 'Interest only' }, ARV: { full: 'ARV' }, DSCR: { full: 'DSCR' }, LTC: { full: 'LTC' } }, abbrLines: () => [] },
     '../lib/supabase.js': { supabase: { from: () => noopQuery, rpc: () => ({ then: () => {} }) } },
@@ -299,7 +285,7 @@ test('buildPrivateFundingOptions produces exactly 3 options and Lender.jsx rende
       return [typeof init === 'function' ? init() : init, () => {}];
     },
   };
-  const LenderRehabMod = loadJsx('src/views/Lender.jsx', {
+  const LenderRehabMod = loadJsx('src/acquisitions/views/Lender.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
     '../lib/glossary.js': { GLOSSARY: { IO: { full: 'Interest only' }, ARV: { full: 'ARV' }, DSCR: { full: 'DSCR' }, LTC: { full: 'LTC' } }, abbrLines: () => [] },
     '../lib/supabase.js': { supabase: { from: () => noopQuery, rpc: () => ({ then: () => {} }) } },

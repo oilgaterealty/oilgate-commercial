@@ -108,8 +108,8 @@ export const EXTENSION_FEES = ['0%', '0.25%', '0.5%', '1%', '1.25%'];
 
 export const COLLATERAL_QUESTION = {
   key: 'both_parcels',
-  label: 'Both parcels (23 & 27 Charlotte)',
-  prompt: 'Do you need both parcels, 23 and 27 Charlotte, as collateral?',
+  label: 'All parcels as collateral',
+  prompt: 'Do you require all parcels of the subject property as collateral?',
   choices: ['Yes', 'No'],
 };
 

@@ -7,35 +7,22 @@ import { fileURLToPath } from 'node:url';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
-import * as people from '../src/lib/people.js';
+import * as people from '../src/acquisitions/lib/people.js';
 
-const require = createRequire(import.meta.url);
-const jsxRuntime = require('react/jsx-runtime');
-const root = fileURLToPath(new URL('../', import.meta.url));
-const read = (p) => readFileSync(join(root, p), 'utf8');
+import { loadJsx, REPO_ROOT } from './helpers/loadJsx.mjs';
+
+const read = (p) => readFileSync(join(REPO_ROOT, p), 'utf8');
 
 function loadShell() {
-  const code = transformSync(read('src/components/Shell.jsx'), {
-    loader: 'jsx',
-    format: 'cjs',
-    jsx: 'automatic',
-  }).code;
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return React;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec === 'react-dom') return { createPortal: () => null };
-    if (spec === '../lib/people.js') return people;
-    if (spec === '../lib/supabase.js') return { supabase: {} };
-    if (spec === './Dictation.jsx') return { DictatedField: (p) => React.createElement('input', p) };
-    if (spec === './og-id-install.tsx') return { OgIdInstallButton: () => React.createElement('button', { type: 'button' }, 'Install App') };
-    if (spec === './GlossaryTerm.jsx') return { Abbr: ({ children, term }) => children || term, GlossaryText: ({ text }) => text ?? null, normalizeGlossaryKey: (t) => t };
-    if (spec === '../lib/glossary.js') return { GLOSSARY: {}, abbrLines: () => [] };
-    if (spec === '../lib/voice.js') return { voiceForRole: () => ({}), translateSellerCopy: (t) => t };
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
+  return loadJsx('src/acquisitions/components/Shell.jsx', {
+    'react-dom': { createPortal: () => null },
+    '../lib/people.js': people,
+    '../lib/supabase.js': { supabase: {} },
+    './Dictation.jsx': { DictatedField: (p) => React.createElement('input', p) },
+    './GlossaryTerm.jsx': { Abbr: ({ children, term }) => children || term, GlossaryText: ({ text }) => text ?? null, normalizeGlossaryKey: (t) => t },
+    '../lib/glossary.js': { GLOSSARY: {}, abbrLines: () => [] },
+    '../lib/voice.js': { voiceForRole: () => ({}), translateSellerCopy: (t) => t },
+  });
 }
 
 const DEAL = {
@@ -108,7 +95,7 @@ test('PropertyHead keeps Buyer and seller info icon for owner, realtor, lender, 
 });
 
 test('DealRoom passes active role to PropertyHead for both See-as preview and signed-in views; OpenViewer has no parties info icon', () => {
-  const dealRoomSrc = read('src/views/DealRoom.jsx');
+  const dealRoomSrc = read('src/acquisitions/views/DealRoom.jsx');
   assert.match(dealRoomSrc, /<PropertyHead deal=\{state\.deal\} role=\{sub\} \/>/);
   assert.match(dealRoomSrc, /<PropertyHead deal=\{state\.deal\} role=\{state\.role\} \/>/);
 

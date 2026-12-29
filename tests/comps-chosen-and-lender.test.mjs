@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { chosenComps, ownerPickIds } from '../src/lib/v63.js';
-import { buildPrivateFundingOptions } from '../src/lib/lenderModel.js';
+import { chosenComps, ownerPickIds } from '../src/acquisitions/lib/v63.js';
+import { buildPrivateFundingOptions } from '../src/acquisitions/lib/lenderModel.js';
 
 const comps = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
 
@@ -14,7 +14,7 @@ test('chosen comps are the owner’s picks; all comps count until the owner pick
 });
 
 test('Comps screen starts others on the chosen comps and labels whose value it is', () => {
-  const src = readFileSync(new URL('../src/views/Comps.jsx', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/acquisitions/views/Comps.jsx', import.meta.url), 'utf8');
   assert.match(src, /Value by \{viewName\}/);
   assert.match(src, /'chosen comps'/);
   assert.match(src, /'my picks'/);
@@ -31,6 +31,6 @@ test('private lender option cards lead with the real purchase price; title/closi
   assert.equal(byKey.rehab_only.headline, 145940);
   // The total funds ledger still adds title/closing as its own line.
   assert.equal(byKey.purchase_only.totalFunds, 280500);
-  const lender = readFileSync(new URL('../src/views/Lender.jsx', import.meta.url), 'utf8');
+  const lender = readFileSync(new URL('../src/acquisitions/views/Lender.jsx', import.meta.url), 'utf8');
   assert.match(lender, /money\(opt\.headline \?\? opt\.totalFunds\)/);
 });

@@ -17,15 +17,15 @@ import {
   normalizeCityRecords,
   organizeCityRecords,
   sortRecordsNewestFirst,
-} from '../src/lib/cityRecords.js';
+} from '../src/acquisitions/lib/cityRecords.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
 
 function loadCityRecordsView() {
-  const src = read('src/components/CityRecordsView.jsx');
+  const src = read('src/acquisitions/components/CityRecordsView.jsx');
   const { outputFiles } = esbuild.buildSync({
-    stdin: { contents: src, loader: 'jsx', resolveDir: join(root, 'src/components') },
+    stdin: { contents: src, loader: 'jsx', resolveDir: join(root, 'src/acquisitions/components') },
     bundle: true,
     write: false,
     external: ['react'],
@@ -541,16 +541,16 @@ test('City Records page is restricted to non-preview owner (owner site), lender,
   }
   assert.equal(canAccessCityRecords('owner', 'owner', false), true);
 
-  for (const view of ['Seller.jsx', 'Home.jsx', 'Join.jsx']) {
-    const s = read(`src/views/${view}`);
+  for (const view of ['src/acquisitions/views/Seller.jsx', 'src/views/Home.jsx', 'src/views/Join.jsx']) {
+    const s = read(view);
     assert.doesNotMatch(s, /CityRecords|city-records|city_records:/, `${view} must not reference City Records`);
   }
-  assert.match(read('src/views/Reviewer.jsx'), /const showRecords = !viewer && canAccessCityRecords\(SITE_KIND, 'reviewer', preview\);/);
-  assert.match(read('src/views/Reviewer.jsx'), /dealRoomTab === 'city-records' && showRecords/);
+  assert.match(read('src/acquisitions/views/Reviewer.jsx'), /const showRecords = !viewer && host\.canAccessCityRecords\(host\.siteKind, 'reviewer', preview\);/);
+  assert.match(read('src/acquisitions/views/Reviewer.jsx'), /dealRoomTab === 'city-records' && showRecords/);
 
-  const ownerSrc = read('src/views/Owner.jsx');
+  const ownerSrc = read('src/acquisitions/views/Owner.jsx');
   assert.doesNotMatch(ownerSrc, /\['plans', 'Plans'\]/);
-  assert.match(ownerSrc, /canAccessCityRecords\(SITE_KIND, 'owner', false\)/);
+  assert.match(ownerSrc, /host\.canAccessCityRecords\(host\.siteKind, 'owner', false\)/);
 
   // Verify real VITE_SITE_KIND=public Vite build omits owner-only DealPlan & keeps zero real city-record data in static chunks.
   const outDir = mkdtempSync(join(tmpdir(), 'public-site-check-'));
@@ -587,7 +587,7 @@ test('City Records page is restricted to non-preview owner (owner site), lender,
 });
 
 test('partly blocked records extract request notes to offline while keeping real facts; fully blocked ones keep tucked-in numbers', async () => {
-  const { organizeCityRecords } = await import('../src/lib/cityRecords.js');
+  const { organizeCityRecords } = await import('../src/acquisitions/lib/cityRecords.js');
   const out = organizeCityRecords({
     summary: [{
       id: 'sum-mortgages',

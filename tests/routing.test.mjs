@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHash } from '../src/lib/useHashRoute.js';
-import { slugify } from '../src/lib/format.js';
+import { slugify } from '../src/acquisitions/lib/format.js';
 
 test('deal routes parse slug and tab', () => {
   assert.deepEqual(parseHash('#/d/Charlotte/people'), { name: 'deal', slug: 'charlotte', tab: 'people', sub: '' });

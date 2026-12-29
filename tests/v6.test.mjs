@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { visibleNotes, sharedPhotos, canChangeLead, suggestionDiff } from '../src/lib/leaseUp.js';
-import { buyerTag, sellerTag, possessive, actorLabel, activityText } from '../src/lib/people.js';
+import { visibleNotes, sharedPhotos, canChangeLead, suggestionDiff } from '../src/acquisitions/lib/leaseUp.js';
+import { buyerTag, sellerTag, possessive, actorLabel, activityText } from '../src/acquisitions/lib/people.js';
 
 const v6 = readFileSync(new URL('../supabase/migrations/0012_v6_names_privacy.sql', import.meta.url), 'utf8');
 const policies = (table) => [...v6.matchAll(new RegExp(`create policy [^;]+ on public\\.${table}[\\s\\S]*?;`, 'gi'))].map((m) => m[0]);
@@ -38,7 +38,7 @@ test('owner voice notes are owner-only in RLS, storage and the page', () => {
   const rows = [{ id: 1, author_role: 'owner' }, { id: 2, author_role: 'realtor' }];
   assert.deepEqual(visibleNotes('realtor', rows).map((r) => r.id), [2]);
   assert.deepEqual(visibleNotes('owner', rows).map((r) => r.id), [1, 2]);
-  assert.match(readFileSync('src/views/Walkthrough.jsx', 'utf8'), /setNotes\(visibleNotes\(role, n\.data\)\)/);
+  assert.match(readFileSync('src/acquisitions/views/Walkthrough.jsx', 'utf8'), /setNotes\(visibleNotes\(role, n\.data\)\)/);
 });
 
 test('seller sees only photos shared with them, lender sees all photos, and only the owner flips the switch', () => {
@@ -67,7 +67,7 @@ test('realtor tenants: reads all, edits and deletes only her own, suggests chang
 test('realtor threads with the seller and the lender, owner always in, lender never with the seller', () => {
   assert.match(v6, /create or replace function public\.commercial_open_realtor_thread/);
   assert.match(v6, /create or replace function public\.commercial_lender_route_ok/);
-  const msg = readFileSync('src/components/Messages.jsx', 'utf8');
+  const msg = readFileSync('src/acquisitions/components/Messages.jsx', 'utf8');
   assert.match(msg, /REALTOR_SLOTS = \['owner', 'seller', 'lender'\]/);
   assert.match(msg, /commercial_open_realtor_thread/);
 });
@@ -81,5 +81,5 @@ test('v6 migration touches only commercial_ objects and storage policies', () =>
 test('comps carry their source', () => {
   assert.match(v6, /add column if not exists source text not null default ''/);
   // v8: source is tucked into an InfoTip overlay through compSource(c), never visible subtext.
-  assert.match(readFileSync('src/views/Comps.jsx', 'utf8'), /<InfoTip label=\{`Source for \$\{c\.address\}`\} lines=\{\[compSource\(c\)\]\}/);
+  assert.match(readFileSync('src/acquisitions/views/Comps.jsx', 'utf8'), /<InfoTip label=\{`Source for \$\{c\.address\}`\} lines=\{\[compSource\(c\)\]\}/);
 });

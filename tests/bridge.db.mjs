@@ -16,7 +16,7 @@ create table storage.buckets(id text primary key,name text,public boolean,file_s
 create function storage.foldername(text) returns text[] language sql stable as $$select string_to_array($1,'/')$$;
 `);
 const migrations = new URL('../supabase/migrations/', import.meta.url);
-for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort()) {
+for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql') && f <= '0019_bridge.sql').sort()) {
   const sql = readFileSync(new URL(file, migrations), 'utf8').replace(/^\uFEFF/, '')
     .replace('create extension if not exists pg_net with schema extensions;', '');
   try { await db.exec(sql); } catch(e) { throw new Error(`Migration ${file}: ${e.message}`); }

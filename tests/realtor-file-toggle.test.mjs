@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import * as React from 'react';
 import { transformSync } from 'esbuild';
-import { seenBy } from '../src/lib/visibility.js';
+import { seenBy } from '../src/acquisitions/lib/visibility.js';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
 
 function loadFilesModule(supabaseStub = { from: () => ({}), storage: { from: () => ({}) } }) {
-  const src = read('src/components/Files.jsx');
+  const src = read('src/acquisitions/components/Files.jsx');
   const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
   const mod = { exports: {} };
   const stubs = {
@@ -166,8 +166,8 @@ test('setUpload writes realtor into audience and surfaces save failures via onEr
 });
 
 test('Files.jsx ShareChips and Photos.jsx render role="alert" when sharing fails and seenBy respects realtor audience', () => {
-  const filesSrc = read('src/components/Files.jsx');
-  const photosSrc = read('src/components/Photos.jsx');
+  const filesSrc = read('src/acquisitions/components/Files.jsx');
+  const photosSrc = read('src/acquisitions/components/Photos.jsx');
   assert.match(filesSrc, /saveError && <p role="alert"/);
   assert.match(photosSrc, /uploadShareButtons\(r, owner, load, setShareError\)/);
   assert.match(photosSrc, /shareError \|\| gallery.shareError/);

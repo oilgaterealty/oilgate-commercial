@@ -93,8 +93,8 @@ test('Home, SignIn, RequestAccess, and DealRoom implement the general deal-picke
   assert.doesNotMatch(req, /Open Charlotte|#\/d\/charlotte/);
   assert.match(req, /Open deals/);
 
-  const dealRoom = read('src/views/DealRoom.jsx');
-  assert.match(dealRoom, /state\.role !== 'seller' && SITE_KIND !== 'seller'/);
+  const dealRoom = read('src/acquisitions/views/DealRoom.jsx');
+  assert.match(dealRoom, /state\.role !== 'seller' && host\.siteKind !== 'seller'/);
   assert.match(dealRoom, /appendLensToHash\('#\/', cleanUrlLens\)/);
 });
 

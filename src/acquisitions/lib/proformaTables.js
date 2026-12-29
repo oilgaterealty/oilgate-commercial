@@ -123,9 +123,9 @@ export function buildProformaTables(data, tab, base = {}, dealOrSlug = null) {
   );
   return {
     title: p.title,
-    intro: `Stabilized annual operations · refinance at month ${s.holdMonths}. Negative cash-out means cash required.`,
+    intro: '',
     tables,
-    note: 'The contingency case uses the same live financing model with the full reserve drawn, including its interest and payoff effects.',
+    note: '',
   };
 }
 

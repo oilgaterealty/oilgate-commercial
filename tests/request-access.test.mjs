@@ -34,7 +34,7 @@ test('request page keeps its role step, then the OG-ID card options as step 2', 
   assert.match(signIn, /<RoleChoice value=\{role\} onChange=\{pick\} \/>/);
   assert.match(signIn, /2\. Verify Your Email and Send/);
   assert.match(signIn, /busy=\{busy \|\| blocked\}/);
-  const owner = read('src/views/Owner.jsx');
+  const owner = read('src/acquisitions/views/Owner.jsx');
   assert.match(owner, /setRole\(r, e\.target\.value\)/);
 });
 

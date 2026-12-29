@@ -8,6 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs tests/test-apply-migrations.mjs && node scripts/checks/og-id-login-card.mjs && node scripts/checks/og-id-install.mjs",
+    "test:db": "node tests/access-requests.db.mjs && node tests/bridge.db.mjs && node tests/submissions.db.mjs",
+    "test:role-check": "node tests/live-role-check.mjs",
     "check:og-id": "node scripts/checks/og-id-login-card.mjs && node scripts/checks/og-id-install.mjs",
     "math-watch": "node --test tests/math-watch.test.mjs",
     "math-watch:dom": "node tests/math-watch-dom.mjs",
@@ -21,9 +23,11 @@
     "react-dom": "19.2.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/vite": "4.1.14",
     "@vitejs/plugin-react": "5.0.4",
+    "esbuild": "^0.25.12",
     "fast-check": "^4.11.0",
     "tailwindcss": "4.1.14",
     "vite": "7.1.9"

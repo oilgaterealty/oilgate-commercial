@@ -9,31 +9,16 @@ import { createRequire } from 'node:module';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
-import { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, buildLeadStory, evaluate, grade, money, pct, pmt, valueSummary } from '../src/lib/dealmath.js';
-import { OPTION_E_OVERLAY, buildOfferStory, buildSellerSummary, derivations, monthlyPlan, normalizePlan } from '../src/lib/dealplan.js';
-import { plain } from '../src/lib/plain.js';
+import { BASE_DEFAULTS, BASE_FIELDS, STRUCTURES, buildLeadStory, evaluate, grade, money, pct, pmt, valueSummary } from '../src/acquisitions/lib/dealmath.js';
+import { OPTION_E_OVERLAY, buildOfferStory, buildSellerSummary, derivations, monthlyPlan, normalizePlan } from '../src/acquisitions/lib/dealplan.js';
+import { plain } from '../src/acquisitions/lib/plain.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
-
-function loadJsx(file, mocks) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  let src = read(file);
-  if (file === 'src/views/Offers.jsx') src = src.replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
-  const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return React;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec in mocks) return mocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
 
 const near = (a, b, tol = 0.05) => assert.ok(Math.abs(a - b) <= tol, `${a} not within ${tol} of ${b}`);
 
@@ -185,13 +170,13 @@ test('Option E includes explanatory overlay and renders in Card, Table, Plans, a
     InfoTip: () => null,
     OverlayTrigger: ({ children, className }) => React.createElement('button', { type: 'button', className }, children),
   };
-  const costSummaryMod = loadJsx('src/components/CostSummary.jsx', { './Shell.jsx': shellMock });
-  const unitsGuideMod = loadJsx('src/components/UnitsRentedGuide.jsx', {
+  const costSummaryMod = loadJsx('src/acquisitions/components/CostSummary.jsx', { './Shell.jsx': shellMock });
+  const unitsGuideMod = loadJsx('src/acquisitions/components/UnitsRentedGuide.jsx', {
     './CostSummary.jsx': costSummaryMod.default,
     './Shell.jsx': shellMock,
     '../lib/dealmath.js': { money },
   });
-  const offersMod = loadJsx('src/views/Offers.jsx', {
+  const offersMod = loadJsx('src/acquisitions/views/Offers.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
     '../components/Dictation.jsx': { DictatedField: (p) => React.createElement(p.as || 'input', p) },
     '../lib/supabase.js': { supabase: {} },

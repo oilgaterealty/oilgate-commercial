@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
 
 function loadSellerModule(overrides = {}) {
-  const src = read('src/views/Seller.jsx');
+  const src = read('src/acquisitions/views/Seller.jsx');
   const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
   const mod = { exports: {} };
   const stubs = {
@@ -62,6 +62,7 @@ function loadSellerModule(overrides = {}) {
       SellerProtectionsCard: () => null,
     },
     '../components/SellerOffer.jsx': { coveredLabelOf: () => 'Covered?' },
+    '../lib/legacyDeal.js': { isLegacyDeal: () => false },
     ...overrides,
   };
   const localRequire = (spec) => (spec in stubs ? stubs[spec] : require(spec));

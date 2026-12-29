@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { chromium, expect } from '@playwright/test';
-import { REALTOR_PAY_TABLE as table } from '../src/lib/realtorPaySelection.js';
+import { REALTOR_PAY_TABLE as table } from '../src/acquisitions/lib/realtorPaySelection.js';
 const env = Object.fromEntries(readFileSync(new URL('../.env.production', import.meta.url), 'utf8').split(/\r?\n/).filter((l) => /^VITE_/.test(l)).map((l) => { const n = l.indexOf('='); return [l.slice(0, n), l.slice(n + 1).replace(/^['"]|['"]$/g, '')]; }));
 const project = new URL(env.VITE_SUPABASE_URL).hostname.split('.')[0];
 if (!/^[a-z]{20}$/.test(project)) throw new Error('Invalid project');

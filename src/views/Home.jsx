@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
-import { slugify } from '../lib/format.js';
-import { Card, CardTitle, Button, Field, Empty } from '../components/Shell.jsx';
-import { appendLensToHash, normalizeLenderLens, readStoredLenderLens } from '../lib/lenderLens.js';
+import { slugify } from '../acquisitions/lib/format.js';
+import { Card, CardTitle, Button, Field, Empty, Skeleton } from '../components/Shell.jsx';
+import { appendLensToHash, normalizeLenderLens, readStoredLenderLens } from '../acquisitions/lib/lenderLens.js';
 import { SITE_KIND, requestAccessAllowed } from '../lib/site.js';
 import { SITE_BRAND, filterDeals, formatDealLocation, sortDealsForPicker, statusLabel } from '../lib/dealsHome.js';
 import { OgIdInstallButton } from '../components/og-id-install.tsx';
@@ -114,7 +114,7 @@ export default function Home({ session, urlLens = '' }) {
             )}
 
             {deals === null && (
-              <Card><Empty>Loading…</Empty></Card>
+              <Card><Skeleton label="Loading deals" /></Card>
             )}
 
             {deals?.length === 0 && (

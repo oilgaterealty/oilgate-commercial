@@ -1,16 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabase.js';
-import { SITE_KIND, canAccessDealPlan } from '../lib/site.js';
+import { useAcquisitionsHost } from '../host.js';
 import { useDealModel } from '../lib/useDealModel.js';
-import { useHashRoute } from '../lib/useHashRoute.js';
 import { OPTION_E_OVERLAY, buildCostSummary, buildLeadGuide, monthlyPlan, offerSellerSummary, derivations, normalizePlan, ordinal, overallRepairBudget } from '../lib/dealplan.js';
 import { money, sellerLoanText, valueSummary } from '../lib/dealmath.js';
 import { loadReadinessMap } from '../lib/readiness.js';
 import CostSummary from '../components/CostSummary.jsx';
 import UnitsRentedGuide from '../components/UnitsRentedGuide.jsx';
 import ReadinessBadge from '../components/ReadinessBadge.jsx';
-import { Card, CardTitle, Empty } from '../components/Shell.jsx';
+import { Card, CardTitle, Empty, Skeleton } from '../components/Shell.jsx';
 
 // Portals keep the month table's overlays outside its horizontal scroll area.
 export function PlanOverlay({ children, lines = [], label, className = '' }) {
@@ -326,8 +325,9 @@ export function DealPlanView({ result, base, offers, selected, onSelect, setBase
 }
 
 function LoadedDealPlan({ deal, onOpenNumbers = null }) {
+  const host = useAcquisitionsHost();
   const model = useDealModel(deal, { owner: true });
-  const route = useHashRoute();
+  const route = host.router?.currentRoute || { sub: '' };
   const [chosen, setChosen] = useState(null);
   const [picked, setPicked] = useState(null);
   const [readiness, setReadiness] = useState({});
@@ -339,7 +339,7 @@ function LoadedDealPlan({ deal, onOpenNumbers = null }) {
     return () => { alive = false; };
   }, [deal.id]);
   if (model.error) return <Card><Empty>Plan unavailable</Empty></Card>;
-  if (model.offers === null || (!model.plan && model.saved !== 'Saved' && model.offers.length === 0)) return <Card><Empty>Loading…</Empty></Card>;
+  if (model.offers === null || (!model.plan && model.saved !== 'Saved' && model.offers.length === 0)) return <Card><Skeleton label="Loading plan" /></Card>;
   if (!model.plan) return <Card><Empty>No plan yet</Empty></Card>;
   const activePlan = normalizePlan(model.plan);
   const structure = picked || route.sub || 'master_lease';
@@ -348,7 +348,7 @@ function LoadedDealPlan({ deal, onOpenNumbers = null }) {
   if (!selected) return <Card><Empty>No offers yet</Empty></Card>;
   const planBase = {
     ...model.base,
-    units: 10,
+    units: Number(model.base?.units) || Number(deal?.units) || 10,
     ...(activePlan.opex && !model.base?.opex ? { opex: activePlan.opex } : {}),
     ...(activePlan.laundry && !model.base?.laundry ? { laundry: activePlan.laundry } : {}),
   };
@@ -364,11 +364,15 @@ function LoadedDealPlan({ deal, onOpenNumbers = null }) {
     onSelect={(offer) => {
       // Switch offers in place: update the address without a page jump.
       setChosen(offer.id); setPicked(offer.structure);
-      try { window.history.replaceState(null, '', `#/d/${deal.slug}/plans/${offer.structure}`); } catch {}
+      try {
+        if (host.router?.replace) host.router.replace(`#/d/${deal.slug}/plans/${offer.structure}`);
+        else window.history.replaceState(null, '', `#/d/${deal.slug}/plans/${offer.structure}`);
+      } catch {}
     }} />;
 }
 
 export default function DealPlan({ deal, role, preview = false, onOpenNumbers = null }) {
-  if (!canAccessDealPlan(SITE_KIND, role, preview)) return null;
+  const host = useAcquisitionsHost();
+  if (!host.canAccessOwnerPlan(host.siteKind, role, preview)) return null;
   return <LoadedDealPlan key={deal.id} deal={deal} onOpenNumbers={onOpenNumbers} />;
 }

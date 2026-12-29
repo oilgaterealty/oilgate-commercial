@@ -1,16 +1,30 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase, configured } from './lib/supabase.js';
 import { useHashRoute } from './lib/useHashRoute.js';
-import { SITE_KIND, siteRules, requestAccessAllowed, openViewerAllowed } from './lib/site.js';
-import { readLensFromLocation, saveStoredLenderLens } from './lib/lenderLens.js';
+import {
+  PUBLIC_SITE,
+  SITE_KIND,
+  canAccessCityRecords,
+  canAccessDealPlan,
+  memberPageUrl,
+  openViewerAllowed,
+  openViewerUrl,
+  requestAccessAllowed,
+  roleAllowedHere,
+  roleLinkUrl,
+  siteRules,
+} from './lib/site.js';
+import { readLensFromLocation, saveStoredLenderLens } from './acquisitions/lib/lenderLens.js';
+import { getOpenViewerFacts } from './lib/openViewerFacts.js';
+import { summarizeOpenViews } from './lib/openViewer.js';
 import { deliverPopupSession, openOwnerPopup } from './lib/frameAuth.js';
 import { ownerPopupUrl } from './lib/ogIdSignIn.js';
 import SignIn from './views/SignIn.jsx';
 import Home from './views/Home.jsx';
-import DealRoom from './views/DealRoom.jsx';
+import { AcquisitionsProvider, DealRoom } from './acquisitions/index.js';
 import Join from './views/Join.jsx';
 import RequestAccess from './views/RequestAccess.jsx';
-import Shell, { Card, Empty } from './components/Shell.jsx';
+import Shell, { Card, Empty, Skeleton } from './components/Shell.jsx';
 import MyPageLink from './components/MyPageLink.jsx';
 import NamePrompt, { sessionName } from './components/NamePrompt.jsx';
 import OilgateFamilyFooter from './components/OilgateFamilyFooter.jsx';
@@ -70,18 +84,44 @@ export default function App({ framedOwner = false }) {
     return () => { cancelled = true; };
   }, [userId]);
 
+  const acquisitionsHost = useMemo(() => ({
+    supabaseClient: supabase,
+    router: {
+      get hash() { return typeof window !== 'undefined' ? window.location.hash : ''; },
+      currentRoute: route,
+      navigate: (nextHash) => { if (typeof window !== 'undefined' && nextHash && window.location.hash !== nextHash) window.location.hash = nextHash; },
+      replace: (nextUrl) => { if (typeof window !== 'undefined' && window.history?.replaceState) window.history.replaceState(null, '', nextUrl); },
+      reload: () => { if (typeof window !== 'undefined' && window.location?.reload) window.location.reload(); },
+    },
+    dealSlug: route.name === 'deal' ? route.slug : null,
+    currentUser: session?.user ? { id: session.user.id, email: session.user.email } : null,
+    siteKind: SITE_KIND,
+    publicSiteUrl: PUBLIC_SITE,
+    canAccessCityRecords,
+    canAccessOwnerPlan: canAccessDealPlan,
+    roleAllowedHere,
+    memberPageUrl,
+    openViewerUrl,
+    roleLinkUrl,
+    enableAccessRequests: (deal) => deal?.slug === 'charlotte',
+    renderShell: (props) => <Shell {...props} />,
+    renderNoAccessFallback: (props) => <MyPageLink {...props} />,
+    getPropertyFacts: (slug) => getOpenViewerFacts(slug),
+    summarizeOpenViews,
+  }), [route, session]);
+
   const showingSignIn = configured && route.name !== 'open-viewer' && session === null;
   const content = (() => {
     if (!configured) return <Shell><p className="text-ink-soft">This site isn't connected to its database yet.</p></Shell>;
     if (route.name === 'open-viewer') {
       if (!openViewerAllowed(SITE_KIND) || !OpenViewer) return <Closed text="Open the link you were sent." />;
       return (
-        <Suspense fallback={<Shell><p className="text-ink-soft">Loading…</p></Shell>}>
+        <Suspense fallback={<Shell><Card><Skeleton label="Loading viewer" /></Card></Shell>}>
           <OpenViewer slug={route.slug} token={route.token} tab={route.tab} />
         </Suspense>
       );
     }
-    if (session === undefined) return <Shell><p className="text-ink-soft">Loading…</p></Shell>;
+    if (session === undefined) return <Shell><Card><Skeleton label="Loading session" /></Card></Shell>;
     if (!session) {
       if (framedOwner) {
         // Inside the allowed parent frame: the same OG-ID card; its buttons open the sign-in popup
@@ -100,7 +140,7 @@ export default function App({ framedOwner = false }) {
       }
       return <SignIn canRequestAccess={rules.guestsAllowed && requestAccessAllowed(SITE_KIND) && route.name !== 'join'} requestingAccess={route.name === 'request-access' && rules.guestsAllowed && requestAccessAllowed(SITE_KIND)} urlLens={urlLens} />;
     }
-    if (isOwner === undefined) return <Shell session={session}><p className="text-ink-soft">Loading…</p></Shell>;
+    if (isOwner === undefined) return <Shell session={session}><Card><Skeleton label="Loading access" /></Card></Shell>;
     if (isOwner && !rules.ownerAllowed) return <Closed session={session} text="You’re signed in as the buyer. Your page opens only at your private address." />;
     if (!isOwner && !rules.guestsAllowed) {
       return (
@@ -116,7 +156,8 @@ export default function App({ framedOwner = false }) {
       ? <DealRoom key={`${session.user.id}:${route.slug}`} slug={route.slug} tab={route.tab} sub={route.sub} session={session} urlLens={urlLens} />
       : <Home session={session} urlLens={urlLens} />;
   })();
-  return SITE_KIND === 'owner' || showingSignIn ? content : <>{content}<OilgateFamilyFooter /></>;
+  const body = SITE_KIND === 'owner' || showingSignIn ? content : <>{content}<OilgateFamilyFooter /></>;
+  return <AcquisitionsProvider host={acquisitionsHost}>{body}</AcquisitionsProvider>;
 }
 
 function Closed({ session, text }) {

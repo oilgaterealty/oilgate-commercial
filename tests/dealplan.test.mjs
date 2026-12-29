@@ -1,8 +1,8 @@
 // Checks the month-by-month plan on a made-up building. Real deal numbers live only in the database.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { monthlyPlan, unitSchedule, spread, monthOfWeek, normalizePlan, rentStrategy, derivations } from '../src/lib/dealplan.js';
-import { operating } from '../src/lib/dealmath.js';
+import { monthlyPlan, unitSchedule, spread, monthOfWeek, normalizePlan, rentStrategy, derivations } from '../src/acquisitions/lib/dealplan.js';
+import { operating } from '../src/acquisitions/lib/dealmath.js';
 
 const near = (a, b, tol) => assert.ok(Math.abs(a - b) <= tol, `${a} not within ${tol} of ${b}`);
 const B = { units: 4, rent: 1000, vacancyPct: 0, taxes: 12000, insurance: 0, utilities: 0, admin: 0, turns: 0, mgmtPct: 10,

@@ -10,7 +10,7 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
 
-import * as dealmathNs from '../src/lib/dealmath.js';
+import * as dealmathNs from '../src/acquisitions/lib/dealmath.js';
 test('non-opex water costs agree across operating, occupancy, and lead/lender stories', () => {
   for (const [utilities, waterMo, expectedFixed] of [[0, 125, 5100], [2400, 125, 6000], [0, 0, 3600]]) {
     const base = {
@@ -103,18 +103,18 @@ test('non-opex lead story running costs reconcile management, utilities, admin, 
     assert.deepEqual(base, before);
   }
 });
-import * as opexNs from '../src/lib/opex.js';
-import * as rangeValueNs from '../src/lib/rangeValue.js';
-import * as lenderModelNs from '../src/lib/lenderModel.js';
-import { buildLeadStory, computeTakeout, evaluate, money, operating, pmt, validateFieldValue, valueSummary } from '../src/lib/dealmath.js';
-import { computeLaundry, computeOpex, DEFAULT_CAP_RATE, groupOpexCalc, resolveCapRate } from '../src/lib/opex.js';
-import { buildCostSummary, buildLeadGuide, offerSellerSummary, refi, rentValue, simulateSellerNoteLedger, unitsRentedTable } from '../src/lib/dealplan.js';
-import { buildFallbackRentValue, buildLenderPackage, computePrivateReturn } from '../src/lib/lenderModel.js';
-import { compareSellerVsBridge } from '../src/lib/offerCompare.js';
-import { buildSharedPlanCompare } from '../src/lib/sharedOfferCompare.js';
-import { operatingBreakdownFor, rangeSummary, rangeValue, whatIfGrid, whatIfViews } from '../src/lib/rangeValue.js';
-import { resolveRealtorFee, resolveRealtorLeaseUp } from '../src/lib/realtorFee.js';
-import { buildDealSnapshot } from '../src/lib/dealSnapshot.js';
+import * as opexNs from '../src/acquisitions/lib/opex.js';
+import * as rangeValueNs from '../src/acquisitions/lib/rangeValue.js';
+import * as lenderModelNs from '../src/acquisitions/lib/lenderModel.js';
+import { buildLeadStory, computeTakeout, evaluate, money, operating, pmt, validateFieldValue, valueSummary } from '../src/acquisitions/lib/dealmath.js';
+import { computeLaundry, computeOpex, DEFAULT_CAP_RATE, groupOpexCalc, resolveCapRate } from '../src/acquisitions/lib/opex.js';
+import { buildCostSummary, buildLeadGuide, offerSellerSummary, refi, rentValue, simulateSellerNoteLedger, unitsRentedTable } from '../src/acquisitions/lib/dealplan.js';
+import { buildFallbackRentValue, buildLenderPackage, computePrivateReturn } from '../src/acquisitions/lib/lenderModel.js';
+import { compareSellerVsBridge } from '../src/acquisitions/lib/offerCompare.js';
+import { buildSharedPlanCompare } from '../src/acquisitions/lib/sharedOfferCompare.js';
+import { operatingBreakdownFor, rangeSummary, rangeValue, whatIfGrid, whatIfViews } from '../src/acquisitions/lib/rangeValue.js';
+import { resolveRealtorFee, resolveRealtorLeaseUp } from '../src/acquisitions/lib/realtorFee.js';
+import { buildDealSnapshot } from '../src/acquisitions/lib/dealSnapshot.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
 
 test('range summary keeps missing costs unknown and calculates only explicit costs', () => {
@@ -225,7 +225,7 @@ test('stored opex cap rate survives normalization and matches valuation views an
     near(buildLenderPackage({ base, plan, offer: CHARLOTTE_OFFER, lens: 'bridge' }).value, expectedValue, 0.01);
     assert.equal(rentValue(base, plan, CHARLOTTE_OFFER).capRate, expectedRate);
     assert.equal(buildFallbackRentValue(base).capRate, expectedRate);
-    const { default: OperatingBreakdown } = loadJsx('src/components/OperatingBreakdown.jsx', {
+    const { default: OperatingBreakdown } = loadJsx('src/acquisitions/components/OperatingBreakdown.jsx', {
       './Shell.jsx': { OverlayTrigger: ({ children }) => children },
     });
     const html = renderToStaticMarkup(React.createElement(OperatingBreakdown, { calc: op }));
@@ -303,30 +303,6 @@ test('missing refinance fees have no hidden $15,000 deduction across snapshots a
   }
 });
 const jsxRuntime = require('react/jsx-runtime');
-function loadJsx(file, mocks = {}) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const src = readFileSync(join(fileURLToPath(new URL('../', import.meta.url)), file), 'utf8')
-    .replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
-  const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
-  const mod = { exports: {} };
-  const builtInMocks = {
-    '../lib/dealmath.js': dealmathNs,
-    '../lib/opex.js': opexNs,
-    '../lib/lenderModel.js': lenderModelNs,
-    '../lib/people.js': { buyerName: () => 'Buyer' },
-    './Messages.jsx': { sendToOwner: () => {} },
-    ...mocks,
-  };
-  const localRequire = (spec) => {
-    if (spec === 'react') return mocks.react || React;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec in builtInMocks) return builtInMocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
-
 test('RentValue exposes water bill-back in visible comparison inputs without overlays', () => {
   const Trigger = ({ children }) => React.createElement('span', null, children);
   const Box = ({ children }) => React.createElement('div', null, children);
@@ -354,7 +330,7 @@ test('RentValue exposes water bill-back in visible comparison inputs without ove
     const before = structuredClone(data);
     for (const showMarket of [false, true]) {
       for (const collapseTables of [false, true]) {
-        const { default: RentValue } = loadJsx('src/components/RentValue.jsx', {
+        const { default: RentValue } = loadJsx('src/acquisitions/components/RentValue.jsx', {
           './Shell.jsx': { Card: Box, CardTitle: Box, Button: Box, OverlayTrigger: Trigger },
           './OperatingBreakdown.jsx': { __esModule: true, default: () => null },
           '../lib/rangeValue.js': rangeValueNs,
@@ -394,7 +370,7 @@ test('RentValue exposes water bill-back in visible comparison inputs without ove
 test('CostSummary fractional display dollars reconcile from expanded children to heading', () => {
   const Trigger = ({ children }) => React.createElement('span', null, children);
   for (const expanded of [false, true]) {
-    const { default: CostSummary } = loadJsx('src/components/CostSummary.jsx', {
+    const { default: CostSummary } = loadJsx('src/acquisitions/components/CostSummary.jsx', {
       './Shell.jsx': { OverlayTrigger: Trigger },
       react: { ...React, useState: () => [expanded ? { units: true, building: true, setup: true, laundry: true } : {}, () => {}] },
     });
@@ -438,7 +414,7 @@ test('CostSummary fractional display dollars reconcile from expanded children to
 });
 
 test('saved seller terms separate amounts, schedule, monthly context and both percent signs', () => {
-  const { offerTermDisplay } = loadJsx('src/components/LeadOfferCard.jsx', { './Shell.jsx': {} });
+  const { offerTermDisplay } = loadJsx('src/acquisitions/components/LeadOfferCard.jsx', { './Shell.jsx': {} });
   assert.deepEqual(offerTermDisplay('$275,000 · 6.5% · 25-year schedule'), { primary: '$275,000', detail: '6.5% · 25‑year schedule' });
   for (const rate of ['Purchase 6.5% · Renovation 8%', 'Purchase 6.5 · Renovation 8%']) {
     assert.deepEqual(offerTermDisplay(rate), { primary: '6.5% / 8%', detail: 'Purchase 6.5% · Renovation 8%' });
@@ -625,7 +601,7 @@ test('2. Cross-role parity (owner, lender lenses, reviewer, realtor, seller) & s
     refiLine: sellerSummary.refiLine,
   });
   assert.doesNotMatch(sellerVisible, /bridge|DSCR|left for you|1B\b/i);
-  for (const f of ['src/views/Seller.jsx', 'src/components/SellerOffer.jsx', 'src/components/LeadOfferCard.jsx']) {
+  for (const f of ['src/acquisitions/views/Seller.jsx', 'src/acquisitions/components/SellerOffer.jsx', 'src/acquisitions/components/LeadOfferCard.jsx']) {
     assert.doesNotMatch(read(f), /bridge|Plan 1B|\b1B\b|lenderModel|offerCompare|dealplan/i);
   }
 });
@@ -866,7 +842,7 @@ test('7. P1/P2 regressions: dealmath waterfall/step5, opex Wi-Fi/laundry, CostSu
   };
 
   // CostSummary rounds the raw $21.05 total once, allocating display dollars.
-  const { default: CostSummary } = loadJsx('src/components/CostSummary.jsx', { './Shell.jsx': shellMock });
+  const { default: CostSummary } = loadJsx('src/acquisitions/components/CostSummary.jsx', { './Shell.jsx': shellMock });
   const csHtml = renderToStaticMarkup(React.createElement(CostSummary, {
     summary: {
       heading: 'Repair budget $21',
@@ -877,7 +853,7 @@ test('7. P1/P2 regressions: dealmath waterfall/step5, opex Wi-Fi/laundry, CostSu
   assert.doesNotMatch(csHtml, /\$22/);
 
   // OperatingBreakdown invalid capRate renders '—' instead of '÷ 9% = $0'
-  const { default: OperatingBreakdown } = loadJsx('src/components/OperatingBreakdown.jsx', { './Shell.jsx': shellMock });
+  const { default: OperatingBreakdown } = loadJsx('src/acquisitions/components/OperatingBreakdown.jsx', { './Shell.jsx': shellMock });
   const obHtml = renderToStaticMarkup(React.createElement(OperatingBreakdown, { calc: { noiAnnual: 50000, capRate: 0, value: 0, groups: [] } }));
   assert.match(obHtml, />—</);
   assert.doesNotMatch(obHtml, /÷ 9%/);
@@ -890,7 +866,7 @@ test('7. P1/P2 regressions: dealmath waterfall/step5, opex Wi-Fi/laundry, CostSu
   }
 
   // UnitsRentedGuide header 'Gross rent in'
-  const { default: UnitsRentedGuide } = loadJsx('src/components/UnitsRentedGuide.jsx', { './Shell.jsx': shellMock, './CostSummary.jsx': { __esModule: true, default: CostSummary } });
+  const { default: UnitsRentedGuide } = loadJsx('src/acquisitions/components/UnitsRentedGuide.jsx', { './Shell.jsx': shellMock, './CostSummary.jsx': { __esModule: true, default: CostSummary } });
   const guide = buildLeadGuide(CHARLOTTE_BASE, CHARLOTTE_PLAN, CHARLOTTE_OFFER);
   const urgHtml = renderToStaticMarkup(React.createElement(UnitsRentedGuide, { guide }));
   assert.match(urgHtml, />Gross rent in</);
@@ -907,7 +883,7 @@ test('7. P1/P2 regressions: dealmath waterfall/step5, opex Wi-Fi/laundry, CostSu
   }
 
   // LenderWhatIf: draws + coversPayoff=false shortfall + clamped NumberStepRow source check
-  const { default: LenderWhatIf } = loadJsx('src/components/LenderWhatIf.jsx', { './Shell.jsx': shellMock });
+  const { default: LenderWhatIf } = loadJsx('src/acquisitions/components/LenderWhatIf.jsx', { './Shell.jsx': shellMock });
   const lowLtvBase = { ...CHARLOTTE_BASE, refiLtv: 30 };
   const lowPkg = buildLenderPackage({ base: lowLtvBase, plan: CHARLOTTE_PLAN, offer: CHARLOTTE_OFFER, lens: 'dscr' });
   const lwiHtml = renderToStaticMarkup(React.createElement(LenderWhatIf, {
@@ -921,7 +897,7 @@ test('7. P1/P2 regressions: dealmath waterfall/step5, opex Wi-Fi/laundry, CostSu
   }));
   assert.match(lwiHtml, /\(\$\d[\d,]* short\)/);
   assert.doesNotMatch(lwiHtml, /Draw schedule unavailable|Pays off bridge/);
-  assert.match(read('src/components/LenderWhatIf.jsx'), /Math\.max\(min,\s*max !== undefined \? Math\.min\(max,\s*n\) : n\)/);
+  assert.match(read('src/acquisitions/components/LenderWhatIf.jsx'), /Math\.max\(min,\s*max !== undefined \? Math\.min\(max,\s*n\) : n\)/);
 });
 
 test('7. Realtor & Master-Page parity when guide is present or base carries rehab + contingency (no $281k zero-rehab inflation)', () => {
@@ -935,8 +911,9 @@ test('7. Realtor & Master-Page parity when guide is present or base carries reha
   assert.ok(realtorNoGuide.plan1A.cashOutAtRefi < 206000, 'realtor without guide still includes full drawn repairs rather than $0-rehab $326k/$281k inflation');
 });
 
-import { buildProformaSheetData } from '../src/lib/proformaSheet.js';
-import { computeOffMarketMonths } from '../src/lib/realtorFee.js';
+import { buildProformaSheetData } from '../src/acquisitions/lib/proformaSheet.js';
+import { computeOffMarketMonths } from '../src/acquisitions/lib/realtorFee.js';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 test('Charlotte Master Ground-Truth Suite (0051): Master base overrides stale 7.5% offer inputs, locks $275k/$145,940/$71,506/$794,514/$595,885/10%/7.5%, and guarantees non-blank Seller Financing', () => {
   const masterOpex = {
@@ -1073,7 +1050,7 @@ test('Charlotte Master Ground-Truth Suite (0051): Master base overrides stale 7.
 
   // Seller Financing 1B summary is 100% populated & safe
   const rawSeller1B = { ...offerSellerSummary(wrapOffer1B, masterBase, masterPlan, [], true), cleanBuyoutPrice: 275000 };
-  const { pickSafeSellerSummary } = loadJsx('src/views/Seller.jsx', {
+  const { pickSafeSellerSummary } = loadJsx('src/acquisitions/views/Seller.jsx', {
     '../lib/supabase.js': { supabase: {} },
     '../components/Shell.jsx': {},
     '../components/Messages.jsx': { __esModule: true, default: () => null, sendToOwner: () => {}, useSellerMessagesTo: () => null },

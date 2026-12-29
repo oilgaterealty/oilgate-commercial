@@ -26,13 +26,13 @@ import {
   updateAudioSession,
   updateMediaItem,
 } from '../lib/walkthroughStore.js';
-import { Button, Card, CardTitle, Empty, InfoTip } from '../components/Shell.jsx';
+import { Button, Card, CardTitle, Empty, InfoTip, Skeleton } from '../components/Shell.jsx';
 import WalkthroughCamera from '../components/WalkthroughCamera.jsx';
 import MoveBar, { MoveOneDialog } from '../components/WalkMoveBar.jsx';
 import PhotoViewer, { ThumbOverlay } from '../components/PhotoViewer.jsx';
 import { processVideo } from '../lib/videoPost.js';
 import { VideoExtras } from '../components/UnitGallery.jsx';
-import { SITE_KIND, canAccessDealPlan } from '../lib/site.js';
+import { useAcquisitionsHost } from '../host.js';
 
 const loadReadinessLib =
   import.meta.env.VITE_SITE_KIND === 'public' || import.meta.env.VITE_SITE_KIND === 'seller'
@@ -159,7 +159,8 @@ export default function Walkthrough({ deal, me, role, preview }) {
   const [viewKey, setViewKey] = useState(null); // photo open in the in-app viewer: 'l:<id>' on this device, 'p:<id>' uploaded
   const [moveOne, setMoveOne] = useState(null); // one photo key ('l:' / 'p:') whose "Move to…" picker is open
   const [readinessState, setReadinessState] = useState({ lib: null, Badge: null, map: {} });
-  const canReadiness = Boolean(loadReadinessLib && role === 'owner' && !preview && canAccessDealPlan(SITE_KIND, role, preview));
+  const host = useAcquisitionsHost();
+  const canReadiness = Boolean(loadReadinessLib && role === 'owner' && !preview && host.canAccessOwnerPlan(host.siteKind, role, preview));
 
   const mountedRef = useRef(true);
   const inFlightRef = useRef(new Set());
@@ -2025,7 +2026,7 @@ export default function Walkthrough({ deal, me, role, preview }) {
                       urls[n.storage_path] ? (
                         <audio src={urls[n.storage_path]} controls preload="none" className="h-9 w-full" aria-label="Voice note audio" />
                       ) : (
-                        <p className="text-sm text-ink">Loading audio…</p>
+                        <Skeleton variant="bar" label="Loading audio" />
                       )
                     ) : (
                       <InfoTip label="Audio unavailable" lines={['Original audio file unavailable on this older note.']} />
@@ -2213,7 +2214,7 @@ export default function Walkthrough({ deal, me, role, preview }) {
                           {urls[p.storage_path] ? (
                             <img src={urls[p.storage_path]} alt={`${spaceLabel(unit)} ${roomLabel(selectedRoom)} photo ${i + 1}`} loading="lazy" className="aspect-[4/3] w-full object-cover" />
                           ) : (
-                            <div className="flex aspect-[4/3] items-center justify-center bg-paper text-xs text-ink-soft">Loading…</div>
+                            <Skeleton variant="media" label="Loading photo" className="aspect-[4/3] w-full rounded-none" />
                           )}
                           <Tick on={picked.has(`p:${p.id}`)} />
                         </button>
@@ -2230,7 +2231,7 @@ export default function Walkthrough({ deal, me, role, preview }) {
                           <ThumbOverlay buttons={photoButtons(`p:${p.id}`, p, true)} />
                         </div>
                       ) : (
-                        <div className="flex aspect-[4/3] items-center justify-center bg-paper text-xs text-ink-soft">Loading…</div>
+                        <Skeleton variant="media" label="Loading photo" className="aspect-[4/3] w-full rounded-none" />
                       )}
                       <div className="flex items-center justify-between gap-1 px-2 py-1.5 text-xs text-ink-soft">
                         <InfoTip label="Photo details" lines={[authorTag(p)]} />
@@ -2373,9 +2374,7 @@ export default function Walkthrough({ deal, me, role, preview }) {
                           className="aspect-video w-full rounded-lg bg-black"
                         />
                       ) : (
-                        <div className="flex aspect-video items-center justify-center rounded-lg bg-paper text-xs text-ink-soft">
-                          Loading video…
-                        </div>
+                        <Skeleton variant="media" label="Loading video" className="aspect-video w-full" />
                       )}
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-soft">
                         <InfoTip label="Video details" lines={[`${authorTag(v)} · ${when(v.created_at)}${v.size_bytes ? ` · ${fmtBytes(v.size_bytes)}` : ''}`]} />

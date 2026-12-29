@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { Card, CardTitle } from './Shell.jsx';
+import { Card, CardTitle, InfoTip, Skeleton } from './Shell.jsx';
 import { useDealModel } from '../lib/useDealModel.js';
 import { supabase } from '../lib/supabase.js';
 import { buildProformaSheetData } from '../lib/proformaSheet.js';
@@ -41,12 +41,7 @@ export function NativeProformaSheet({ deal = null, dealSlug = null, base, plan, 
   return (
     <div className="min-w-0 space-y-4" data-native-proforma>
       <Card>
-        <CardTitle>Proforma sheet</CardTitle>
-        <p className="mt-2 max-w-prose text-sm leading-relaxed text-ink-soft">
-          {legacy
-            ? 'Live numbers from this deal — view-only. Open in Google Sheets to make your own editable copy.'
-            : 'Live numbers from this deal — view-only.'}
-        </p>
+        <CardTitle aside={<InfoTip label="Proforma sheet info" lines={[legacy ? 'Live numbers from this deal (view-only). Open in Google Sheets to make your own editable copy.' : 'Live numbers from this deal (view-only).']} />}>Proforma sheet</CardTitle>
         {legacy && (
           <div className="mt-4 flex flex-wrap gap-2">
             <a href={`${SHEET_BASE}/edit?usp=sharing`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">Open in Google Sheets</a>
@@ -65,10 +60,12 @@ export function NativeProformaSheet({ deal = null, dealSlug = null, base, plan, 
         ))}
       </div>
       <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`} tabIndex={0} className="min-w-0 space-y-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ink">
-        <div><h2 className="font-display text-xl font-semibold text-ink">{view.title}</h2><p className="mt-1 text-sm text-ink-soft">{view.intro}</p></div>
+        <div className="flex items-center gap-2">
+          <h2 className="font-display text-xl font-semibold text-ink">{view.title}</h2>
+          <InfoTip label={`${view.title} details`} lines={[view.intro, view.note].filter(Boolean)} />
+        </div>
         {!data.calc && tab !== 'comps' && <p role="status" className="rounded-xl border border-line bg-white p-4 text-sm">The itemized operating model has not been shared. Open the deal’s operating numbers to review the available assumptions.</p>}
         {view.tables.map((t) => <SheetTable key={t.title} title={t.title} columns={t.columns} rows={t.rows} />)}
-        <p className="text-sm leading-relaxed text-ink-soft">{view.note}{legacy && tab !== 'comps' ? ' The Google Sheet copy rewrites itself from these same numbers whenever one of them changes.' : ''}</p>
       </div>
     </div>
   );
@@ -88,7 +85,7 @@ export default function ProformaSheetView({ deal, role, preview = false, base: a
     return () => { live = false; window.removeEventListener('focus', load); };
   }, [deal?.id, role, activeGuide, model.offers]);
   if (!['owner', 'reviewer', 'lender'].includes(role)) return null;
-  if (!Array.isArray(model.offers)) return <Card><p role="status">Loading proforma…</p></Card>;
+  if (!Array.isArray(model.offers)) return <Card><Skeleton label="Loading proforma" /></Card>;
   const wrapOffer = model.offers.find((o) => o.structure === 'wrap') || null;
   const bridgeOffer = model.offers.find((o) => o.structure !== 'wrap') || null;
   const primaryOffer = wrapOffer || bridgeOffer || model.offers[0] || null;

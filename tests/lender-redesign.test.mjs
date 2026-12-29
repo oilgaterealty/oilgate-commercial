@@ -12,33 +12,18 @@ import { createRequire } from 'node:module';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
-import { BASE_DEFAULTS, BASE_FIELDS, evaluate, money, moneyCents, operating, pct, valueSummary } from '../src/lib/dealmath.js';
-import { buildLenderPackage, computePrivateReturn, computeTermsOutcome, LENDER_DEFAULTS, LENDER_LENSES, parseLenderProtections } from '../src/lib/lenderModel.js';
-import { buildLeadGuide, monthlyPlan, overallRepairBudget, rentValue } from '../src/lib/dealplan.js';
-import { defaultMarketRent, effectiveMarketRange, operatingBreakdownFor, rangeValue, whatIfViews, whatIfGrid } from '../src/lib/rangeValue.js';
-import * as glossaryLib from '../src/lib/glossary.js';
+import { BASE_DEFAULTS, BASE_FIELDS, evaluate, money, moneyCents, operating, pct, valueSummary } from '../src/acquisitions/lib/dealmath.js';
+import { buildLenderPackage, computePrivateReturn, computeTermsOutcome, LENDER_DEFAULTS, LENDER_LENSES, parseLenderProtections } from '../src/acquisitions/lib/lenderModel.js';
+import { buildLeadGuide, monthlyPlan, overallRepairBudget, rentValue } from '../src/acquisitions/lib/dealplan.js';
+import { defaultMarketRent, effectiveMarketRange, operatingBreakdownFor, rangeValue, whatIfViews, whatIfGrid } from '../src/acquisitions/lib/rangeValue.js';
+import * as glossaryLib from '../src/acquisitions/lib/glossary.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
-
-function loadJsx(file, mocks) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const src = read(file).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
-  const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return React;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec === '../components/ProformaSheetView.jsx') return { __esModule: true, default: () => null };
-    if (spec in mocks) return mocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
 
 const WHITEBOARD_BASE = {
   ...BASE_DEFAULTS,
@@ -223,27 +208,27 @@ async function buildLenderMocks(guide) {
     OverlayTrigger: ({ children, className }) => React.createElement('span', { className }, children),
     useSectionScroll: () => ({ activeSection: 'overview', jumpTo: () => {} }),
   };
-  const opexLib = await import('../src/lib/opex.js');
-  const OperatingBreakdownMod = loadJsx('src/components/OperatingBreakdown.jsx', {
+  const opexLib = await import('../src/acquisitions/lib/opex.js');
+  const OperatingBreakdownMod = loadJsx('src/acquisitions/components/OperatingBreakdown.jsx', {
     './Shell.jsx': Shell,
     '../lib/dealmath.js': { money },
     '../lib/opex.js': opexLib,
   });
-  const RentValueMod = loadJsx('src/components/RentValue.jsx', {
+  const RentValueMod = loadJsx('src/acquisitions/components/RentValue.jsx', {
     './Shell.jsx': Shell,
     './OperatingBreakdown.jsx': OperatingBreakdownMod,
     '../lib/dealmath.js': { money, moneyK: (v) => `$${Math.round(v / 1000)}K` },
     '../lib/rangeValue.js': { defaultMarketRent, operatingBreakdownFor, rangeValue, whatIfViews, whatIfGrid },
   });
-  const CostSummaryMod = loadJsx('src/components/CostSummary.jsx', { './Shell.jsx': Shell });
-  const LenderWhatIfMod = loadJsx('src/components/LenderWhatIf.jsx', {
+  const CostSummaryMod = loadJsx('src/acquisitions/components/CostSummary.jsx', { './Shell.jsx': Shell });
+  const LenderWhatIfMod = loadJsx('src/acquisitions/components/LenderWhatIf.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
     '../lib/dealmath.js': { money, moneyCents },
     '../lib/lenderModel.js': { buildLenderPackage, computePrivateReturn },
     './Messages.jsx': { sendToOwner: async () => null },
     './Shell.jsx': Shell,
   });
-  const DictationMod = loadJsx('src/components/Dictation.jsx', {
+  const DictationMod = loadJsx('src/acquisitions/components/Dictation.jsx', {
     '../lib/dictation.js': { MAX_RECORDING_MS: 60000 },
     '../lib/mediaCoordinator.js': { mediaCoordinator: { acquire: () => ({ ok: true }), release: () => {} } },
   });
@@ -256,17 +241,17 @@ async function buildLenderMocks(guide) {
       }),
     }),
   };
-  const LenderTermsMod = loadJsx('src/views/LenderTerms.jsx', {
+  const LenderTermsMod = loadJsx('src/acquisitions/views/LenderTerms.jsx', {
     '../components/Dictation.jsx': DictationMod,
     '../lib/supabase.js': { supabase: { from: () => noopQuery } },
-    '../lib/format.js': await import('../src/lib/format.js'),
-    '../lib/v63.js': await import('../src/lib/v63.js'),
+    '../lib/format.js': await import('../src/acquisitions/lib/format.js'),
+    '../lib/v63.js': await import('../src/acquisitions/lib/v63.js'),
     '../lib/dealmath.js': { BASE_DEFAULTS, money },
     '../lib/lenderModel.js': { buildLenderPackage, computeTermsOutcome, LENDER_LENSES, moneyCents, parseLenderProtections },
     '../components/Shell.jsx': Shell,
     '../components/Messages.jsx': { sendToOwner: async () => null },
   });
-  return loadJsx('src/views/Lender.jsx', {
+  return loadJsx('src/acquisitions/views/Lender.jsx', {
     '../lib/people.js': { buyerName: () => 'Buyer' },
     '../lib/glossary.js': glossaryLib,
     '../lib/supabase.js': { supabase: { from: () => noopQuery, rpc: () => ({ then: () => {} }) } },
@@ -423,12 +408,12 @@ test('Lender.jsx strictly isolates Bridge, Private, and DSCR across Overview, Yo
 });
 
 test('Owner BuildingNumbers and DealPlanView include 75% and 80% LTV quick toggles', () => {
-  const offersSrc = read('src/views/Offers.jsx');
+  const offersSrc = read('src/acquisitions/views/Offers.jsx');
   assert.match(offersSrc, /aria-label="Refinance LTV"/);
   assert.match(offersSrc, /\[75, 80\]\.map/);
   assert.match(offersSrc, /refiLtv: ltv/);
 
-  const dealPlanSrc = read('src/views/DealPlan.jsx');
+  const dealPlanSrc = read('src/acquisitions/views/DealPlan.jsx');
   assert.match(dealPlanSrc, /aria-label="Refinance LTV"/);
   assert.match(dealPlanSrc, /\[75, 80\]\.map/);
   assert.match(dealPlanSrc, /refiLtv: ltv/);
@@ -480,7 +465,7 @@ test('seller, realtor, and shared What-if fields never expose bridge ask or lend
   ]) {
     assert.equal(BASE_FIELDS.some(([k]) => k === field), false, `${field} must stay out of BASE_FIELDS`);
   }
-  for (const file of ['src/views/Seller.jsx', 'src/views/Realtor.jsx', 'src/components/Switches.jsx']) {
+  for (const file of ['src/acquisitions/views/Seller.jsx', 'src/acquisitions/views/Realtor.jsx', 'src/acquisitions/components/Switches.jsx']) {
     const src = read(file);
     assert.doesNotMatch(src, /lenderModel|LenderWhatIf|Refinance check|Pays off bridge|bridgeProcessing|bridgePointsPct|bridgeRate|bridgeDeferredMonths|bridgePrepayment|bridgeExtensionCount|bridgeExtensionMonths|bridgeExtensionFeePct|bridgeDrawFee|privateMinParticipation|non-Dutch/i, file);
   }

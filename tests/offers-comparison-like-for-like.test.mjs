@@ -5,9 +5,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { compareSellerVsBridge } from '../src/lib/offerCompare.js';
-import { planMonthlyWorkDraws, simulateSellerNoteLedger } from '../src/lib/dealplan.js';
-import { buildLenderPackage } from '../src/lib/lenderModel.js';
+import { compareSellerVsBridge } from '../src/acquisitions/lib/offerCompare.js';
+import { planMonthlyWorkDraws, simulateSellerNoteLedger } from '../src/acquisitions/lib/dealplan.js';
+import { buildLenderPackage } from '../src/acquisitions/lib/lenderModel.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -252,12 +252,12 @@ test('billsFromRent=false and custom refiMonth horizons preserve exact interest+
 });
 
 test('Offers.jsx renders data-owner-compare with OverlayTrigger, zero subtext, and Seller remains isolated', () => {
-  const offersSrc = read('src/views/Offers.jsx');
+  const offersSrc = read('src/acquisitions/views/Offers.jsx');
   assert.match(offersSrc, /data-owner-compare="1a-vs-1b"/);
   assert.match(offersSrc, /OverlayTrigger lines=\{cmp\.overlays\.advantage\}/);
   assert.match(offersSrc, /Contingency unused/);
   assert.match(offersSrc, /Contingency used/);
-  for (const f of ['src/views/Seller.jsx', 'src/components/SellerOffer.jsx', 'src/components/LeadOfferCard.jsx']) {
+  for (const f of ['src/acquisitions/views/Seller.jsx', 'src/acquisitions/components/SellerOffer.jsx', 'src/acquisitions/components/LeadOfferCard.jsx']) {
     const s = read(f);
     assert.doesNotMatch(s, /offerCompare|data-owner-compare|1a-vs-1b|Bridge \(lender\) loan/i);
   }

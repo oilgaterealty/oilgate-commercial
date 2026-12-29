@@ -5,8 +5,8 @@ import { WALK_SPACES, WALK_UNITS, spaceLabel, ROOMS, AREA_ROOMS } from '../lib/l
 import { when } from '../lib/format.js';
 import { authorLabel } from '../lib/people.js';
 import { visibleUnitNotes, canWriteUnitNotes } from '../lib/v63.js';
-import { SITE_KIND, canAccessDealPlan } from '../lib/site.js';
-import { Button, Card, Empty, InfoTip } from './Shell.jsx';
+import { useAcquisitionsHost } from '../host.js';
+import { Button, Card, Empty, InfoTip, Skeleton } from './Shell.jsx';
 import PhotoViewer, { ThumbOverlay } from './PhotoViewer.jsx';
 import { DictatedField } from './Dictation.jsx';
 import { WALK_SHARES, walkSharesFor, saveWalkShare, walkShareButtons } from '../lib/walkShare.js';
@@ -186,7 +186,8 @@ export default function UnitGallery({ deal, me, role, preview, unitSummaries = n
   const [shareBusy, setShareBusy] = useState(false);
   const canShare = role === 'owner' && !preview;
   const [readinessState, setReadinessState] = useState({ lib: null, Badge: null, map: {} });
-  const canReadiness = Boolean(loadReadinessLib && role === 'owner' && !preview && canAccessDealPlan(SITE_KIND, role, preview));
+  const host = useAcquisitionsHost();
+  const canReadiness = Boolean(loadReadinessLib && role === 'owner' && !preview && host.canAccessOwnerPlan(host.siteKind, role, preview));
 
   useEffect(() => {
     if (snapshotPhotos !== null) {
@@ -340,7 +341,7 @@ export default function UnitGallery({ deal, me, role, preview, unitSummaries = n
                     <li key={v.id} className="space-y-2">
                       {urls[v.storage_path]
                         ? <video src={urls[v.storage_path]} controls playsInline preload="metadata" className="aspect-video w-full rounded-xl bg-black" />
-                        : <div className="flex aspect-video items-center justify-center rounded-xl bg-paper text-sm text-ink-soft">Loading video…</div>}
+                        : <Skeleton variant="media" label="Loading video" className="aspect-video w-full" />}
                       <div className="flex items-center gap-2"><span className="text-sm text-ink">{roomName(v.room)}</span><InfoTip label="Video details" lines={[`${authorLabel(v)} · ${when(v.created_at)}`]} /></div>
                       {canShare && shareBoxes(v, 'video')}
                       <VideoExtras video={v} />

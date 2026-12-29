@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { organizeCityRecords } from '../src/lib/cityRecords.js';
+import { organizeCityRecords } from '../src/acquisitions/lib/cityRecords.js';
 
 const DATA = {
   summary: [{ id: 'sum-units', label: 'Legal units', answer: '10', line: 'Built 1900',
@@ -32,7 +32,7 @@ test('requests appear once, in one list at the end', () => {
 });
 
 test('file links are styled as buttons with an icon', () => {
-  const src = readFileSync(new URL('../src/components/CityRecordsView.jsx', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/acquisitions/components/CityRecordsView.jsx', import.meta.url), 'utf8');
   const fileLinks = src.slice(src.indexOf('function FileLinks'), src.indexOf('function SourceButton'));
   assert.match(fileLinks, /bg-ink/);
   assert.match(fileLinks, /min-h-\[44px\]/);

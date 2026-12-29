@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { bundleFeed, FEED_BUNDLE } from '../scripts/build-proforma-feed.mjs';
 import { buildProformaFeed, PROFORMA_SHEET_TABS } from '../src/lib/proformaFeed.js';
-import { buildProformaSheetData } from '../src/lib/proformaSheet.js';
-import { buildProformaTables } from '../src/lib/proformaTables.js';
-import { buildLeadGuide } from '../src/lib/dealplan.js';
-import { money } from '../src/lib/dealmath.js';
+import { buildProformaSheetData } from '../src/acquisitions/lib/proformaSheet.js';
+import { buildProformaTables } from '../src/acquisitions/lib/proformaTables.js';
+import { buildLeadGuide } from '../src/acquisitions/lib/dealplan.js';
+import { money } from '../src/acquisitions/lib/dealmath.js';
 
 const base = { units: 10, rent: 1030, askPrice: 600000, purchasePrice: 275000, ourOffer: 275000, valueCapRate: 9, refiRate: 7.5, refiYears: 30, refiLtv: 75, refiDscr: 1.25, refiFeesFlat: 15000 };
 const plan = { units: Array.from({ length: 10 }, (_, i) => ({ id: String(i + 1), rehab: i === 3 ? 30000 : 4000, ready: 0, occupied: false })), costs: [{ label: 'Building setup', group: 'systems', cost: 13500 }], contingency: 20000, refiMonth: 12 };

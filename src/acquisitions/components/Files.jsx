@@ -2,7 +2,7 @@ import { DictatedField } from './Dictation.jsx';
 import { useEffect, useState } from 'react';
 import { supabase, BUCKET } from '../lib/supabase.js';
 import { when, bytes, roleLabel } from '../lib/format.js';
-import { Card, CardTitle, Button, Empty, InfoTip } from './Shell.jsx';
+import { Card, CardTitle, Button, Empty, InfoTip, Skeleton } from './Shell.jsx';
 import PhotoViewer, { ThumbOverlay } from './PhotoViewer.jsx';
 import { seenByLabel } from '../lib/v63.js';
 
@@ -164,7 +164,7 @@ export function ShareChips({ r, onChange, owner, preview = false }) {
 
 export function FileList({ rows, canShare, owner, onChange }) {
   const [view, setView] = useState(null);
-  if (!rows) return <Empty>Loading…</Empty>;
+  if (!rows) return <Skeleton label="Loading files" />;
   if (!rows.length) return <Empty>Nothing uploaded yet.</Empty>;
   const remove = async (r) => {
     if (!window.confirm(`Delete ${r.file_name}?`)) return;

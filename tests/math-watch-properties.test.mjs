@@ -4,12 +4,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fc from 'fast-check';
 
-import { computeTakeout, operating } from '../src/lib/dealmath.js';
-import { computeLaundry, computeOpex, groupOpexCalc, roundDisplayDollars } from '../src/lib/opex.js';
-import { monthlyPlan } from '../src/lib/dealplan.js';
-import { whatIfGrid, whatIfViews } from '../src/lib/rangeValue.js';
-import { resolveRealtorFee, resolveRealtorLeaseUp } from '../src/lib/realtorFee.js';
-import { buildDealSnapshot } from '../src/lib/dealSnapshot.js';
+import { computeTakeout, operating } from '../src/acquisitions/lib/dealmath.js';
+import { computeLaundry, computeOpex, groupOpexCalc, roundDisplayDollars } from '../src/acquisitions/lib/opex.js';
+import { monthlyPlan } from '../src/acquisitions/lib/dealplan.js';
+import { whatIfGrid, whatIfViews } from '../src/acquisitions/lib/rangeValue.js';
+import { resolveRealtorFee, resolveRealtorLeaseUp } from '../src/acquisitions/lib/realtorFee.js';
+import { buildDealSnapshot } from '../src/acquisitions/lib/dealSnapshot.js';
 
 test('lease-up split conserves pay and maxima track rent, units and refi amount', () => {
   fc.assert(fc.property(fc.integer({ min: 0, max: 10000 }), fc.integer({ min: -5, max: 30 }), fc.integer({ min: 0, max: 50000 }), (rent, units, refiAmount) => {

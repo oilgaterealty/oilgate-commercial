@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
-import { money, pmt, pv } from '../src/lib/dealmath.js';
+import { money, pmt, pv } from '../src/acquisitions/lib/dealmath.js';
 import {
   buildCostSummary,
   buildLeadGuide,
@@ -20,29 +20,15 @@ import {
   normalizePlan,
   refi,
   unitsRentedTable,
-} from '../src/lib/dealplan.js';
+} from '../src/acquisitions/lib/dealplan.js';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
 const near = (a, b, tol = 0.05) => assert.ok(Math.abs(a - b) <= tol, `${a} not within ${tol} of ${b}`);
-
-function loadJsx(file, mocks) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const src = read(file).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
-  const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return React;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec in mocks) return mocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
 
 const SAMPLE_BASE = {
   units: 10,
@@ -232,10 +218,10 @@ test('buildSellerSummary writes plain sellerTable + refiLine without months/buye
 
 test('UnitsRentedGuide and LeadOfferCard render cleanly without subtext, estimates outside overlays, or months', () => {
   const guide = buildLeadGuide(SAMPLE_BASE, SAMPLE_PLAN, SAMPLE_OFFER);
-  const CostSummary = loadJsx('src/components/CostSummary.jsx', {
+  const CostSummary = loadJsx('src/acquisitions/components/CostSummary.jsx', {
     './Shell.jsx': { OverlayTrigger: ({ children, className }) => React.createElement('button', { type: 'button', className }, children) },
   }).default;
-  const UnitsRentedGuide = loadJsx('src/components/UnitsRentedGuide.jsx', {
+  const UnitsRentedGuide = loadJsx('src/acquisitions/components/UnitsRentedGuide.jsx', {
     './CostSummary.jsx': CostSummary,
     './Shell.jsx': { OverlayTrigger: ({ children, className }) => React.createElement('button', { type: 'button', className }, children) },
     '../lib/dealmath.js': { money },
@@ -257,7 +243,7 @@ test('UnitsRentedGuide and LeadOfferCard render cleanly without subtext, estimat
   // Seller LeadOfferCard renders 3-column table and refi line with zero buyer numbers
   const planRes = monthlyPlan('master_lease', SAMPLE_OFFER.inputs, SAMPLE_BASE, SAMPLE_PLAN);
   const summary = buildSellerSummary(SAMPLE_OFFER, planRes, { base: SAMPLE_BASE });
-  const { LeadOfferCard } = loadJsx('src/components/LeadOfferCard.jsx', {
+  const { LeadOfferCard } = loadJsx('src/acquisitions/components/LeadOfferCard.jsx', {
     './Shell.jsx': {
       Button: ({ children, ...p }) => React.createElement('button', p, children),
       Card: ({ children }) => React.createElement('section', null, children),
@@ -273,10 +259,10 @@ test('UnitsRentedGuide and LeadOfferCard render cleanly without subtext, estimat
 });
 
 test('Lender and Reviewer read commercial_get_lead_guide without importing dealplan; no forbidden words in src or test', () => {
-  for (const v of ['src/views/Lender.jsx', 'src/views/Reviewer.jsx', 'src/views/Offers.jsx']) {
+  for (const v of ['src/acquisitions/views/Lender.jsx', 'src/acquisitions/views/Reviewer.jsx', 'src/acquisitions/views/Offers.jsx']) {
     assert.match(read(v), /commercial_get_lead_guide/, v);
   }
-  for (const v of ['src/views/Lender.jsx', 'src/views/Reviewer.jsx', 'src/views/Seller.jsx', 'src/components/UnitsRentedGuide.jsx']) {
+  for (const v of ['src/acquisitions/views/Lender.jsx', 'src/acquisitions/views/Reviewer.jsx', 'src/acquisitions/views/Seller.jsx', 'src/acquisitions/components/UnitsRentedGuide.jsx']) {
     assert.doesNotMatch(read(v), /dealplan|monthlyPlan|buildOfferStory|deal_plan:/i, v);
   }
   const banned = new RegExp(

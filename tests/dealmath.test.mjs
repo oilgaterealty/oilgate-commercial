@@ -1,7 +1,7 @@
 // Checks the calculator's formulas on a made-up building. Real deal numbers live only in the database.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { operating, evaluate, grade } from '../src/lib/dealmath.js';
+import { operating, evaluate, grade } from '../src/acquisitions/lib/dealmath.js';
 
 const near = (a, b, tol) => assert.ok(Math.abs(a - b) <= tol, `${a} not within ${tol} of ${b}`);
 const B = { units: 10, rent: 1000, vacancyPct: 5, taxes: 10000, insurance: 5000, utilities: 6000, admin: 3000, turns: 1000, mgmtPct: 10,
@@ -60,7 +60,7 @@ test('editing one input changes the result live', () => {
 });
 
 test('bills are locked for everyone but the owner; rent is a what-if', async () => {
-  const { KNOWN_BASE } = await import('../src/lib/dealmath.js');
+  const { KNOWN_BASE } = await import('../src/acquisitions/lib/dealmath.js');
   for (const k of ['taxes', 'insurance']) assert.ok(KNOWN_BASE.includes(k), k);
   for (const k of ['rent', 'refiRate', 'value', 'vacancyPct']) assert.ok(!KNOWN_BASE.includes(k), k);
 });
@@ -83,7 +83,7 @@ test('all units run long-term even if legacy short-term fields exist on saved da
 });
 
 test('plain-English lines use the live math', async () => {
-  const { plain } = await import('../src/lib/plain.js');
+  const { plain } = await import('../src/acquisitions/lib/plain.js');
   const w = plain('wrap', evaluate('wrap', { note: 400000, rate: 6 }, B));
   assert.ok(w.lines[1].includes('$2,000/mo'));
   const c = plain('cash', evaluate('cash', { price: 100000, downPct: 25, rate: 7, years: 30, closingPct: 2 }, B));

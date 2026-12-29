@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { isOpenViewerToken } from '../lib/site.js';
-import { ROOMS, AREA_ROOMS, spaceLabel } from '../lib/leaseUp.js';
+import { ROOMS, AREA_ROOMS, spaceLabel } from '../acquisitions/lib/leaseUp.js';
 import {
   OPEN_REQUEST_ROLES,
   filterOpenViewerSnapshot,
@@ -12,11 +12,11 @@ import {
   validateAccessRequest,
 } from '../lib/openViewer.js';
 import Shell, { Button, Card, CardTitle, Empty, Field } from '../components/Shell.jsx';
-import { photosOf } from '../components/Photos.jsx';
-import PhotoViewer from '../components/PhotoViewer.jsx';
-import PropertyFacts from '../components/PropertyFacts.jsx';
-import UnitGallery from '../components/UnitGallery.jsx';
-import { InPagePanel } from '../components/OverlaySheet.jsx';
+import { photosOf } from '../acquisitions/components/Photos.jsx';
+import PhotoViewer from '../acquisitions/components/PhotoViewer.jsx';
+import PropertyFacts from '../acquisitions/components/PropertyFacts.jsx';
+import UnitGallery from '../acquisitions/components/UnitGallery.jsx';
+import { InPagePanel } from '../acquisitions/components/OverlaySheet.jsx';
 
 const roomName = (k) => [...ROOMS, ...AREA_ROOMS].find(([x]) => x === k)?.[1] || k;
 

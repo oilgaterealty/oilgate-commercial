@@ -19,9 +19,9 @@ function extractBlock(src, startRe, endToken) {
 }
 
 test('Offers.jsx does not emit dead /plans/ links in planHrefOf while Owner.jsx preserves fallback mapping', () => {
-  const offersSrc = read('src/views/Offers.jsx');
+  const offersSrc = read('src/acquisitions/views/Offers.jsx');
   const planHrefLine = offersSrc.split('\n').find((line) => line.includes('const planHrefOf'));
-  assert.ok(planHrefLine, 'Expected const planHrefOf definition in src/views/Offers.jsx');
+  assert.ok(planHrefLine, 'Expected const planHrefOf definition in src/acquisitions/views/Offers.jsx');
   assert.doesNotMatch(planHrefLine, /\/plans\//, 'planHrefOf must not emit /plans/ links');
   assert.match(planHrefLine, /=>\s*null/, 'planHrefOf should return null');
 
@@ -30,12 +30,12 @@ test('Offers.jsx does not emit dead /plans/ links in planHrefOf while Owner.jsx 
   assert.match(offersSrc, /planHref=\{planHrefOf\(x\)\}/);
 
   // Old bookmarks to #/d/<slug>/plans/... still land cleanly on offers
-  const ownerSrc = read('src/views/Owner.jsx');
+  const ownerSrc = read('src/acquisitions/views/Owner.jsx');
   assert.match(ownerSrc, /tab === 'plans'/);
 });
 
 test('Realtor, Reviewer, and Lender map input and your-input to deal-room in useSectionScroll', () => {
-  for (const file of ['src/views/Realtor.jsx', 'src/views/Reviewer.jsx', 'src/views/Lender.jsx']) {
+  for (const file of ['src/acquisitions/views/Realtor.jsx', 'src/acquisitions/views/Reviewer.jsx', 'src/acquisitions/views/Lender.jsx']) {
     const src = read(file);
     const scrollBlock = extractBlock(src, /useSectionScroll\(tab,\s*\w+,\s*\{/, '});');
     assert.match(scrollBlock, /\binput:\s*'deal-room'/, `${file} useSectionScroll must map input to 'deal-room'`);
@@ -48,7 +48,7 @@ test('Realtor, Reviewer, and Lender map input and your-input to deal-room in use
 });
 
 test('Realtor.jsx routes tenants into InPagePanel and does not render standalone Tenants below main sections', () => {
-  const realtorSrc = read('src/views/Realtor.jsx');
+  const realtorSrc = read('src/acquisitions/views/Realtor.jsx');
 
   const panelAliases = extractBlock(realtorSrc, /const PANEL_ALIASES = \{/, '};');
   assert.match(panelAliases, /\btenants:\s*'tenants'/, "PANEL_ALIASES must map tenants to 'tenants'");

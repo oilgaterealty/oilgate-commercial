@@ -10,6 +10,7 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
 import { TEAM_INPUT_MOCKS } from './team-input-mocks.mjs';
+import { loadJsx } from './helpers/loadJsx.mjs';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
@@ -34,21 +35,6 @@ const EXPECTED_PRIVATE_LENDER_BULLETS = [
   'Extra collateral: one of my other rentals backs this loan too.',
 ];
 
-function loadJsx(file, mocks) {
-  mocks = { ...TEAM_INPUT_MOCKS, ...(mocks || {}) };
-  const src = read(file).replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
-  const code = transformSync(src, { loader: 'jsx', format: 'cjs', jsx: 'automatic' }).code;
-  const mod = { exports: {} };
-  const localRequire = (spec) => {
-    if (spec === 'react') return React;
-    if (spec === 'react/jsx-runtime') return jsxRuntime;
-    if (spec in mocks) return mocks[spec];
-    return require(spec);
-  };
-  new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);
-  return mod.exports;
-}
-
 const ShellStub = {
   Button: ({ children, ...p }) => React.createElement('button', p, children),
   Card: ({ children, className }) => React.createElement('section', { className }, children),
@@ -58,7 +44,7 @@ const ShellStub = {
 };
 
 test('normalizeProtections reads deal content only with no hardcoded fallback', () => {
-  const { normalizeProtections } = loadJsx('src/components/LeadOfferCard.jsx', { './Shell.jsx': ShellStub });
+  const { normalizeProtections } = loadJsx('src/acquisitions/components/LeadOfferCard.jsx', { './Shell.jsx': ShellStub });
   assert.deepEqual(normalizeProtections(), []);
   assert.deepEqual(normalizeProtections({}), []);
   assert.deepEqual(normalizeProtections({ protections: null }), []);
@@ -67,7 +53,7 @@ test('normalizeProtections reads deal content only with no hardcoded fallback', 
 });
 
 test('SellerProtectionsCard renders standalone section with exact bullets and no subtext or restricted terms', () => {
-  const { normalizeProtections, SellerProtectionsCard } = loadJsx('src/components/LeadOfferCard.jsx', { './Shell.jsx': ShellStub });
+  const { normalizeProtections, SellerProtectionsCard } = loadJsx('src/acquisitions/components/LeadOfferCard.jsx', { './Shell.jsx': ShellStub });
   assert.equal(renderToStaticMarkup(React.createElement(SellerProtectionsCard, { content: {} })), '');
   const html = renderToStaticMarkup(React.createElement(SellerProtectionsCard, {
     content: { protections: EXPECTED_BULLETS },
@@ -81,9 +67,9 @@ test('SellerProtectionsCard renders standalone section with exact bullets and no
 });
 
 test('Seller.jsx keeps Your protections strictly on Alternative: Seller Financing (off Clean Buyout Overview) right after LeadOfferCard and before ExecutionPlanCard', () => {
-  for (const file of ['src/views/Seller.jsx', 'src/components/SellerOffer.jsx']) {
+  for (const file of ['src/acquisitions/views/Seller.jsx', 'src/acquisitions/components/SellerOffer.jsx']) {
     const src = read(file);
-    if (file === 'src/views/Seller.jsx') {
+    if (file === 'src/acquisitions/views/Seller.jsx') {
       const cleanSection = src.slice(src.indexOf('id="sec-offer"'), src.indexOf('id="sec-loan"'));
       assert.doesNotMatch(cleanSection, /<SellerProtectionsCard/, 'Clean Buyout Overview must not show SellerProtectionsCard');
       assert.ok(cleanSection.indexOf('<AsIsRealityCard') > cleanSection.indexOf('<ExecutionPlanCard'), 'AsIsRealityCard renders after ExecutionPlanCard on Overview');
@@ -98,7 +84,7 @@ test('Seller.jsx keeps Your protections strictly on Alternative: Seller Financin
 });
 
 test('Owner.jsx wires ProtectionsEditor in Settings without SellerEditor or hardcoded bullets in src', () => {
-  const ownerSrc = read('src/views/Owner.jsx');
+  const ownerSrc = read('src/acquisitions/views/Owner.jsx');
   assert.match(ownerSrc, /<ProtectionsEditor\s+deal=\{deal\}\s+onSaved=\{setDeal\}\s*\/>/);
   assert.doesNotMatch(ownerSrc, /SellerEditor|'seller-page'/);
 
