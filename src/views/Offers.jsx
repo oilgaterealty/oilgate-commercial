@@ -628,7 +628,7 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
 
   const computeSellerSummary = (offer, nextInputs, nextBase, force = false) => {
     if (!owner || !canPlan || !planLib || !sharedPlan) return undefined;
-    return planLib.offerSellerSummary({ ...offer, inputs: nextInputs }, nextBase, sharedPlan, comps, force);
+    return planLib.offerSellerSummary({ ...offer, inputs: nextInputs }, nextBase, sharedPlan, comps, force, deal);
   };
 
   const patch = (id, p) => {
@@ -969,7 +969,7 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
             )}
 
             {o.opexCalc && <OperatingBreakdown calc={o.opexCalc} Trigger={OverlayTrigger} card />}
-            <ExecutionPlanCard content={deal.seller_content} summary={sellerStory} plan={sharedPlan} lenderMode />
+            <ExecutionPlanCard deal={deal} content={deal.seller_content} summary={sellerStory} plan={sharedPlan} lenderMode />
 
             <div className="space-y-2 border-t border-line pt-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1026,7 +1026,7 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
                     </div>
                   </div>
                 )}
-                <ExecutionPlanCard content={deal.seller_content} summary={sellerStory} plan={sharedPlan} />
+                <ExecutionPlanCard deal={deal} content={deal.seller_content} summary={sellerStory} plan={sharedPlan} />
                 <div className="space-y-2 border-t border-line pt-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="font-display text-base font-semibold text-ink">Edit Seller financing (1B) numbers</h4>
@@ -1125,6 +1125,7 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
           <section className="space-y-3 max-w-2xl" data-offer-section="the-plan">
             <h3 className="font-display text-lg font-semibold text-ink">2. The plan</h3>
             <ExecutionPlanCard
+              deal={deal}
               content={deal.seller_content}
               summary={effectiveLeadGuide || fetchedLeadGuide || sortedOffers[0]?.seller_summary}
               stepBudgets={(effectiveLeadGuide || fetchedLeadGuide)?.costSummary?.stepBudgets || sortedOffers[0]?.seller_summary?.stepBudgets}

@@ -1,4 +1,18 @@
 import { supabase } from './supabase.js';
+import { isLegacyDeal } from './legacyDeal.js';
+
+function resolveBaseUnits(baseIn, dealOrSlug) {
+  const rawUnits = baseIn?.units;
+  const hasUnits = rawUnits !== undefined && rawUnits !== null && rawUnits !== '' && Number.isFinite(+rawUnits) && +rawUnits > 0;
+  const units = hasUnits ? Math.round(+rawUnits) : (isLegacyDeal(dealOrSlug) ? 10 : undefined);
+  const rawStr = baseIn?.strUnits;
+  const hasStr = rawStr !== undefined && rawStr !== null && rawStr !== '' && Number.isFinite(+rawStr) && +rawStr >= 0;
+  const strUnits = hasStr ? Math.round(+rawStr) : (isLegacyDeal(dealOrSlug) ? 0 : undefined);
+  return {
+    ...(units !== undefined ? { units } : {}),
+    ...(strUnits !== undefined ? { strUnits } : {}),
+  };
+}
 
 // Value by comps uses the owner's picks (the deal's chosen comps); every comp counts until the owner picks.
 function pickChosenComps(comps, picks) {
@@ -81,7 +95,7 @@ function getOrCreateEntry(dealOrId) {
       loaded: false,
       loadedOwner: false,
       loadingPromise: null,
-      base: { units: 10, strUnits: 0 },
+      base: isLegacyDeal(dealOrId) ? { units: 10, strUnits: 0 } : {},
       offers: null,
       plan: null,
       comps: [],
@@ -269,8 +283,8 @@ export function invalidateDealStore(dealOrId) {
   notify(entry);
 }
 
-function mergeBaseWithPlan(baseIn, plan, lib) {
-  const next = { ...(baseIn || {}), units: 10, strUnits: 0 };
+function mergeBaseWithPlan(baseIn, plan, lib, dealOrSlug = null) {
+  const next = { ...(baseIn || {}), ...resolveBaseUnits(baseIn, dealOrSlug) };
   if (plan) {
     const budget = lib ? lib.overallRepairBudget(plan) : 0;
     if (budget > 0) next.rehab = budget;
@@ -295,7 +309,7 @@ function recomputeOffersSummaries(entry, lib, { persist = false, client = supaba
   if (!lib || !entry.plan || !Array.isArray(entry.offers) || entry.offers.length === 0) return;
   const updates = [];
   entry.offers = entry.offers.map((o) => {
-    const summary = lib.offerSellerSummary(o, entry.base, entry.plan, entry.comps, false);
+    const summary = lib.offerSellerSummary(o, entry.base, entry.plan, entry.comps, false, entry.slug);
     if (!summary) return o;
     updates.push([o.id, summary]);
     return { ...o, seller_summary: summary };
@@ -371,7 +385,7 @@ export async function loadDealStore(deal, { owner = false, onlyShared = undefine
     const rawOffers = offersRes?.data || [];
     const nextOffers = Array.isArray(rawOffers) ? rawOffers : [];
     const loadedComps = Array.isArray(compsRes?.data) ? compsRes.data : entry.comps;
-    const loadedBase = mergeBaseWithPlan(modelRes?.data?.base || {}, loadedPlan, lib);
+    const loadedBase = mergeBaseWithPlan(modelRes?.data?.base || {}, loadedPlan, lib, deal);
 
     const nextOriginal = {
       list: filterOffersForRole(nextOffers, { owner, onlyShared }),
@@ -411,7 +425,7 @@ export async function loadDealStore(deal, { owner = false, onlyShared = undefine
       const targets = [wrap, lead && (!wrap || lead.id !== wrap.id) ? lead : null].filter(Boolean);
       for (const target of targets) {
         const forceRebuild = target.structure === 'wrap' && (!Array.isArray(target.seller_summary?.terms) || !target.seller_summary.terms.length || !Array.isArray(target.seller_summary?.sellerTable) || !target.seller_summary.sellerTable.length);
-        const nextSummary = lib.offerSellerSummary(target, entry.base, loadedPlan, entry.comps, forceRebuild);
+        const nextSummary = lib.offerSellerSummary(target, entry.base, loadedPlan, entry.comps, forceRebuild, deal);
         if (nextSummary && JSON.stringify(nextSummary) !== JSON.stringify(target.seller_summary)) {
           entry.offers = entry.offers.map((x) => (x.id === target.id ? { ...x, seller_summary: nextSummary } : x));
           // Supabase queries only run once awaited/then'd; a bare `void` never sent this save.
@@ -435,7 +449,7 @@ export function updateDealBase(deal, nextBaseIn, { owner = true, persist = true,
   if (!entry) return null;
   const prevBase = entry.base || {};
   const resolved = typeof nextBaseIn === 'function' ? nextBaseIn(prevBase) : nextBaseIn;
-  const nextBase = { ...(resolved || {}), units: 10, strUnits: 0 };
+  const nextBase = { ...(resolved || {}), ...resolveBaseUnits(resolved, deal || entry.slug) };
 
   let syncedPurchase = null;
   if (nextBase.ourOffer !== prevBase.ourOffer && Number.isFinite(+nextBase.ourOffer) && +nextBase.ourOffer > 0) {
@@ -566,8 +580,7 @@ export function updatePlanState(deal, nextPlanIn, { owner = true, persist = true
     const budget = cachedPlanLib.overallRepairBudget(normalized);
     entry.base = {
       ...entry.base,
-      units: 10,
-      strUnits: 0,
+      ...resolveBaseUnits(entry.base, deal || entry.slug),
       ...(normalized.refiMonth ? { holdMonths: normalized.refiMonth, bridgeTermMonths: normalized.refiMonth } : {}),
       ...(budget > 0 ? { rehab: budget } : {}),
       ...(normalized.opex ? { opex: normalized.opex } : {}),
@@ -649,7 +662,7 @@ export function updateDealOffer(deal, offerId, patch, { owner = true, persist = 
     }
   }
   if (owner && 'inputs' in patch && !('seller_summary' in patch) && cachedPlanLib && entry.plan) {
-    const summary = cachedPlanLib.offerSellerSummary({ ...existing, inputs: patch.inputs }, entry.base, entry.plan, entry.comps, false);
+    const summary = cachedPlanLib.offerSellerSummary({ ...existing, inputs: patch.inputs }, entry.base, entry.plan, entry.comps, false, deal || entry.slug);
     if (summary) nextPatch.seller_summary = summary;
   }
   entry.offers = entry.offers.map((o) => (o.id === offerId ? { ...o, ...nextPatch } : o));
@@ -660,7 +673,7 @@ export function updateDealOffer(deal, offerId, patch, { owner = true, persist = 
         if (!lib || !entry.plan) return;
         const fresh = entry.offers.find((o) => o.id === offerId);
         if (!fresh) return;
-        const summary = lib.offerSellerSummary(fresh, entry.base, entry.plan, entry.comps, false);
+        const summary = lib.offerSellerSummary(fresh, entry.base, entry.plan, entry.comps, false, deal || entry.slug);
         if (!summary) return;
         entry.offers = entry.offers.map((o) => (o.id === offerId ? { ...o, seller_summary: summary } : o));
         notify(entry);

@@ -421,9 +421,11 @@ test('what-ifs never call a save on commercial_models or commercial_offers', asy
   };
   const storeSrc = read('src/lib/dealStore.js').replace(/import\.meta\.env\.VITE_SITE_KIND/g, '""');
   const storeCode = transformSync(storeSrc, { loader: 'js', format: 'cjs' }).code;
+  const legacyDealMod = await import('../src/lib/legacyDeal.js');
   const storeMod = { exports: {} };
   new Function('module', 'exports', 'require', storeCode)(storeMod, storeMod.exports, (spec) => {
     if (spec === './supabase.js') return { supabase: supabaseStub };
+    if (spec === './legacyDeal.js') return legacyDealMod;
     return require(spec);
   });
   storeMod.exports.resetDealStore();
@@ -433,6 +435,7 @@ test('what-ifs never call a save on commercial_models or commercial_offers', asy
     if (spec === 'react') return reactMock;
     if (spec === './supabase.js') return { supabase: supabaseStub };
     if (spec === './dealStore.js') return storeMod.exports;
+    if (spec === './legacyDeal.js') return legacyDealMod;
     return require(spec);
   };
   new Function('module', 'exports', 'require', code)(mod, mod.exports, localRequire);

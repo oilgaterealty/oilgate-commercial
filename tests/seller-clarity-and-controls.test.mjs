@@ -317,10 +317,12 @@ test('Section 7: Shared dealStore propagates owner rent changes across Owner, Le
     .replace('./dealplan.js', '../src/lib/dealplan.js');
   const storeCode = transformSync(storeSrc, { loader: 'js', format: 'cjs' }).code;
   const dealplanMod = await import('../src/lib/dealplan.js');
+  const legacyDealMod = await import('../src/lib/legacyDeal.js');
   const storeMod = { exports: {} };
   new Function('module', 'exports', 'require', storeCode)(storeMod, storeMod.exports, (spec) => {
     if (spec === './supabase.js') return { supabase: fakeSupabase };
     if (spec === './dealplan.js') return dealplanMod;
+    if (spec === './legacyDeal.js') return legacyDealMod;
     return require(spec);
   });
 

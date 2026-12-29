@@ -42,7 +42,7 @@ export function OwnerRealtorPayCard({ selection = null, loading = false, busy = 
   return <div data-owner-realtor-pay className="mt-4"><Card>
     <CardTitle>Realtor pay selection</CardTitle>
     <p>{loading ? 'Loading selection…' : option?.label || 'No option selected yet'}</p>
-    {selection?.selected_at && <p className="mt-2 text-sm">{selection.selected_by_name || selection.selected_by_email || 'Alexis'} · <time dateTime={selection.selected_at}>{formatPhoenixDateTime(selection.selected_at)}</time></p>}
+    {selection?.selected_at && <p className="mt-2 text-sm">{selection.selected_by_name || selection.selected_by_email || 'Assigned realtor'} · <time dateTime={selection.selected_at}>{formatPhoenixDateTime(selection.selected_at)}</time></p>}
     <p role="status" className="mt-2 font-semibold">{selection?.locked ? `Locked · ${formatPhoenixDateTime(selection.locked_at)}` : 'Unlocked — realtor can change'}</p>
     {error && <p role="alert">{error}</p>}
     <Button data-owner-realtor-pay-lock disabled={loading || busy} onClick={onLock}>{busy ? 'Saving…' : selection?.locked ? 'Unlock' : 'Lock'}</Button>

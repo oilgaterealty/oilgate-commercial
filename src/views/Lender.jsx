@@ -1199,6 +1199,7 @@ export default function Lender({ deal, me, member = null, preview, tab, initialL
                   </Card>
                 )}
                 <ExecutionPlanCard
+                  deal={deal}
                   content={deal.seller_content}
                   summary={guideCostSummary ? { ...plan?.seller_summary, ...guideCostSummary, steps: plan?.seller_summary?.steps } : plan?.seller_summary}
                   stepBudgets={guideCostSummary?.stepBudgets || plan?.seller_summary?.stepBudgets}

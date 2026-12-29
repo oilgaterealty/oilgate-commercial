@@ -120,7 +120,7 @@ export default function SellerOffer({ deal, preview, onAsk, canInvite = false, o
       {invite}
       <LeadOfferCard deal={deal} content={c} summary={summary} preview={preview} sellerOnly={sellerOnly} role={role} coveredLabel={coveredLabelOf(row?.structure, role)} onAsk={onAsk} />
       <SellerProtectionsCard content={c} role={role} />
-      <ExecutionPlanCard content={c} summary={summary} sellerOnly={sellerOnly} role={role} />
+      <ExecutionPlanCard deal={deal} content={c} summary={summary} sellerOnly={sellerOnly} role={role} />
     </div>
   );
 }
