@@ -3,22 +3,55 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 const BUCKET = 'commercial-files';
 const EXPIRES_IN = 3600;
 const TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
+const DEFAULT_ALLOWED_ORIGINS = 'https://2327charlotte.oilgateai.com';
+const CORS_ALLOW_HEADERS = 'authorization, apikey, content-type, x-client-info';
+const CORS_ALLOW_METHODS = 'POST, OPTIONS';
 
-const CORS_HEADERS: Record<string, string> = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+export function normalizeOrigin(raw: string | null | undefined): string {
+  const trimmed = typeof raw === 'string' ? raw.trim().replace(/\/+$/, '') : '';
+  if (!trimmed || trimmed === '*') return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+    if (parsed.pathname !== '/' || parsed.search || parsed.hash) return '';
+    return parsed.origin;
+  } catch {
+    return '';
+  }
+}
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      ...CORS_HEADERS,
-      'Content-Type': 'application/json',
-      'Cache-Control': 'no-store',
-    },
-  });
+export function parseAllowedOrigins(raw: string | null | undefined): Set<string> {
+  const source = typeof raw === 'string' && raw.trim() !== '' ? raw : DEFAULT_ALLOWED_ORIGINS;
+  const origins = new Set<string>();
+  for (const part of source.split(',')) {
+    const normalized = normalizeOrigin(part);
+    if (normalized) {
+      origins.add(normalized);
+    }
+  }
+  return origins;
+}
+
+export function buildCorsHeaders(
+  originHeader: string | null,
+  allowedOrigins: Set<string>,
+): { allowed: boolean; headers: Record<string, string> } {
+  if (!originHeader || !originHeader.trim()) {
+    return { allowed: true, headers: { Vary: 'Origin' } };
+  }
+  const normalized = normalizeOrigin(originHeader);
+  if (normalized && allowedOrigins.has(normalized)) {
+    return {
+      allowed: true,
+      headers: {
+        'Access-Control-Allow-Origin': normalized,
+        'Access-Control-Allow-Headers': CORS_ALLOW_HEADERS,
+        'Access-Control-Allow-Methods': CORS_ALLOW_METHODS,
+        Vary: 'Origin',
+      },
+    };
+  }
+  return { allowed: false, headers: { Vary: 'Origin' } };
 }
 
 type SnapshotRow = {
@@ -33,9 +66,33 @@ type SignedItem = {
   url: string;
 };
 
-Deno.serve(async (req: Request) => {
+type HandlerDeps = {
+  createSupabaseClient?: typeof createClient;
+};
+
+export async function handleOpenViewerPhotosRequest(
+  req: Request,
+  deps: HandlerDeps = {},
+): Promise<Response> {
+  const createSupabaseClient = deps.createSupabaseClient ?? createClient;
+  const allowedOrigins = parseAllowedOrigins(Deno.env.get('ALLOWED_ORIGINS'));
+  const cors = buildCorsHeaders(req.headers.get('origin'), allowedOrigins);
+
+  const json = (body: unknown, status = 200): Response =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: {
+        ...cors.headers,
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
+      },
+    });
+
   if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: CORS_HEADERS });
+    return new Response(null, { status: cors.allowed ? 204 : 403, headers: cors.headers });
+  }
+  if (!cors.allowed) {
+    return json({ error: 'origin_not_allowed' }, 403);
   }
   if (req.method !== 'POST') {
     return json({ error: 'method_not_allowed' }, 405);
@@ -65,7 +122,7 @@ Deno.serve(async (req: Request) => {
       return json({ error: 'unavailable' }, 500);
     }
 
-    const client = createClient(supabaseUrl, serviceKey, {
+    const client = createSupabaseClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
@@ -75,7 +132,7 @@ Deno.serve(async (req: Request) => {
     if (rpcError) {
       return json({ error: 'unavailable' }, 500);
     }
-    if (!snapshot || typeof snapshot !== 'object') {
+    if (!snapshot || typeof snapshot !== 'object' || !(snapshot as { deal?: unknown }).deal) {
       return json({ photos: [] }, 404);
     }
 
@@ -147,4 +204,8 @@ Deno.serve(async (req: Request) => {
   } catch {
     return json({ error: 'unavailable' }, 500);
   }
-});
+}
+
+if (typeof Deno !== 'undefined' && typeof Deno.serve === 'function') {
+  Deno.serve((req: Request) => handleOpenViewerPhotosRequest(req));
+}
