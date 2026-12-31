@@ -28,7 +28,7 @@ function api_(path, opts) {
     headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
     muteHttpExceptions: true,
   }, opts || {}));
-  if (res.getResponseCode() >= 300) throw new Error(path + ' → ' + res.getResponseCode() + ' ' + res.getContentText().slice(0, 200));
+  if (res.getResponseCode() >= 300) throw new Error('api_http_' + res.getResponseCode());
   return res;
 }
 

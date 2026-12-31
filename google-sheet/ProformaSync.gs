@@ -16,7 +16,7 @@ function syncProforma() {
     headers: { Authorization: 'Bearer ' + ScriptApp.getIdentityToken() },
     muteHttpExceptions: true,
   });
-  if (res.getResponseCode() !== 200) throw new Error('Feed HTTP ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
+  if (res.getResponseCode() !== 200) throw new Error('feed_http_' + res.getResponseCode());
   var feed = JSON.parse(res.getContentText());
   var book = SpreadsheetApp.getActiveSpreadsheet();
   (feed.order || Object.keys(feed.tabs)).forEach(function (name) {
@@ -63,7 +63,8 @@ function doPost() {
   try {
     return ContentService.createTextOutput('synced ' + syncProforma());
   } catch (e) {
-    console.error(e);
+    var code = (e && typeof e.message === 'string' && /^feed_http_\d{3}$/.test(e.message)) ? e.message : 'sync_failed';
+    console.error('proforma_sync_error:' + code);
     return ContentService.createTextOutput('error');
   } finally {
     lock.releaseLock();
