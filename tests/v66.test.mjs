@@ -21,7 +21,7 @@ test('owner page loads only on the owner build, guests only on the guest build',
 });
 
 test('role links point at the guest site and carry a full token', () => {
-  assert.equal(PUBLIC_SITE, 'https://2327charlotte.oilgateai.com/');
+  assert.equal(PUBLIC_SITE, '');
   const t = 'a'.repeat(64);
   assert.equal(roleLinkUrl(t), `${PUBLIC_SITE}#/join/${t}`);
   assert.ok(isLinkToken(t));
@@ -71,10 +71,10 @@ test('public site build blocks the owner page', () => {
   assert.equal(siteRules('public').ownerAllowed, false);
   assert.equal(siteRules('public').guestsAllowed, true);
 });
-test('Seller only on 2327; every other role on the one shared private address', async () => {
+test('Seller only on seller build; every other role on the shared guest build', async () => {
   const { roleLinkUrl, roleAllowedHere, requestAccessAllowed, siteRules: rules } = await import('../src/lib/site.js');
   const t = 'a'.repeat(64);
-  assert.equal(roleLinkUrl(t, 'seller'), 'https://2327charlotte.oilgateai.com/#/join/' + t);
+  assert.equal(roleLinkUrl(t, 'seller'), `${PUBLIC_SITE}#/join/${t}`);
   for (const r of ['realtor', 'lender', 'reviewer', 'viewer', 'lead_guest']) {
     assert.equal(roleAllowedHere('seller', r), false);
     assert.equal(roleAllowedHere('public', r), true);

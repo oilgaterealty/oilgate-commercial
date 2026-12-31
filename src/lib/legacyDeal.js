@@ -1,7 +1,4 @@
-import { OPEN_VIEWER_FACTS } from './openViewerFacts.js';
-
-// Single source of truth for the legacy deal slug, matching src/lib/openViewerFacts.js.
-export const LEGACY_DEAL_SLUG = Object.keys(OPEN_VIEWER_FACTS)[0];
+export const LEGACY_DEAL_SLUG = String(import.meta.env?.VITE_LEGACY_DEAL_SLUG || '').trim().toLowerCase() || 'charlotte';
 
 export function normalizeDealSlug(dealOrSlug) {
   if (!dealOrSlug) return '';

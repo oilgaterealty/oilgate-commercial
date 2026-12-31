@@ -1,8 +1,6 @@
 // One table layout for the proforma, used by the in-app Sheet tab and by the Google Sheet feed,
 // so both always show the same lines and the same numbers. Pure: no React, no network.
 import { money } from './dealmath.js';
-import { rentCompBenchmarks } from './proformaSheet.js';
-import { isLegacyDeal } from './legacyDeal.js';
 
 export const pct = (n) => (Number.isFinite(n) ? `${n.toFixed(1)}%` : '—');
 export const cash = (n) => (Number.isFinite(n) ? money(n) : 'Not itemized');
@@ -12,20 +10,6 @@ const annualRow = (label, annual, total = false) => ({ label, values: [cash(annu
 // tab: '1a' (Plan 1A bridge), '1b' (Plan 1B seller financing) or 'comps'.
 export function buildProformaTables(data, tab, base = {}, dealOrSlug = null) {
   if (tab === 'comps') {
-    const legacy = dealOrSlug !== null && dealOrSlug !== undefined ? isLegacyDeal(dealOrSlug) : Boolean(data?.isLegacy);
-    if (legacy) {
-      return {
-        title: 'Highland Square rent comps',
-        intro: 'Comp survey from the linked workbook, retrieved November 30, 2026. These are survey benchmarks; the subject rent follows this deal’s live model.',
-        tables: [
-          { title: 'Comp summary', columns: ['Rent / mo', 'Rent / SF'], rows: rentCompBenchmarks.map((c) => ({ label: `${c.label} · ${c.count} comps`, values: [cash(c.rent), `$${c.perSf.toFixed(2)}`] })) },
-          { title: 'Subject · 23–27 Charlotte', columns: ['Amount'], rows: [
-            row('Base rent / unit / month', cash(data.rent)), row('Average unit size', '~675 SF listed · ~620 SF measured'), row('Subject base rent / SF', `$${(data.rent / 675).toFixed(2)} listed · $${(data.rent / 620).toFixed(2)} measured`),
-          ] },
-        ],
-        note: `At ${cash(data.rent)}/month, the subject’s base rent is ${data.rent < rentCompBenchmarks[0].rent ? 'below' : 'at or above'} the surveyed 2BR average of ${cash(rentCompBenchmarks[0].rent)}/month. Wi-Fi and water bill-back are separate. Unit size: the seller's listings show ~675 SF; Unit 8 measured ~620 SF on the Nov 23 walkthrough, and the other units are still unmeasured. Rent/SF benchmarks use only comps with reported square footage.`,
-      };
-    }
     const subjectLabel = data?.dealTitle || String(dealOrSlug?.title || dealOrSlug?.address || base?.title || '').trim() || 'Subject property';
     const liveComps = Array.isArray(data?.comps) ? data.comps : [];
     const compRows = liveComps.length

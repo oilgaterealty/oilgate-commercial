@@ -398,7 +398,7 @@ export default function Reviewer({ deal, me, member, role, preview, tab }) {
             <Cover items={gallery.items} compact initialGrid={!viewer} onOpenUnitGallery={() => openPanel('photos')} />
             {viewer ? (
               <>
-                <PropertyFacts slug={deal.slug} />
+                <PropertyFacts slug={deal.slug} facts={deal?.facts || deal?.property_facts || null} />
                 <ViewerAccessRequest deal={deal} me={me} member={member} preview={preview} />
               </>
             ) : (

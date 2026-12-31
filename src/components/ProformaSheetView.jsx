@@ -4,9 +4,13 @@ import { useDealModel } from '../lib/useDealModel.js';
 import { supabase } from '../lib/supabase.js';
 import { buildProformaSheetData } from '../lib/proformaSheet.js';
 import { buildProformaTables } from '../lib/proformaTables.js';
-import { isLegacyDeal } from '../lib/legacyDeal.js';
 
-const SHEET_BASE = 'https://docs.google.com/spreadsheets/d/1_hiNc_I6LOdqLjUpn5RK0DM8SGvU-AcZhaaN-PLJP_M';
+const GOOGLE_SHEET_BASE_RE = /^https:\/\/docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]{10,}/;
+
+export function resolveSheetBaseUrl(rawUrl) {
+  const match = String(rawUrl || '').trim().match(GOOGLE_SHEET_BASE_RE);
+  return match ? match[0] : '';
+}
 
 
 function SheetTable({ title, columns = ['Amount'], rows }) {
@@ -28,9 +32,11 @@ function SheetTable({ title, columns = ['Amount'], rows }) {
   );
 }
 
-export function NativeProformaSheet({ deal = null, dealSlug = null, base, plan, offer, bridgeOffer, guide, comps, role = 'owner' }) {
+export function NativeProformaSheet({ deal = null, dealSlug = null, base, plan, offer, bridgeOffer, guide, comps, role = 'owner', sheetUrl = '' }) {
   const dealRef = deal || dealSlug;
-  const legacy = isLegacyDeal(dealRef);
+  const sheetBase = resolveSheetBaseUrl(
+    sheetUrl || deal?.proforma_sheet_url || deal?.sheet_url || deal?.sheetUrl || base?.proformaSheetUrl || base?.sheetUrl || '',
+  );
   const showSellerTab = role === 'owner';
   const tabs = showSellerTab ? [['1a', 'Plan 1A'], ['1b', 'Plan 1B'], ['comps', 'Rent Comps']] : [['1a', 'Plan 1A'], ['comps', 'Rent Comps']];
   const [rawTab, setTab] = useState('1a');
@@ -43,14 +49,14 @@ export function NativeProformaSheet({ deal = null, dealSlug = null, base, plan, 
       <Card>
         <CardTitle>Proforma sheet</CardTitle>
         <p className="mt-2 max-w-prose text-sm leading-relaxed text-ink-soft">
-          {legacy
+          {sheetBase
             ? 'Live numbers from this deal — view-only. Open in Google Sheets to make your own editable copy.'
             : 'Live numbers from this deal — view-only.'}
         </p>
-        {legacy && (
+        {sheetBase && (
           <div className="mt-4 flex flex-wrap gap-2">
-            <a href={`${SHEET_BASE}/edit?usp=sharing`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">Open in Google Sheets</a>
-            <a href={`${SHEET_BASE}/copy`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-ink px-4 py-2 text-sm font-medium text-ink hover:bg-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">Make a copy</a>
+            <a href={`${sheetBase}/edit?usp=sharing`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-ink-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">Open in Google Sheets</a>
+            <a href={`${sheetBase}/copy`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-ink px-4 py-2 text-sm font-medium text-ink hover:bg-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">Make a copy</a>
           </div>
         )}
       </Card>
@@ -68,7 +74,7 @@ export function NativeProformaSheet({ deal = null, dealSlug = null, base, plan, 
         <div><h2 className="font-display text-xl font-semibold text-ink">{view.title}</h2><p className="mt-1 text-sm text-ink-soft">{view.intro}</p></div>
         {!data.calc && tab !== 'comps' && <p role="status" className="rounded-xl border border-line bg-white p-4 text-sm">The itemized operating model has not been shared. Open the deal’s operating numbers to review the available assumptions.</p>}
         {view.tables.map((t) => <SheetTable key={t.title} title={t.title} columns={t.columns} rows={t.rows} />)}
-        <p className="text-sm leading-relaxed text-ink-soft">{view.note}{legacy && tab !== 'comps' ? ' The Google Sheet copy rewrites itself from these same numbers whenever one of them changes.' : ''}</p>
+        <p className="text-sm leading-relaxed text-ink-soft">{view.note}{sheetBase && tab !== 'comps' ? ' The Google Sheet copy rewrites itself from these same numbers whenever one of them changes.' : ''}</p>
       </div>
     </div>
   );
@@ -77,6 +83,11 @@ export function NativeProformaSheet({ deal = null, dealSlug = null, base, plan, 
 export default function ProformaSheetView({ deal, role, preview = false, base: activeBase, guide: activeGuide }) {
   const model = useDealModel(deal, { owner: role === 'owner', onlyShared: preview ? role : undefined });
   const [sharedGuide, setSharedGuide] = useState(null);
+  const [settingsSheetUrl, setSettingsSheetUrl] = useState('');
+  const effectiveBase = activeBase || model.base;
+  const directSheetUrl = resolveSheetBaseUrl(
+    deal?.proforma_sheet_url || deal?.sheet_url || deal?.sheetUrl || effectiveBase?.proformaSheetUrl || effectiveBase?.sheetUrl || '',
+  );
   useEffect(() => {
     if (!deal?.id || role === 'owner' || activeGuide) return undefined;
     let live = true;
@@ -87,6 +98,25 @@ export default function ProformaSheetView({ deal, role, preview = false, base: a
     load(); window.addEventListener('focus', load);
     return () => { live = false; window.removeEventListener('focus', load); };
   }, [deal?.id, role, activeGuide, model.offers]);
+  useEffect(() => {
+    if (!deal?.slug || directSheetUrl || typeof supabase?.from !== 'function') {
+      setSettingsSheetUrl('');
+      return undefined;
+    }
+    let live = true;
+    supabase
+      .from('commercial_settings')
+      .select('value')
+      .eq('key', `proforma_sheet_url:${deal.slug}`)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (live) setSettingsSheetUrl(resolveSheetBaseUrl(data?.value));
+      })
+      .catch(() => {
+        if (live) setSettingsSheetUrl('');
+      });
+    return () => { live = false; };
+  }, [deal?.slug, directSheetUrl]);
   if (!['owner', 'reviewer', 'lender'].includes(role)) return null;
   if (!Array.isArray(model.offers)) return <Card><p role="status">Loading proforma…</p></Card>;
   const wrapOffer = model.offers.find((o) => o.structure === 'wrap') || null;
@@ -94,5 +124,5 @@ export default function ProformaSheetView({ deal, role, preview = false, base: a
   const primaryOffer = wrapOffer || bridgeOffer || model.offers[0] || null;
   const guide = activeGuide || model.liveGuide || sharedGuide || primaryOffer?.seller_summary?.guide || wrapOffer?.seller_summary?.guide;
   if (!primaryOffer) return <Card><CardTitle>Proforma sheet</CardTitle><p role="status">Plan 1A has not been shared with this role.</p></Card>;
-  return <NativeProformaSheet deal={deal} base={activeBase || model.base} plan={model.plan} offer={wrapOffer || primaryOffer} bridgeOffer={bridgeOffer} guide={guide} comps={model.comps} role={role} />;
+  return <NativeProformaSheet deal={deal} base={effectiveBase} plan={model.plan} offer={wrapOffer || primaryOffer} bridgeOffer={bridgeOffer} guide={guide} comps={model.comps} role={role} sheetUrl={directSheetUrl || settingsSheetUrl} />;
 }

@@ -2,13 +2,13 @@
 // Bundled into supabase/functions/proforma-feed by scripts/build-proforma-feed.mjs.
 import { buildProformaSheetData } from './proformaSheet.js';
 import { buildProformaTables, proformaTabGrid, cash, pct } from './proformaTables.js';
-import { LEGACY_DEAL_SLUG } from './legacyDeal.js';
 
 export const PROFORMA_SHEET_TABS = ['Mobile Summary', 'Plan 1A — Bridge Loan', 'Plan 1B — Seller Financing', 'Rent Comp Analysis', 'Deal Inputs'];
 
 // rows: { base, planValue (settings text or object), offers, comps }
-export function buildProformaFeed({ base = {}, planValue = null, offers = [], comps = [], title = '23-27 Charlotte St', deal = null, slug = null } = {}, now = new Date()) {
-  const dealRef = deal || slug || LEGACY_DEAL_SLUG;
+export function buildProformaFeed({ base = {}, planValue = null, offers = [], comps = [], title = '', deal = null, slug = null } = {}, now = new Date()) {
+  const dealRef = deal || slug || null;
+  const effectiveTitle = String(title || deal?.title || deal?.address || base?.title || '').trim() || 'Deal';
   const plan = typeof planValue === 'string' ? JSON.parse(planValue) : planValue;
   const list = Array.isArray(offers) ? offers : [];
   const wrapOffer = list.find((o) => o.structure === 'wrap') || null;
@@ -26,7 +26,7 @@ export function buildProformaFeed({ base = {}, planValue = null, offers = [], co
   const both = (label, a, b) => [label, a, b];
   const stamp = now.toISOString();
   const summary = [
-    [`${title} — Proforma Summary`, '', ''],
+    [`${effectiveTitle} — Proforma Summary`, '', ''],
     [`Live from the deal app · updated ${stamp.replace('T', ' ').slice(0, 16)} UTC · edit numbers in the app, not here`, '', ''],
     ['Metric', s.plan1A.title, s.plan1B.title],
     both('Units', `${data.units}`, `${data.units}`),

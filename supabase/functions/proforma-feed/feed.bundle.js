@@ -944,90 +944,8 @@ function resolveRealtorFee(base = {}, purchasePrice = 0) {
   return { amount, standard, purchasePrice: price, timing: atClosing ? "closing" : "refi", closing: atClosing ? amount : 0, refi: atClosing ? 0 : amount };
 }
 
-// src/lib/openViewerFacts.js
-var ALLOWED_FACT_KEYS = Object.freeze(["building", "neighborhood", "schools", "nearby", "map"]);
-var OPEN_VIEWER_FACTS = Object.freeze({
-  charlotte: Object.freeze({
-    building: Object.freeze({
-      stats: Object.freeze([
-        Object.freeze({ key: "built", label: "Built", value: "1919" }),
-        Object.freeze({ key: "size", label: "Building", value: "10,800 sq ft" }),
-        Object.freeze({ key: "units", label: "Units", value: "10 apartments" }),
-        Object.freeze({ key: "avgSize", label: "Average unit", value: "~620\u2013675 sq ft avg" })
-      ]),
-      sources: Object.freeze([
-        "Summit County Fiscal Office commercial property card, parcel 6801234"
-      ])
-    }),
-    neighborhood: Object.freeze({
-      name: "Highland Square, Akron",
-      walkScore: Object.freeze({ value: 79, label: "Walk 79", rating: "Very Walkable" }),
-      transitScore: Object.freeze({ value: 35, label: "Transit 35" }),
-      highlight: "Steps from West Market Street's local restaurants, coffee shops and small businesses, and the historic Highland Theatre.",
-      sources: Object.freeze([
-        "walkscore.com",
-        "Highland Square neighborhood listings"
-      ])
-    }),
-    schools: Object.freeze({
-      district: "Akron Public Schools",
-      list: Object.freeze([
-        "King Community Learning Center (K-5)",
-        "Litchfield Community Learning Center",
-        "Firestone High School"
-      ]),
-      sources: Object.freeze([
-        "Zillow school assignment for 23-27 Charlotte St"
-      ])
-    }),
-    nearby: Object.freeze({
-      walk: Object.freeze([
-        Object.freeze({ name: "Frank's Place on Market", distance: "0.1 mi", time: "2 min walk" }),
-        Object.freeze({ name: "House Three Thirty and Buckets", distance: "0.2 mi", time: "4 min walk" }),
-        Object.freeze({ name: "I Promise School", distance: "0.4 mi", time: "8 min walk" }),
-        Object.freeze({ name: "Highland Theatre", distance: "0.5 mi", time: "10 min walk" }),
-        Object.freeze({ name: "Mustard Seed Market", distance: "0.6 mi", time: "12 min walk" })
-      ]),
-      drive: Object.freeze([
-        Object.freeze({ name: "Dr. Bob's Home", distance: "1.0 mi", time: "3 min drive" }),
-        Object.freeze({ name: "Cleveland Clinic Akron General", distance: "1.3 mi", time: "3 min drive" }),
-        Object.freeze({ name: "Downtown Akron (Lock 3)", distance: "1.6 mi", time: "4 min drive" }),
-        Object.freeze({ name: "University of Akron", distance: "2.0 mi", time: "5 min drive" }),
-        Object.freeze({ name: "Stan Hywet Hall & Gardens", distance: "2.3 mi", time: "6 min drive" }),
-        Object.freeze({ name: "Summa Akron City Hospital", distance: "2.4 mi", time: "7 min drive" })
-      ]),
-      sources: Object.freeze([
-        "Route distance from OpenStreetMap (OSRM), measured Nov 26, 2026"
-      ]),
-      transit: Object.freeze({
-        label: "METRO RTA",
-        routes: Object.freeze([
-          "1 West Market",
-          "28 Merriman Valley"
-        ]),
-        sources: Object.freeze([
-          "walkscore.com"
-        ])
-      })
-    }),
-    map: Object.freeze({
-      embedUrl: "https://www.openstreetmap.org/export/embed.html?bbox=-81.5458,41.0893,-81.5258,41.0993&layer=mapnik&marker=41.0943012,-81.5358543",
-      directionsUrl: "https://www.google.com/maps/dir/?api=1&destination=23-27+Charlotte+St+Akron+OH+44303"
-    })
-  })
-});
-
 // src/lib/legacyDeal.js
-var LEGACY_DEAL_SLUG = Object.keys(OPEN_VIEWER_FACTS)[0];
-function normalizeDealSlug(dealOrSlug) {
-  if (!dealOrSlug) return "";
-  const raw = typeof dealOrSlug === "string" ? dealOrSlug : dealOrSlug?.slug;
-  return String(raw || "").trim().toLowerCase();
-}
-function isLegacyDeal(dealOrSlug) {
-  const slug = normalizeDealSlug(dealOrSlug);
-  return Boolean(slug && slug === LEGACY_DEAL_SLUG);
-}
+var LEGACY_DEAL_SLUG = String(import.meta.env?.VITE_LEGACY_DEAL_SLUG || "").trim().toLowerCase() || "charlotte";
 
 // src/lib/dealplan.js
 var WEEKS_PER_MONTH = 52 / 12;
@@ -2865,11 +2783,7 @@ function buildDealSnapshot({
 }
 
 // src/lib/proformaSheet.js
-var rentCompBenchmarks = Object.freeze([
-  { label: "2BR", count: 8, rent: 1115.25, perSf: 1.111207763 },
-  { label: "1BR", count: 5, rent: 899.6, perSf: 1.133858199 },
-  { label: "Studio", count: 2, rent: 681.5, perSf: 1.223076923 }
-]);
+var rentCompBenchmarks = Object.freeze([]);
 var expenseFields = [
   ["Taxes", "taxesAnnual"],
   ["Insurance", "insuranceAnnual"],
@@ -2889,10 +2803,9 @@ var expenseFields = [
 function buildProformaSheetData(input = {}) {
   const { deal = null, dealSlug = null, base = {}, plan = null, guide = null, comps = [] } = input;
   const dealRef = deal || dealSlug;
-  const legacy = isLegacyDeal(dealRef);
   const snapshot = buildDealSnapshot({ ...input, contingencyUsed: 0 });
   const withContingency = buildDealSnapshot({ ...input, contingencyUsed: snapshot.ledger1A.contingencyTotal });
-  const units = Math.max(1, Math.round(Number(base.units) || (legacy ? 10 : 1)));
+  const units = Math.max(1, Math.round(Number(base.units) || 1));
   const rent = Math.max(0, Number(base.rent ?? guide?.rentValue?.ourRent ?? guide?.rent) || 0);
   const calc = computeOpex({ opex: resolveCanonicalOpex(base, plan, guide), laundry: resolveCanonicalLaundry(base, plan, guide), units, rentedUnits: units, grossRentMonthly: units * rent, applyVacancy: true, capRate: snapshot.capRate });
   const egi = calc ? calc.effectiveRentAnnual + calc.waterBillBackAnnual + calc.laundryNetAnnual : 0;
@@ -2903,9 +2816,9 @@ function buildProformaSheetData(input = {}) {
     const item = guideUnits.find((u) => u.key === `unit-${i + 1}` || u.label === `Unit ${i + 1}`);
     return { label: `Unit ${i + 1}`, amount: unit ? Number(unit.rehab) : item ? Number(item.amount) : null };
   });
-  const laundryPrefix = legacy ? "Speed Queen laundry buildout" : "Laundry buildout";
+  const laundryPrefix = "Laundry buildout";
   if (plan?.costs?.length) {
-    repairs.push(...plan.costs.map((c) => ({ label: c.group === "laundry" || /laundry|speed queen|kiosoft/i.test(c.label) ? `${laundryPrefix} \xB7 ${c.label}` : `Setup / building \xB7 ${c.label}`, amount: Number(c.cost) || 0 })));
+    repairs.push(...plan.costs.map((c) => ({ label: c.group === "laundry" || /laundry/i.test(c.label) ? `${laundryPrefix} \xB7 ${c.label}` : `Setup / building \xB7 ${c.label}`, amount: Number(c.cost) || 0 })));
   } else {
     repairs.push(...guideLines.filter((l) => l.key !== "units" && l.key !== "contingency").flatMap((l) => l.items?.length ? l.items.map((i) => ({ label: `${l.title || "Setup / building"} \xB7 ${i.label}`, amount: Number(i.amount) })) : [{ label: /^laundry/.test(l.key) ? `${laundryPrefix} \xB7 ${l.title}` : l.title || l.label, amount: Number(l.amount) }]));
   }
@@ -2927,50 +2840,49 @@ function buildProformaSheetData(input = {}) {
     expenses: calc ? expenseFields.map(([label, key]) => ({ label, annual: calc[key] })) : [],
     repairs,
     bridgeFees,
-    isLegacy: legacy,
+    isLegacy: false,
     dealTitle,
     comps: Array.isArray(comps) ? comps : [],
     cashAtClosing: { "1a": bridge.downPayment + snapshot.realtorFee.closing, "1b": snapshot.ledger1A.buyerFundedRepairs + snapshot.ledger1A.buyerUpfrontClosing + Math.max(0, Number(input.offer?.inputs?.buyerCash) || 0) + snapshot.realtorFee.closing }
   };
 }
-function buildDealInputsRows({ deal = null, dealSlug = null, base = {}, plan = null, offer = null, bridgePkg = {}, snapshot = {}, calc = null, expenses = [], repairs = [] } = {}) {
-  const legacy = isLegacyDeal(deal || dealSlug);
+function buildDealInputsRows({ base = {}, plan = null, offer = null, bridgePkg = {}, snapshot = {}, calc = null, expenses = [], repairs = [] } = {}) {
   const wrapInputs = offer?.inputs || {};
-  const trackingSince = typeof base.trackingSince === "string" && base.trackingSince.trim() ? base.trackingSince.trim() : "2026-04-01";
-  const purchasePrice = snapshot?.ledger1A?.purchaseOriginal ?? Number(base.purchasePrice || base.ourOffer || (legacy ? 275e3 : 0));
-  const plannedRepairs = snapshot?.ledger1A?.plannedRepairs ?? (legacy ? 125940 : 0);
-  const contingency = snapshot?.ledger1A?.contingencyTotal ?? Number(plan?.contingency ?? base.contingency ?? (legacy ? 2e4 : 0));
+  const trackingSince = typeof base.trackingSince === "string" && base.trackingSince.trim() ? base.trackingSince.trim() : "";
+  const purchasePrice = snapshot?.ledger1A?.purchaseOriginal ?? (Number(base.purchasePrice || base.ourOffer) || 0);
+  const plannedRepairs = snapshot?.ledger1A?.plannedRepairs ?? 0;
+  const contingency = snapshot?.ledger1A?.contingencyTotal ?? Number(plan?.contingency ?? base.contingency ?? 0);
   const rows = [
     { section: "Deal & Tracking", key: "trackingSince", label: "Off-market tracking start date", value: trackingSince, unit: "YYYY-MM-DD" },
     { section: "Deal & Tracking", key: "askPrice", label: "Seller ask price", value: Number(base.askPrice || 0), unit: "USD" },
     { section: "Deal & Tracking", key: "purchasePrice", label: "Master purchase price / Clean Buyout offer", value: purchasePrice, unit: "USD" },
-    { section: "Deal & Tracking", key: "units", label: "Residential units", value: Math.max(1, Math.round(Number(base.units) || (legacy ? 10 : 1))), unit: "units" },
+    { section: "Deal & Tracking", key: "units", label: "Residential units", value: Math.max(1, Math.round(Number(base.units) || 1)), unit: "units" },
     { section: "Deal & Tracking", key: "holdMonths", label: "Hold period to refinance", value: snapshot?.holdMonths ?? 12, unit: "months" },
-    { section: "Plan 1A \u2014 Bridge Loan", key: "bridgeRate", label: "Bridge interest rate (IO non-Dutch)", value: Number(bridgePkg.ratePct ?? base.bridgeRate ?? 10), unit: "%" },
-    { section: "Plan 1A \u2014 Bridge Loan", key: "bridgePointsPct", label: "Bridge origination points", value: Number(bridgePkg.pointsPct ?? base.bridgePointsPct ?? 1), unit: "%" },
-    { section: "Plan 1A \u2014 Bridge Loan", key: "bridgeProcessing", label: "Bridge processing fee", value: Number(bridgePkg.processing ?? base.bridgeProcessing ?? (legacy ? 1295 : 0)), unit: "USD" },
-    { section: "Plan 1A \u2014 Bridge Loan", key: "bridgeClosing", label: "Bridge closing costs", value: Number(bridgePkg.closing ?? base.bridgeClosing ?? (legacy ? 5500 : 0)), unit: "USD" },
-    { section: "Plan 1A \u2014 Bridge Loan", key: "bridgeDeferredMonths", label: "Bridge deferred interest months", value: Number(bridgePkg.deferredMonths ?? base.bridgeDeferredMonths ?? 2), unit: "months" },
-    { section: "Plan 1A \u2014 Bridge Loan", key: "bridgeDrawFeesTotal", label: "Bridge draw inspection fees", value: Number(bridgePkg.drawFeesTotal ?? (legacy ? 800 : 0)), unit: "USD" },
-    { section: "Plan 1A \u2014 Bridge Loan", key: "bridgeLtcPct", label: "Bridge LTC cap", value: Number(bridgePkg.ltcPct ?? base.bridgeLtcPct ?? 100), unit: "%" },
+    { section: "Plan 1A \u2014 Bridge Loan", key: "bridgeRate", label: "Bridge interest rate (IO non-Dutch)", value: Number(bridgePkg.ratePct ?? base.bridgeRate ?? 0), unit: "%" },
+    { section: "Plan 1A \u2014 Bridge Loan", key: "bridgePointsPct", label: "Bridge origination points", value: Number(bridgePkg.pointsPct ?? base.bridgePointsPct ?? 0), unit: "%" },
+    { section: "Plan 1A \u2014 Bridge Loan", key: "bridgeProcessing", label: "Bridge processing fee", value: Number(bridgePkg.processing ?? base.bridgeProcessing ?? 0), unit: "USD" },
+    { section: "Plan 1A \u2014 Bridge Loan", key: "bridgeClosing", label: "Bridge closing costs", value: Number(bridgePkg.closing ?? base.bridgeClosing ?? 0), unit: "USD" },
+    { section: "Plan 1A \u2014 Bridge Loan", key: "bridgeDeferredMonths", label: "Bridge deferred interest months", value: Number(bridgePkg.deferredMonths ?? base.bridgeDeferredMonths ?? 0), unit: "months" },
+    { section: "Plan 1A \u2014 Bridge Loan", key: "bridgeDrawFeesTotal", label: "Bridge draw inspection fees", value: Number(bridgePkg.drawFeesTotal ?? 0), unit: "USD" },
+    { section: "Plan 1A \u2014 Bridge Loan", key: "bridgeLtcPct", label: "Bridge LTC cap", value: Number(bridgePkg.ltcPct ?? base.bridgeLtcPct ?? 0), unit: "%" },
     { section: "Plan 1B \u2014 Seller Financing", key: "sellerNote", label: "Seller purchase note", value: purchasePrice, unit: "USD" },
-    { section: "Plan 1B \u2014 Seller Financing", key: "sellerRate", label: "Seller purchase note rate", value: Number(wrapInputs.rate ?? 6.5), unit: "%" },
-    { section: "Plan 1B \u2014 Seller Financing", key: "sellerAmortYears", label: "Seller purchase note amortization", value: Number(wrapInputs.amortYears ?? 25), unit: "years" },
-    { section: "Plan 1B \u2014 Seller Financing", key: "sellerRenoRate", label: "Seller renovation note rate (IO)", value: Number(wrapInputs.renoRate ?? 8), unit: "%" },
-    { section: "Permanent DSCR Refi", key: "valueCapRate", label: "Market cap rate", value: Number(snapshot?.capRate ?? base.valueCapRate ?? 9), unit: "%" },
-    { section: "Permanent DSCR Refi", key: "refiLtv", label: "Max refinance LTV", value: Number(base.refiLtv ?? 75), unit: "%" },
-    { section: "Permanent DSCR Refi", key: "refiRate", label: "Permanent DSCR rate", value: Number(base.refiRate ?? 7.5), unit: "%" },
-    { section: "Permanent DSCR Refi", key: "refiYears", label: "Permanent DSCR amortization", value: Number(base.refiYears ?? 30), unit: "years" },
-    { section: "Permanent DSCR Refi", key: "refiFeesFlat", label: "Permanent refinance flat fees", value: Number(base.refiFeesFlat ?? (legacy ? 15e3 : 0)), unit: "USD" },
-    { section: "Realtor Pay", key: "option_a_refi", label: "Option A \u2014 Acquisition pay at refi", value: 1e4, unit: "USD" },
+    { section: "Plan 1B \u2014 Seller Financing", key: "sellerRate", label: "Seller purchase note rate", value: Number(wrapInputs.rate ?? 0), unit: "%" },
+    { section: "Plan 1B \u2014 Seller Financing", key: "sellerAmortYears", label: "Seller purchase note amortization", value: Number(wrapInputs.amortYears ?? 0), unit: "years" },
+    { section: "Plan 1B \u2014 Seller Financing", key: "sellerRenoRate", label: "Seller renovation note rate (IO)", value: Number(wrapInputs.renoRate ?? 0), unit: "%" },
+    { section: "Permanent DSCR Refi", key: "valueCapRate", label: "Market cap rate", value: Number(snapshot?.capRate ?? base.valueCapRate ?? 0), unit: "%" },
+    { section: "Permanent DSCR Refi", key: "refiLtv", label: "Max refinance LTV", value: Number(base.refiLtv ?? 0), unit: "%" },
+    { section: "Permanent DSCR Refi", key: "refiRate", label: "Permanent DSCR rate", value: Number(base.refiRate ?? 0), unit: "%" },
+    { section: "Permanent DSCR Refi", key: "refiYears", label: "Permanent DSCR amortization", value: Number(base.refiYears ?? 0), unit: "years" },
+    { section: "Permanent DSCR Refi", key: "refiFeesFlat", label: "Permanent refinance flat fees", value: Number(base.refiFeesFlat ?? 0), unit: "USD" },
+    { section: "Realtor Pay", key: "option_a_refi", label: "Option A \u2014 Acquisition pay at refi", value: Number(base.realtorFeeAmount ?? 0), unit: "USD" },
     { section: "Realtor Pay", key: "option_b_closing", label: "Option B \u2014 Acquisition 3% at closing", value: Math.round(purchasePrice * 0.03), unit: "USD" },
-    { section: "Realtor Pay", key: "option_1_bonus", label: "Option 1 \u2014 Lease-up 3-mo bonus (/unit)", value: 600, unit: "USD/unit" },
-    { section: "Realtor Pay", key: "option_2_split", label: "Option 2 \u2014 Lease-up 50/50 split (/unit)", value: 500, unit: "USD/unit" },
-    { section: "Rent & Income", key: "rent", label: "Base rent per unit / mo", value: Number(base.rent ?? (legacy ? 1e3 : 0)), unit: "USD/mo" },
-    { section: "Rent & Income", key: "wifiRentAddPerUnit", label: "Wi-Fi rent add-on / unit / mo", value: Number(calc?.wifiRentAddPerUnit ?? (legacy ? 30 : 0)), unit: "USD/mo" },
-    { section: "Rent & Income", key: "vacancyPct", label: "Stabilized vacancy rate", value: Number(calc?.vacancyPct ?? 5), unit: "%" },
-    { section: "Rent & Income", key: "waterBillBackPct", label: "Water bill-back %", value: Number(calc?.waterBillBackPct ?? (legacy ? 75 : 0)), unit: "%" },
-    { section: "Rent & Income", key: "laundryNetAnnual", label: legacy ? "Net annual Speed Queen laundry income" : "Net annual laundry income", value: Math.round(Number(calc?.laundryNetAnnual ?? 0)), unit: "USD/yr" },
+    { section: "Realtor Pay", key: "option_1_bonus", label: "Option 1 \u2014 Lease-up 3-mo bonus (/unit)", value: Number(base.realtorLeaseUpBonusPerUnit ?? 0), unit: "USD/unit" },
+    { section: "Realtor Pay", key: "option_2_split", label: "Option 2 \u2014 Lease-up 50/50 split (/unit)", value: Number(base.realtorLeaseUpSplitPerUnit ?? 0), unit: "USD/unit" },
+    { section: "Rent & Income", key: "rent", label: "Base rent per unit / mo", value: Number(base.rent ?? 0), unit: "USD/mo" },
+    { section: "Rent & Income", key: "wifiRentAddPerUnit", label: "Wi-Fi rent add-on / unit / mo", value: Number(calc?.wifiRentAddPerUnit ?? 0), unit: "USD/mo" },
+    { section: "Rent & Income", key: "vacancyPct", label: "Stabilized vacancy rate", value: Number(calc?.vacancyPct ?? 0), unit: "%" },
+    { section: "Rent & Income", key: "waterBillBackPct", label: "Water bill-back %", value: Number(calc?.waterBillBackPct ?? 0), unit: "%" },
+    { section: "Rent & Income", key: "laundryNetAnnual", label: "Net annual laundry income", value: Math.round(Number(calc?.laundryNetAnnual ?? 0)), unit: "USD/yr" },
     ...expenses.map((e) => ({ section: "Operating Expenses (14 Lines)", key: e.label, label: e.label, value: Math.round(Number(e.annual || 0)), unit: "USD/yr" })),
     ...repairs.map((r) => ({ section: "Itemized Repairs", key: r.label, label: r.label, value: Math.round(Number(r.amount || 0)), unit: "USD" })),
     { section: "Itemized Repairs", key: "plannedRepairs", label: "Rehab subtotal (ex-contingency)", value: Math.round(plannedRepairs), unit: "USD" },
@@ -2987,22 +2899,6 @@ var row = (label, value, total = false) => ({ label, values: [value], total });
 var annualRow = (label, annual, total = false) => ({ label, values: [cash(annual / 12), cash(annual)], total });
 function buildProformaTables(data, tab, base = {}, dealOrSlug = null) {
   if (tab === "comps") {
-    const legacy = dealOrSlug !== null && dealOrSlug !== void 0 ? isLegacyDeal(dealOrSlug) : Boolean(data?.isLegacy);
-    if (legacy) {
-      return {
-        title: "Highland Square rent comps",
-        intro: "Comp survey from the linked workbook, retrieved November 30, 2026. These are survey benchmarks; the subject rent follows this deal\u2019s live model.",
-        tables: [
-          { title: "Comp summary", columns: ["Rent / mo", "Rent / SF"], rows: rentCompBenchmarks.map((c) => ({ label: `${c.label} \xB7 ${c.count} comps`, values: [cash(c.rent), `$${c.perSf.toFixed(2)}`] })) },
-          { title: "Subject \xB7 23\u201327 Charlotte", columns: ["Amount"], rows: [
-            row("Base rent / unit / month", cash(data.rent)),
-            row("Average unit size", "~675 SF listed \xB7 ~620 SF measured"),
-            row("Subject base rent / SF", `$${(data.rent / 675).toFixed(2)} listed \xB7 $${(data.rent / 620).toFixed(2)} measured`)
-          ] }
-        ],
-        note: `At ${cash(data.rent)}/month, the subject\u2019s base rent is ${data.rent < rentCompBenchmarks[0].rent ? "below" : "at or above"} the surveyed 2BR average of ${cash(rentCompBenchmarks[0].rent)}/month. Wi-Fi and water bill-back are separate. Unit size: the seller's listings show ~675 SF; Unit 8 measured ~620 SF on the Nov 23 walkthrough, and the other units are still unmeasured. Rent/SF benchmarks use only comps with reported square footage.`
-      };
-    }
     const subjectLabel = data?.dealTitle || String(dealOrSlug?.title || dealOrSlug?.address || base?.title || "").trim() || "Subject property";
     const liveComps = Array.isArray(data?.comps) ? data.comps : [];
     const compRows = liveComps.length ? liveComps.map((c, idx) => {
@@ -3128,8 +3024,9 @@ function proformaTabGrid(view) {
 
 // src/lib/proformaFeed.js
 var PROFORMA_SHEET_TABS = ["Mobile Summary", "Plan 1A \u2014 Bridge Loan", "Plan 1B \u2014 Seller Financing", "Rent Comp Analysis", "Deal Inputs"];
-function buildProformaFeed({ base = {}, planValue = null, offers = [], comps = [], title = "23-27 Charlotte St", deal = null, slug = null } = {}, now = /* @__PURE__ */ new Date()) {
-  const dealRef = deal || slug || LEGACY_DEAL_SLUG;
+function buildProformaFeed({ base = {}, planValue = null, offers = [], comps = [], title = "", deal = null, slug = null } = {}, now = /* @__PURE__ */ new Date()) {
+  const dealRef = deal || slug || null;
+  const effectiveTitle = String(title || deal?.title || deal?.address || base?.title || "").trim() || "Deal";
   const plan = typeof planValue === "string" ? JSON.parse(planValue) : planValue;
   const list = Array.isArray(offers) ? offers : [];
   const wrapOffer = list.find((o) => o.structure === "wrap") || null;
@@ -3147,7 +3044,7 @@ function buildProformaFeed({ base = {}, planValue = null, offers = [], comps = [
   const both = (label, a, b) => [label, a, b];
   const stamp = now.toISOString();
   const summary = [
-    [`${title} \u2014 Proforma Summary`, "", ""],
+    [`${effectiveTitle} \u2014 Proforma Summary`, "", ""],
     [`Live from the deal app \xB7 updated ${stamp.replace("T", " ").slice(0, 16)} UTC \xB7 edit numbers in the app, not here`, "", ""],
     ["Metric", s.plan1A.title, s.plan1B.title],
     both("Units", `${data.units}`, `${data.units}`),

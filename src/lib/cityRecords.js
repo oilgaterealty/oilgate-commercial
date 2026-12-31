@@ -102,22 +102,21 @@ export const CITY_RECORD_TOPICS = [
   ['offline', 'Records to request'],
 ];
 
-const TOPIC_IDS = {
-  ownership: ['sf-deed-2021', 'sf-deed-2012-23c', 'sf-deed-2012-sheriff', 'sf-deed-2005', 'sf-deed-1994', 'sos-entity-ucc', 'other-sheriff-sales', 'sum-owner'],
-  liens: ['sf-recorded-docs-captcha', 'clerk-23c-civil', 'clerk-23c-crim-appeals', 'clerk-2008-foreclosure', 'amc-captcha', 'sum-mortgages', 'sum-liens'],
-  taxes: ['sf-tax-2025-paid', 'sf-valuation-2026', 'sf-tax-2026-summary', 'sf-sa-2026', 'sf-bor-bta', 'sf-sa-2019-junk', 'sf-sa-2012-utility', 'sf-sa-rental-2010-2017', 'sum-taxes'],
-  building: ['sf-commercial-card', 'sf-rental-reg', 'ak-epa-water-line', 'ak-violation-2023-open', 'scbs-permit-po2200103', 'ak-violation-2018-closed', 'scbs-govwell-dashboards', 'ak-grass-311', 'ak-co-unit-count-request', 'ak-city-rental-file', 'ak-water-balance-request', 'sum-units', 'sum-violations'],
-  zoning: ['ak-zoning-gis', 'other-fema', 'other-nrhp', 'other-oppzone-landbank'],
-};
-const TOPIC_BY_ID = Object.fromEntries(Object.entries(TOPIC_IDS).flatMap(([topic, ids]) => ids.map((id) => [id, topic])));
+const VALID_TOPIC_IDS = new Set(CITY_RECORD_TOPICS.map(([id]) => id));
 
-// The summary unit tile merges with the commercial property card; rental registration merges with rental assessments.
-const MERGE_BY_ID = {
-  'sum-units': 'units',
-  'sf-commercial-card': 'units',
-  'sf-rental-reg': 'rental',
-  'sf-sa-rental-2010-2017': 'rental',
-};
+function mergeKeyFor(item) {
+  const explicit = String(item?.mergeKey || item?.mergeGroup || '').trim().toLowerCase();
+  if (explicit) return explicit;
+  const id = String(item?.id || '').trim().toLowerCase();
+  const label = String(item?.label || '').trim().toLowerCase();
+  if (id === 'sum-units' || id.endsWith('commercial-card') || /\bcommercial card\b|\blegal units?\b/.test(label)) {
+    return 'units';
+  }
+  if (/\brental reg(?:istration)?\b/.test(label) || /(?:^|-)rental-reg\b|rental-\d{4}/.test(id)) {
+    return 'rental';
+  }
+  return '';
+}
 
 const REQUEST_BODY_RE = /^(?:blocked\s+online|not\s+online|not\s+searchable\s+online|needs?\s+(?:a\s+)?request|request\s+from)\b/i;
 const CODE_PREFIX_RE = /^(?:parcel|alt|ppn|apn|luc|structure|class\s+[a-z]|legal:)\b/i;
@@ -219,11 +218,12 @@ function splitEntryValue(item, fallbackOffice) {
 }
 
 function topicFor(item) {
-  if (TOPIC_BY_ID[item.id]) return TOPIC_BY_ID[item.id];
-  const text = `${item.label} ${item.value} ${item.id}`.toLowerCase();
+  const explicitTopic = String(item?.topic || '').trim().toLowerCase();
+  if (explicitTopic && VALID_TOPIC_IDS.has(explicitTopic)) return explicitTopic;
+  const text = `${item.label || ''} ${item.value || ''} ${item.id || ''}`.toLowerCase();
   if (/assessment|tax|valuation|\bbor\b|\bbta\b/.test(text)) return 'taxes';
-  if (/mortgage|lien|court|foreclos|judgment|\bucc\b/.test(text)) return 'liens';
   if (/deed|transfer|sheriff|land contract|owner|entity/.test(text)) return 'ownership';
+  if (/mortgage|lien|court|foreclos|judgment|\bucc\b|civil|criminal|appeal|clerk/.test(text)) return 'liens';
   if (/zoning|flood|fema|historic|nrhp|opportunity|land.?bank|location/.test(text)) return 'zoning';
   if (/building|unit|permit|violation|enforcement|rental|water|grass|311|commercial card/.test(text)) return 'building';
   return 'other';
@@ -481,7 +481,8 @@ export function organizeCityRecords(raw) {
     const normLabel = normalizedText(item.label);
     const normVal = normalizedText(item.explicitAnswer || item.factSegments.join(' · '));
     if (normLabel || normVal) keys.push(`text:${normLabel}|${normVal}`);
-    if (MERGE_BY_ID[item.id]) keys.push(`merge:${MERGE_BY_ID[item.id]}`);
+    const mergeKey = mergeKeyFor(item);
+    if (mergeKey) keys.push(`merge:${mergeKey}`);
     for (const key of keys) {
       if (seen.has(key)) parent[root(i)] = root(seen.get(key));
       else seen.set(key, i);
@@ -502,9 +503,10 @@ export function organizeCityRecords(raw) {
     const lead = members.find((item) => item.isSummary) || members[0];
     const ordered = [lead, ...members.filter((item) => item !== lead)];
     const titled = ordered.find((item) => visibleText(item.title));
+    const leadMergeKey = mergeKeyFor(lead);
     const rowLabel = titled
       ? visibleText(titled.title)
-      : MERGE_BY_ID[lead.id] === 'rental' ? 'Rental registration & assessments' : visibleText(lead.label);
+      : leadMergeKey === 'rental' ? 'Rental registration & assessments' : visibleText(lead.label);
     const allSegments = ordered.flatMap((item) => item.factSegments);
 
     let answer = '';
@@ -550,7 +552,7 @@ export function organizeCityRecords(raw) {
       files: uniqueBy(members.flatMap((item) => item.files || []), (file) => file.path)
         .map((file) => ({ ...file, label: visibleText(file.label) || 'Document' })),
       sources,
-      topic: MERGE_BY_ID[lead.id] === 'rental' ? 'building' : topicFor(lead),
+      topic: leadMergeKey === 'rental' ? 'building' : topicFor(lead),
     };
 
     if (members.some((item) => item.isSummary)) summary.push(row);

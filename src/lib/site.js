@@ -1,13 +1,25 @@
 // Which site this build serves. Set at build time only, never from the address bar.
 //   'owner'  = the owner's private address: only the owner's page loads.
-//   'seller' = 2327charlotte: the seller's page only.
+//   'seller' = the seller-only build: only the seller's page loads.
 //   'public' = the shared private address for realtor, lender, reviewer and viewer: no owner or seller page here.
 //   unset    = both (local dev and older builds).
 export const SITE_KIND = import.meta.env?.VITE_SITE_KIND || '';
 
+const normalizeSiteOrigin = (raw) => {
+  const value = String(raw || '').trim();
+  if (!value) return '';
+  return value.endsWith('/') ? value : `${value}/`;
+};
+
+const runtimeOrigin = () => (
+  typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null'
+    ? `${window.location.origin}/`
+    : ''
+);
+
 // The guest site. Role links and "Copy site link" always point here, never at the owner's address.
-export const PUBLIC_SITE = 'https://2327charlotte.oilgateai.com/';
-export const GUEST_SITE = import.meta.env?.VITE_GUEST_SITE || PUBLIC_SITE;
+export const PUBLIC_SITE = normalizeSiteOrigin(import.meta.env?.VITE_PUBLIC_SITE) || runtimeOrigin();
+export const GUEST_SITE = normalizeSiteOrigin(import.meta.env?.VITE_GUEST_SITE) || PUBLIC_SITE;
 
 export const siteRules = (kind) => ({
   ownerAllowed: kind !== 'public' && kind !== 'seller',

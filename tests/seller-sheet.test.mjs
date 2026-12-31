@@ -32,14 +32,17 @@ test('Sheet renders native financial tables and both safe external links without
     if (id === '../lib/useDealModel.js' || id === '../lib/supabase.js') return {};
     return require(id);
   });
-  const html = renderToStaticMarkup(React.createElement(mod.exports.NativeProformaSheet, { ...input, dealSlug: legacyDeal.LEGACY_DEAL_SLUG }));
-  const base = 'https://docs.google.com/spreadsheets/d/1_hiNc_I6LOdqLjUpn5RK0DM8SGvU-AcZhaaN-PLJP_M';
+  const sampleSheetBase = 'https://docs.google.com/spreadsheets/d/SAMPLE_SHEET_ID_1234567890';
+  const html = renderToStaticMarkup(React.createElement(mod.exports.NativeProformaSheet, { ...input, dealSlug: legacyDeal.LEGACY_DEAL_SLUG, sheetUrl: sampleSheetBase }));
   assert.doesNotMatch(html, /<iframe/);
-  assert.ok(html.includes(`href="${base}/edit?usp=sharing"`));
-  assert.ok(html.includes(`href="${base}/copy"`));
+  assert.ok(html.includes(`href="${sampleSheetBase}/edit?usp=sharing"`));
+  assert.ok(html.includes(`href="${sampleSheetBase}/copy"`));
   assert.match(html, /target="_blank" rel="noopener noreferrer"/);
   for (const label of ['Plan 1A', 'Plan 1B', 'Rent Comps', 'Key returns', 'Operating expenses', 'Stage 1', 'Stage 2', 'Itemized repairs']) assert.ok(html.includes(label), label);
   assert.match(html, /\$10,000/);
+
+  const noSheetHtml = renderToStaticMarkup(React.createElement(mod.exports.NativeProformaSheet, { ...input, dealSlug: legacyDeal.LEGACY_DEAL_SLUG }));
+  assert.doesNotMatch(noSheetHtml, /Open in Google Sheets|Make a copy/);
 });
 
 test('Sheet shows the seller ask as a low-profile row under purchase price only when set', () => {
