@@ -24,6 +24,23 @@ const DEFAULT_EMAILS = 'oilgaterealty@gmail.com,oilgateai@gmail.com';
 async function googleEmailAllowed(auth: string) {
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
   if (!token || token.split('.').length !== 3) return false;
+  // Untrusted claims only choose a verifier. Never send a Hub token to Google.
+  try {
+    const rawPart = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = rawPart + '='.repeat((4 - (rawPart.length % 4)) % 4);
+    const claims = JSON.parse(atob(padded));
+    if (claims.iss === 'https://qapbcjvcslablonfpuyd.supabase.co/auth/v1') {
+      if (claims.role !== 'authenticated' || 'client_id' in claims || claims.is_anonymous) return false;
+      const response = await fetch('https://qapbcjvcslablonfpuyd.supabase.co/functions/v1/oilgate-id/me', {
+        headers: { Authorization: auth }, redirect: 'error', signal: AbortSignal.timeout(8000),
+      });
+      if (!response.ok) return false;
+      const profile = await response.json();
+      return Array.isArray(profile.apps) &&
+        profile.apps.some((app: { slug: string; level: string }) => app.slug === 'crew' && app.level === 'owner');
+    }
+    if (!['accounts.google.com', 'https://accounts.google.com'].includes(claims.iss)) return false;
+  } catch { return false; }
   const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(token)}`);
   if (!res.ok) return false;
   const info = await res.json();
