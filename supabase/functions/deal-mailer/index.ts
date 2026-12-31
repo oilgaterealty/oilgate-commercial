@@ -7,11 +7,11 @@
 // Until both are set, nothing is claimed and the queue simply waits.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import nodemailer from 'npm:nodemailer@6.9.16';
+import { secureJsonResponse } from '../_shared/security-headers.ts';
 
 type OutboxRow = { id: string; to_email: string; subject: string; body: string };
 
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+const json = (body: unknown, status = 200) => secureJsonResponse(body, status);
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);

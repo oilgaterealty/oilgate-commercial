@@ -1,25 +1,18 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
+import {
+  buildCorsHeaders,
+  preflightResponse,
+  secureJsonResponse,
+} from '../_shared/security-headers.ts';
 
 const BUCKET = 'commercial-files';
 const EXPIRES_IN = 3600;
 const TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
 
-const CORS_HEADERS: Record<string, string> = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+const CORS_OPTIONS = {
+  methods: 'POST, OPTIONS',
+  allowHeaders: 'authorization, apikey, content-type, x-client-info',
 };
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      ...CORS_HEADERS,
-      'Content-Type': 'application/json',
-      'Cache-Control': 'no-store',
-    },
-  });
-}
 
 type SnapshotRow = {
   id?: unknown;
@@ -34,8 +27,11 @@ type SignedItem = {
 };
 
 Deno.serve(async (req: Request) => {
+  const json = (body: unknown, status = 200): Response =>
+    secureJsonResponse(body, status, buildCorsHeaders(req, CORS_OPTIONS));
+
   if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: CORS_HEADERS });
+    return preflightResponse(req, CORS_OPTIONS);
   }
   if (req.method !== 'POST') {
     return json({ error: 'method_not_allowed' }, 405);

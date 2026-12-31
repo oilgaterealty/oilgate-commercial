@@ -56,14 +56,33 @@ function styleTab(sheet, rows, width) {
   sheet.setFrozenRows(0);
 }
 
+// Security note: Google Apps Script ContentService cannot emit custom HTTP security headers natively.
+// This web app is an internal-only database-trigger endpoint (never browser-facing). When
+// PROFORMA_SYNC_HMAC_SECRET is set in Script Properties, callers must supply a valid HMAC-SHA256
+// hex signature over the request body (or timestamp) in the `sig` query parameter.
+function verifyOptionalHmac(e) {
+  var secret = PropertiesService.getScriptProperties().getProperty('PROFORMA_SYNC_HMAC_SECRET');
+  if (!secret) return true;
+  var provided = (e && e.parameter && e.parameter.sig ? String(e.parameter.sig) : '').trim().toLowerCase();
+  var payload = e && e.postData && typeof e.postData.contents === 'string' ? e.postData.contents : '';
+  if (!provided) return false;
+  var digest = Utilities.computeHmacSha256Signature(payload, secret);
+  var expected = digest.map(function (b) { return ('0' + ((b < 0 ? b + 256 : b).toString(16))).slice(-2); }).join('');
+  if (provided.length !== expected.length) return false;
+  var diff = 0;
+  for (var i = 0; i < expected.length; i++) diff |= provided.charCodeAt(i) ^ expected.charCodeAt(i);
+  return diff === 0;
+}
+
 // Called by the deal app's database right after a number changes.
-function doPost() {
+function doPost(e) {
+  if (!verifyOptionalHmac(e)) return ContentService.createTextOutput('unauthorized');
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) return ContentService.createTextOutput('busy');
   try {
     return ContentService.createTextOutput('synced ' + syncProforma());
-  } catch (e) {
-    console.error(e);
+  } catch (err) {
+    console.error(err);
     return ContentService.createTextOutput('error');
   } finally {
     lock.releaseLock();

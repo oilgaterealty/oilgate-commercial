@@ -357,9 +357,9 @@ test('mergePhotoUrlsById and mergeOpenViewerPhotoUrls merge signed urls by id wi
 test('open-viewer-photos edge function reads key only from Deno.env, validates token, uses commercial-files, and never returns storage_path', () => {
   const fn = read('supabase/functions/open-viewer-photos/index.ts');
 
-  // Only jsr:@supabase/supabase-js@2 imported; no other dependencies.
+  // Only jsr:@supabase/supabase-js@2 and local shared security-headers helper imported.
   const imports = [...fn.matchAll(/\bfrom\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
-  assert.deepEqual(imports, ['jsr:@supabase/supabase-js@2']);
+  assert.deepEqual(imports, ['jsr:@supabase/supabase-js@2', '../_shared/security-headers.ts']);
 
   // Service key comes strictly from Deno.env, never hard-coded or logged.
   assert.match(fn, /Deno\.env\.get\(\s*['"]SUPABASE_URL['"]\s*\)/);
@@ -368,16 +368,16 @@ test('open-viewer-photos edge function reads key only from Deno.env, validates t
   assert.doesNotMatch(stripped, /service_role|sb_secret_|eyJ[A-Za-z0-9_-]{10,}\./i);
   assert.doesNotMatch(fn, /console\.(log|info|warn|error|debug)/);
 
-  // CORS and token validation.
+  // Strict CORS (no wildcard) and token validation.
   assert.match(fn, /req\.method === 'OPTIONS'/);
-  assert.match(fn, /'Access-Control-Allow-Origin': '\*'/);
+  assert.doesNotMatch(fn, /'Access-Control-Allow-Origin':\s*'\*'/);
   assert.match(fn, /authorization, apikey, content-type, x-client-info/);
   assert.match(fn, /\^\[A-Za-z0-9_-\]\{32,128\}\$/);
 
   // RPC + 404 + single batch signing call on private bucket.
   assert.match(fn, /rpc\(\s*'commercial_open_viewer'/);
   assert.match(fn, /p_token:\s*token/);
-  assert.match(fn, /json\(\s*\{\s*photos:\s*\[\]\s*\}\s*,\s*404\s*\)/);
+  assert.match(fn, /json\(\s*(?:req,\s*)?\{\s*photos:\s*\[\]\s*\}\s*,\s*404\s*\)/);
   assert.match(fn, /BUCKET\s*=\s*'commercial-files'/);
   assert.match(fn, /EXPIRES_IN\s*=\s*3600/);
   assert.equal((fn.match(/\.createSignedUrls\(/g) || []).length, 1);

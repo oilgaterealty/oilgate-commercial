@@ -18,4 +18,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm audit --omit=dev --audit-level=critical
+      - run: node scripts/checks/security-headers-cors.mjs
       - run: node scripts/live-security-check.mjs
