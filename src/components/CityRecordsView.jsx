@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { answerTone, organizeCityRecords } from '../lib/cityRecords.js';
+import { safeHttpUrl } from '../lib/safeUrl.js';
 
 const LIST_CAP = 5;
 
@@ -16,14 +17,16 @@ const TONE_CARD = {
 };
 
 function FileLinks({ files, signedUrls }) {
-  const visible = (files || []).filter((f) => Boolean(signedUrls[f.path]));
+  const visible = (files || []).filter((f) => Boolean(safeHttpUrl(signedUrls[f.path])));
   if (!visible.length) return null;
   return (
     <div className="flex flex-wrap gap-1.5">
-      {visible.map((f) => (
+      {visible.map((f) => {
+        const href = safeHttpUrl(signedUrls[f.path]);
+        return (
         <a
           key={f.path}
-          href={signedUrls[f.path]}
+          href={href}
           target="_blank"
           rel="noopener noreferrer"
           onClick={(e) => e.stopPropagation()}
@@ -33,7 +36,8 @@ function FileLinks({ files, signedUrls }) {
           <span>{f.label}</span>
           <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M8 4h8v8" /><path d="M16 4 6 14" /></svg>
         </a>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -93,12 +97,14 @@ function SourceOverlay({ sources }) {
       onClick={(e) => e.stopPropagation()}
       className="absolute left-0 top-full z-30 w-[min(480px,calc(100vw-24px))] break-words rounded-xl border border-line bg-ink p-3 text-xs text-white shadow-lg"
     >
-      {sources.map((source, index) => (
+      {sources.map((source, index) => {
+        const safeUrl = safeHttpUrl(source.sourceUrl);
+        return (
         <div key={index} className="border-white/20 py-2 first:pt-0 last:pb-0 [&+div]:border-t">
           <div className="font-medium">
-            {source.sourceUrl ? (
+            {safeUrl ? (
               <a
-                href={source.sourceUrl}
+                href={safeUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="underline underline-offset-2 hover:text-warm-soft"
@@ -119,7 +125,8 @@ function SourceOverlay({ sources }) {
             </span>
           )}
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
