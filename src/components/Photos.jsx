@@ -292,11 +292,17 @@ export default function Photos({ deal, role, me, preview }) {
   const [shareError, setShareError] = useState('');
   const shareButtons = (r) => (preview ? [] : uploadShareButtons(r, owner, load, setShareError));
   const star = async (r) => {
+    if (!owner) return;
+    setShareError('');
     if (!r.featured) {
       const others = photos.filter((x) => x.featured && x.id !== r.id).map((x) => x.id);
-      if (others.length) await supabase.from('commercial_uploads').update({ featured: false }).in('id', others);
+      if (others.length) {
+        const { error } = await supabase.from('commercial_uploads').update({ featured: false }).in('id', others);
+        if (error) { setShareError(`Could not update cover photo${error.message ? `: ${error.message}` : '.'}`); return; }
+      }
     }
-    await supabase.from('commercial_uploads').update({ featured: !r.featured }).eq('id', r.id);
+    const { error } = await supabase.from('commercial_uploads').update({ featured: !r.featured }).eq('id', r.id);
+    if (error) { setShareError(`Could not update cover photo${error.message ? `: ${error.message}` : '.'}`); return; }
     load();
   };
   return (
@@ -320,7 +326,7 @@ export default function Photos({ deal, role, me, preview }) {
               <div className="space-y-2 p-2">
                 <div className="flex items-center justify-between gap-2">
                   <InfoTip label="Photo details" lines={[r.note || r.file_name]} />
-                  {!preview && <button onClick={() => star(r)} title={r.featured ? 'Cover photo' : 'Make this the cover'} aria-label={r.featured ? 'Cover photo' : 'Make this the cover'} aria-pressed={Boolean(r.featured)} className={`text-lg leading-none ${r.featured ? 'text-warm' : 'text-line hover:text-warm'}`}>★</button>}
+                  {owner && <button onClick={() => star(r)} title={r.featured ? 'Cover photo' : 'Make this the cover'} aria-label={r.featured ? 'Cover photo' : 'Make this the cover'} aria-pressed={Boolean(r.featured)} className={`text-lg leading-none ${r.featured ? 'text-warm' : 'text-line hover:text-warm'}`}>★</button>}
                 </div>
                 {!preview && <ShareChips r={r} owner={owner} onChange={load} />}
               </div>
