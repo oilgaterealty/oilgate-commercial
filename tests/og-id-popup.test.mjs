@@ -143,18 +143,6 @@ test('popup polling stops after the cap even if the popup never closes', (t) => 
   assert.equal(page.listeners.size, 0, 'gave up and cleaned up');
 });
 
-test('account creation is allowlisted to the public and seller builds', async () => {
-  const signIn = read('src/views/SignIn.jsx');
-  const src = signIn.match(/export const emailCreatesAccount = (\(kind\) => [^;]+);/);
-  assert.ok(src);
-  const fn = eval(src[1]);
-  assert.equal(fn('public'), true);
-  assert.equal(fn('seller'), true);
-  assert.equal(fn('owner'), false);
-  assert.equal(fn(''), false, 'unset build fails closed');
-  assert.equal(fn(undefined), false);
-});
-
 test('an already signed-in popup still hands over: deliver claims the flow itself', () => {
   const posted = [];
   const win = {

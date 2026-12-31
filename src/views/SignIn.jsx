@@ -29,12 +29,6 @@ export const COMMERCIAL_THEME = ogIdLoginTheme({
 
 const COMMERCIAL_PARENTS = ['crew', 'commercial', 'realty'];
 
-// Only the shared (public) and seller sites let a visitor's first sign-in create an account (then
-// the role and name steps follow). Every other build, including the owner's private site and a
-// build with no site kind set, only signs in people who already have one.
-export const emailCreatesAccount = (kind) => /^(?:public|seller)$/.test(kind || '');
-export const EMAIL_CREATES_ACCOUNT = emailCreatesAccount(SITE_KIND);
-
 const redirect = (lens = '') => {
   const base = window.location.origin + window.location.pathname;
   const params = new URLSearchParams();
@@ -49,37 +43,10 @@ const remember = (lens = '') => {
   if (lens) saveStoredLenderLens(lens);
 };
 
-// The email box: always visible, never a password.
-function EmailBox({ email, setEmail, onSubmit, disabled }) {
-  return (
-    <form className="ogl-form" onSubmit={onSubmit} noValidate>
-      <label className="ogl-label" htmlFor="signin-email">
-        <span className="ogl-sr">Email</span>
-        <input
-          id="signin-email"
-          className="ogl-input"
-          name="email"
-          type="email"
-          autoComplete="email"
-          placeholder="Email address"
-          value={email}
-          disabled={disabled}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-      </label>
-      <button type="submit" className="ogl-btn ogl-btn--second" disabled={disabled}>Email Me a Sign-In Link</button>
-    </form>
-  );
-}
-
 export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '', framedOwnerPopup = null }) {
   const activeLens = normalizeLenderLens(urlLens)
     || (typeof window !== 'undefined' ? readLensFromLocation(window.location.hash, window.location.search) : '')
     || readStoredLenderLens();
-  // Never prefilled: no email address is shown to a signed-out visitor.
-  const [email, setEmail] = useState('');
-  const [state, setState] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const autoStarted = useRef(false);
@@ -102,7 +69,7 @@ export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '
 
   const provider = (kind) => {
     if (blocked) return;
-    setError(''); setState('');
+    setError('');
     // The owner site inside its allowed parent frame: the existing popup signs in, opened
     // straight from the click so the browser allows it.
     if (framedOwnerPopup) {
@@ -128,37 +95,14 @@ export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '
     provider(kind);
   }, []);
 
-  const link = async (e) => {
-    e.preventDefault();
-    if (blocked) return;
-    const trimmed = email.trim();
-    if (!trimmed) { setError('Enter your email address.'); return; }
-    if (requestingAccess && role) saveRequestRole(role);
-    remember(activeLens);
-    setBusy(true); setError(''); setState('');
-    const { error: otpError } = await supabase.auth.signInWithOtp({ email: trimmed, options: { emailRedirectTo: redirect(activeLens), shouldCreateUser: EMAIL_CREATES_ACCOUNT } });
-    setBusy(false);
-    // Same answer whether or not the account exists, so nobody can look up who has one.
-    if (!otpError || (otpError.status && otpError.status < 500)) {
-      setEmail('');
-      setState(EMAIL_CREATES_ACCOUNT ? 'Check your email for the link.' : 'If that email has an account, a sign-in link is on its way.');
-      return;
-    }
-    setError('That link couldn’t be sent. Try again in a minute.');
-  };
-
-  const statusNotices = (
-    <>
-      {state && <OgIdLoginNotice tone="info" role="status"><span>{state}</span></OgIdLoginNotice>}
-      {error && <OgIdLoginNotice tone="error"><span>{error}</span></OgIdLoginNotice>}
-    </>
-  );
+  const statusNotices = error ? <OgIdLoginNotice tone="error"><span>{error}</span></OgIdLoginNotice> : null;
 
   if (requestingAccess) {
     return (
       <OgIdLoginCard
         theme={COMMERCIAL_THEME}
         parents={COMMERCIAL_PARENTS}
+        handOff={false}
         busy={busy || blocked}
         onOgId={() => provider('oilgate')}
         onGoogle={() => provider('google')}
@@ -172,7 +116,6 @@ export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '
             {statusNotices}
           </>
         }
-        emailSlot={<EmailBox email={email} setEmail={setEmail} onSubmit={link} disabled={busy || blocked} />}
       >
         <a className="ogl-textbtn" href={appendLensToHash('#/', activeLens)}>Back to Sign In</a>
       </OgIdLoginCard>
@@ -183,11 +126,11 @@ export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '
     <OgIdLoginCard
       theme={COMMERCIAL_THEME}
       parents={COMMERCIAL_PARENTS}
+      handOff={!canRequestAccess}
       busy={busy}
       onOgId={() => provider('oilgate')}
       onGoogle={() => provider('google')}
-      notices={state || error ? statusNotices : null}
-      emailSlot={<EmailBox email={email} setEmail={setEmail} onSubmit={link} disabled={busy} />}
+      notices={statusNotices}
     >
       {canRequestAccess && <a className="ogl-textbtn" href={appendLensToHash('#/request-access', activeLens)}>Request Access</a>}
     </OgIdLoginCard>
