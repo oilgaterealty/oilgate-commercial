@@ -1,0 +1,15 @@
+# Supabase project configuration for oilgate-commercial.
+# Explicit verify_jwt entries pin Edge Function gateway behavior in version control.
+project_id = "ylvgptemlfdjcnjmhgta"
+
+# Invoked by database triggers and pg_cron via net.http_post; authenticates via constant-time x-mailer-secret header.
+[functions.deal-mailer]
+verify_jwt = false
+
+# Invoked by Google Apps Script; authenticates via x-feed-key header or allowlisted Google ID token.
+[functions.proforma-feed]
+verify_jwt = false
+
+# Invoked by public/tokenized open-viewer links; authorizes via opaque viewer token or public opt-in slug RPC.
+[functions.open-viewer-photos]
+verify_jwt = false
