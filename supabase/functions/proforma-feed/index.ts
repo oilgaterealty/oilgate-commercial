@@ -8,6 +8,7 @@
 //     whose verified email is on the allow list (PROFORMA_FEED_EMAILS, comma separated).
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { buildProformaFeed, PROFORMA_SHEET_TABS } from './feed.bundle.js';
+import { enforceEdgeRateLimit } from '../_shared/rate-limit.ts';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
@@ -42,7 +43,26 @@ Deno.serve(async (req) => {
 
   const slug = new URL(req.url).searchParams.get('slug') || 'charlotte';
   if (!/^[a-z0-9-]{1,60}$/.test(slug)) return json({ error: 'bad slug' }, 400);
-  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+
+  const ipLimited = await enforceEdgeRateLimit(
+    req,
+    { scope: 'commercial:proforma-feed:ip', tier: 'moderate', windowSeconds: 60, maxRequests: 30 },
+    {},
+    { supabaseUrl, serviceRoleKey: serviceKey },
+  );
+  if (ipLimited) return ipLimited;
+
+  const dealLimited = await enforceEdgeRateLimit(
+    req,
+    { scope: 'commercial:proforma-feed:deal', tier: 'moderate', windowSeconds: 60, maxRequests: 60 },
+    {},
+    { supabaseUrl, serviceRoleKey: serviceKey, subject: slug },
+  );
+  if (dealLimited) return dealLimited;
+
+  const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
 
   const { data: deal } = await db.from('commercial_deals').select('id, slug, title').eq('slug', slug).maybeSingle();
   if (!deal) return json({ error: 'no such deal' }, 404);

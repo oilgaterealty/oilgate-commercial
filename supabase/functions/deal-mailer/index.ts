@@ -7,6 +7,7 @@
 // Until both are set, nothing is claimed and the queue simply waits.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import nodemailer from 'npm:nodemailer@6.9.16';
+import { enforceEdgeRateLimit } from '../_shared/rate-limit.ts';
 
 type OutboxRow = { id: string; to_email: string; subject: string; body: string };
 
@@ -15,6 +16,25 @@ const json = (body: unknown, status = 200) =>
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+
+  const ipLimited = await enforceEdgeRateLimit(
+    req,
+    { scope: 'commercial:deal-mailer:ip', tier: 'strict', windowSeconds: 60, maxRequests: 10 },
+    {},
+    { supabaseUrl, serviceRoleKey: serviceKey },
+  );
+  if (ipLimited) return ipLimited;
+
+  const globalLimited = await enforceEdgeRateLimit(
+    req,
+    { scope: 'commercial:deal-mailer:global', tier: 'strict', windowSeconds: 60, maxRequests: 30 },
+    {},
+    { supabaseUrl, serviceRoleKey: serviceKey, subject: 'outbox' },
+  );
+  if (globalLimited) return globalLimited;
+
   const user = Deno.env.get('GMAIL_USER') || '';
   const pass = (Deno.env.get('GMAIL_APP_PASSWORD') || '').replace(/\s+/g, '');
   if (!user || !pass) return json({ sent: 0, waiting: 'mail credential not set' });
