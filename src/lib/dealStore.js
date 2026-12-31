@@ -444,9 +444,9 @@ export async function loadDealStore(deal, { owner = false, onlyShared = undefine
   return run;
 }
 
-export function updateDealBase(deal, nextBaseIn, { owner = true, persist = true, client = supabase, delayMs = 600 } = {}) {
+function applyDealBase(deal, nextBaseIn, { owner = true, persist = true, client = supabase, delayMs = 600 } = {}) {
   const entry = getOrCreateEntry(deal);
-  if (!entry) return null;
+  if (!entry) return { snapshot: null, persistPromise: null };
   const prevBase = entry.base || {};
   const resolved = typeof nextBaseIn === 'function' ? nextBaseIn(prevBase) : nextBaseIn;
   const nextBase = { ...(resolved || {}), ...resolveBaseUnits(resolved, deal || entry.slug) };
@@ -532,6 +532,7 @@ export function updateDealBase(deal, nextBaseIn, { owner = true, persist = true,
     }
   }
 
+  let persistPromise = null;
   if (owner) {
     entry.dirtyByOwner = true;
     entry.loaded = true;
@@ -546,7 +547,7 @@ export function updateDealBase(deal, nextBaseIn, { owner = true, persist = true,
       });
     }
     if (persist && client) {
-      scheduleDealPersist(
+      persistPromise = scheduleDealPersist(
         entry.dealId,
         'base',
         () => client.from('commercial_models').upsert({ deal_id: entry.dealId, base: entry.base, updated_at: new Date().toISOString() }),
@@ -566,7 +567,16 @@ export function updateDealBase(deal, nextBaseIn, { owner = true, persist = true,
   }
 
   notify(entry);
-  return entry.snapshot;
+  return { snapshot: entry.snapshot, persistPromise };
+}
+
+export function updateDealBase(deal, nextBaseIn, opts = {}) {
+  return applyDealBase(deal, nextBaseIn, opts).snapshot;
+}
+
+export async function saveDealBaseNow(deal, nextBaseIn, { owner = true, client = supabase } = {}) {
+  const { persistPromise } = applyDealBase(deal, nextBaseIn, { owner, persist: true, client, delayMs: 0 });
+  return persistPromise ? await persistPromise : null;
 }
 
 export function updatePlanState(deal, nextPlanIn, { owner = true, persist = true, client = supabase, delayMs = 600 } = {}) {

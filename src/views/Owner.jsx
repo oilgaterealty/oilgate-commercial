@@ -223,6 +223,7 @@ export function People({ deal }) {
   };
 
   const [inviteLink, setInviteLink] = useState('');
+  const [listErr, setListErr] = useState('');
   const add = async (e) => {
     e.preventDefault();
     setErr(''); setDone(''); setInviteLink('');
@@ -256,27 +257,38 @@ export function People({ deal }) {
     setF({ email: '', role: 'realtor', display_name: '', company: '', lens: 'bridge' });
     load();
   };
-  const setStatus = async (r, status) => { await supabase.from('commercial_members').update({ status }).eq('id', r.id); load(); };
+  const setStatus = async (r, status) => {
+    setListErr('');
+    const { error } = await supabase.from('commercial_members').update({ status }).eq('id', r.id);
+    if (error) setListErr(error.message || 'Could not update access. Try again.');
+    load();
+  };
 
   const setRole = async (r, role) => {
+    setListErr('');
     const ntfy = r.ntfy_topic || (ALERTED.includes(role) ? topic() : null);
     const default_lens = role === 'lender' ? (normalizeLenderLens(r.default_lens) || 'bridge') : null;
     const extra_roles = (r.extra_roles || []).filter((x) => x !== role);
-    await supabase.from('commercial_members').update({ role, ntfy_topic: ntfy, default_lens, extra_roles }).eq('id', r.id);
+    const { error } = await supabase.from('commercial_members').update({ role, ntfy_topic: ntfy, default_lens, extra_roles }).eq('id', r.id);
+    if (error) setListErr(error.message || 'Could not update role. Try again.');
     load();
   };
 
   // Extra views: the person can switch to these from their own page (same link).
   const toggleExtra = async (r, k) => {
+    setListErr('');
     const cur = (r.extra_roles || []).filter((x) => x !== r.role);
     const extra_roles = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
-    await supabase.from('commercial_members').update({ extra_roles }).eq('id', r.id);
+    const { error } = await supabase.from('commercial_members').update({ extra_roles }).eq('id', r.id);
+    if (error) setListErr(error.message || 'Could not update extra views. Try again.');
     load();
   };
 
   const setLenderTab = async (r, lens) => {
+    setListErr('');
     const default_lens = normalizeLenderLens(lens) || 'bridge';
-    await supabase.from('commercial_members').update({ default_lens }).eq('id', r.id);
+    const { error } = await supabase.from('commercial_members').update({ default_lens }).eq('id', r.id);
+    if (error) setListErr(error.message || 'Could not update lender tab. Try again.');
     load();
   };
 
@@ -285,6 +297,7 @@ export function People({ deal }) {
       {deal.slug === 'charlotte' && <AccessRequests dealId={deal.id} onApproved={load} />}
       <Card>
         <CardTitle>People</CardTitle>
+        {listErr && <p role="alert" className="mb-3 text-sm text-red-700">{listErr}</p>}
         {loadFailed && !rows?.length ? <Empty>Couldn't load people. <button type="button" className="font-medium underline" onClick={load}>Try again</button></Empty> : !rows ? <Empty>Loading…</Empty> : rows.length === 0 ? <Empty>Only you so far.</Empty> : (
           <ul className="divide-y divide-line">
             {rows.map((r) => (
@@ -412,6 +425,7 @@ export function OpenViewerLink({ deal }) {
   const [views, setViews] = useState([]);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [err, setErr] = useState('');
   const [copyError, setCopyError] = useState('');
 
   const load = async () => {
@@ -440,9 +454,14 @@ export function OpenViewerLink({ deal }) {
     if (busy) return;
     setBusy(true);
     setCopied(false);
+    setErr('');
     setCopyError('');
-    await supabase.rpc('commercial_open_link_create', { p_deal: deal.id });
-    await load();
+    const { error } = await supabase.rpc('commercial_open_link_create', { p_deal: deal.id });
+    if (error) {
+      setErr(error.message || 'Could not create open viewer link. Try again.');
+    } else {
+      await load();
+    }
     setBusy(false);
   };
 
@@ -450,9 +469,14 @@ export function OpenViewerLink({ deal }) {
     if (!activeLink || busy || !window.confirm('Turn off the open viewer link? Anyone holding it loses access now.')) return;
     setBusy(true);
     setCopied(false);
+    setErr('');
     setCopyError('');
-    await supabase.rpc('commercial_open_link_revoke', { p_id: activeLink.id });
-    await load();
+    const { error } = await supabase.rpc('commercial_open_link_revoke', { p_id: activeLink.id });
+    if (error) {
+      setErr(error.message || 'Could not revoke open viewer link. Try again.');
+    } else {
+      await load();
+    }
     setBusy(false);
   };
 
@@ -476,6 +500,7 @@ export function OpenViewerLink({ deal }) {
   return (
     <Card className="lg:col-span-2">
       <CardTitle>Open viewer link</CardTitle>
+      {err && <p role="alert" className="mb-3 text-sm text-red-700">{err}</p>}
       {links === null ? (
         <Empty>Loading…</Empty>
       ) : (
@@ -538,13 +563,26 @@ function Settings({ deal, onSaved }) {
 function Notes({ deal, me }) {
   const [rows, setRows] = useState([]);
   const [body, setBody] = useState('');
+  const [err, setErr] = useState('');
   const load = () => supabase.from('commercial_owner_notes').select('*').eq('deal_id', deal.id).order('created_at', { ascending: false }).then(({ data }) => setRows(data || []));
   useEffect(() => { load(); }, [deal.id]);
-  const add = async (e) => { e.preventDefault(); if (!body.trim()) return; await supabase.from('commercial_owner_notes').insert({ deal_id: deal.id, body: body.trim() }); setBody(''); load(); };
+  const add = async (e) => {
+    e.preventDefault();
+    if (!body.trim()) return;
+    setErr('');
+    const { error } = await supabase.from('commercial_owner_notes').insert({ deal_id: deal.id, body: body.trim() });
+    if (error) {
+      setErr(error.message || 'Note did not save. Try again.');
+      return;
+    }
+    setBody('');
+    load();
+  };
   return (
     <Card>
       <CardTitle>Your private notes</CardTitle>
       <form onSubmit={add} className="mb-4 flex gap-2"><Field value={body} placeholder="Only you see these" onChange={(e) => setBody(e.target.value)} /><Button type="submit">Add</Button></form>
+      {err && <p role="alert" className="mb-3 text-sm text-red-700">{err}</p>}
       {rows.length === 0 ? <Empty>No notes yet.</Empty> : rows.map((n) => <p key={n.id} className="border-t border-line py-2 text-sm" title={when(n.created_at)}>{n.body}</p>)}
     </Card>
   );

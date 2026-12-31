@@ -292,11 +292,22 @@ export default function Photos({ deal, role, me, preview }) {
   const [shareError, setShareError] = useState('');
   const shareButtons = (r) => (preview ? [] : uploadShareButtons(r, owner, load, setShareError));
   const star = async (r) => {
+    setShareError('');
     if (!r.featured) {
       const others = photos.filter((x) => x.featured && x.id !== r.id).map((x) => x.id);
-      if (others.length) await supabase.from('commercial_uploads').update({ featured: false }).in('id', others);
+      if (others.length) {
+        const { error } = await supabase.from('commercial_uploads').update({ featured: false }).in('id', others);
+        if (error) {
+          setShareError('Cover photo did not update. Try again.');
+          return;
+        }
+      }
     }
-    await supabase.from('commercial_uploads').update({ featured: !r.featured }).eq('id', r.id);
+    const { error } = await supabase.from('commercial_uploads').update({ featured: !r.featured }).eq('id', r.id);
+    if (error) {
+      setShareError('Cover photo did not update. Try again.');
+      return;
+    }
     load();
   };
   return (

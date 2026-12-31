@@ -638,12 +638,24 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
   const add = async (structure, from) => {
     const row = { deal_id: deal.id, structure, name: from ? from.name + ' (copy)' : STRUCTURES[structure].label, inputs: from ? from.inputs : {}, sort: (offers?.length || 0) + 1 };
     if (!owner) { const local = { ...row, id: crypto.randomUUID() }; setOffers([...offers, local]); return setActive(local.id); }
-    const { data } = await supabase.from('commercial_offers').insert(row).select().single();
+    setLeadErr('');
+    const { data, error } = await supabase.from('commercial_offers').insert(row).select().single();
+    if (error) {
+      setLeadErr(error.message || 'Could not add offer. Try again.');
+      return;
+    }
     if (data) { setOffers([...offers, data]); setActive(data.id); }
   };
   const remove = async (o) => {
     if (!window.confirm(`Delete “${o.name}”?`)) return;
-    if (owner) await supabase.from('commercial_offers').delete().eq('id', o.id);
+    if (owner) {
+      setLeadErr('');
+      const { error } = await supabase.from('commercial_offers').delete().eq('id', o.id);
+      if (error) {
+        setLeadErr(error.message || 'Could not delete offer. Try again.');
+        return;
+      }
+    }
     const rest = offers.filter((x) => x.id !== o.id);
     setOffers(rest);
     setActive(rest[0]?.id || null);
@@ -651,14 +663,20 @@ export default function Offers({ deal, canSave, onlyShared, me, role, preview, l
   const setLead = async (o) => {
     if (!owner || !o?.id) return;
     const { error } = await supabase.rpc('commercial_set_lead_offer', { p_deal: deal.id, p_offer: o.id });
-    setLeadErr(error ? error.message : '');
-    if (!error) {
-      const nextSummary = computeSellerSummary(o, o.inputs, base, false);
-      setOffers((list) => list.map((x) => (x.id === o.id ? { ...x, is_lead: true, ...(nextSummary ? { seller_summary: nextSummary } : {}) } : { ...x, is_lead: false })));
-      if (nextSummary) {
-        await supabase.from('commercial_offers').update({ seller_summary: nextSummary, updated_at: new Date().toISOString() }).eq('id', o.id);
+    if (error) {
+      setLeadErr(error.message || 'Could not set lead offer. Try again.');
+      return;
+    }
+    setLeadErr('');
+    const nextSummary = computeSellerSummary(o, o.inputs, base, false);
+    if (nextSummary) {
+      const { error: sumErr } = await supabase.from('commercial_offers').update({ seller_summary: nextSummary, updated_at: new Date().toISOString() }).eq('id', o.id);
+      if (sumErr) {
+        setLeadErr(sumErr.message || 'Could not save seller summary. Try again.');
+        return;
       }
     }
+    setOffers((list) => list.map((x) => (x.id === o.id ? { ...x, is_lead: true, ...(nextSummary ? { seller_summary: nextSummary } : {}) } : { ...x, is_lead: false })));
   };
 
   const sortedOffers = useMemo(() => [...(offers || [])].sort((a, b) => (b.is_lead ? 1 : 0) - (a.is_lead ? 1 : 0) || ((a.sort ?? 0) - (b.sort ?? 0))), [offers]);

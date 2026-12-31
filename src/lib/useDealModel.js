@@ -4,6 +4,7 @@ import {
   getDealSnapshot,
   loadDealStore,
   retryFailedSaves,
+  saveDealBaseNow,
   scheduleDealPersist,
   setDealOffers,
   subscribeDealStore,
@@ -104,6 +105,15 @@ export function useDealModel(deal, { owner, onlyShared } = {}) {
     });
   };
 
+  const saveBaseNow = async (nextBaseOrFn) => {
+    if (!dealId) return null;
+    if (owner) {
+      return saveDealBaseNow(deal, nextBaseOrFn, { owner: true });
+    }
+    setBase(nextBaseOrFn);
+    return null;
+  };
+
   const setOffers = (nextOffersOrFn) => {
     if (!dealId) return;
     if (owner) {
@@ -164,6 +174,7 @@ export function useDealModel(deal, { owner, onlyShared } = {}) {
     patchOffer,
     base,
     setBase,
+    saveBaseNow,
     plan: snapshot?.plan || null,
     setPlan,
     comps: snapshot?.comps || [],
