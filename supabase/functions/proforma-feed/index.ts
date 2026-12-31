@@ -5,7 +5,10 @@
 // Read-only. The caller proves who it is in one of two ways:
 //   - the shared key in the x-feed-key header (project secret PROFORMA_FEED_KEY), or
 //   - a Google ID token (Apps Script ScriptApp.getIdentityToken()) in Authorization: Bearer,
-//     whose verified email is on the allow list (PROFORMA_FEED_EMAILS, comma separated).
+//     whose verified email is on the allow list (PROFORMA_FEED_EMAILS, comma separated) and
+//     whose aud claim matches an entry in PROFORMA_FEED_AUDIENCE (comma-separated OAuth
+//     client IDs, e.g. the Apps Script project's OAuth client ID from
+//     ScriptApp.getIdentityToken(); must be set in Supabase Edge Function secrets).
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { buildProformaFeed, PROFORMA_SHEET_TABS } from './feed.bundle.js';
 
@@ -24,14 +27,20 @@ const DEFAULT_EMAILS = 'oilgaterealty@gmail.com,oilgateai@gmail.com';
 async function googleEmailAllowed(auth: string) {
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
   if (!token || token.split('.').length !== 3) return false;
+  const allowedAudiences = (Deno.env.get('PROFORMA_FEED_AUDIENCE') || '')
+    .split(',')
+    .map((a) => a.trim())
+    .filter(Boolean);
+  if (allowedAudiences.length === 0) return false;
   const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(token)}`);
   if (!res.ok) return false;
   const info = await res.json();
   const issuerOk = info.iss === 'https://accounts.google.com' || info.iss === 'accounts.google.com';
   const fresh = Number(info.exp) * 1000 > Date.now();
   const verified = info.email_verified === true || info.email_verified === 'true';
+  const audOk = typeof info.aud === 'string' && allowedAudiences.includes(info.aud);
   const allow = (Deno.env.get('PROFORMA_FEED_EMAILS') || DEFAULT_EMAILS).split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
-  return issuerOk && fresh && verified && allow.includes(String(info.email || '').toLowerCase());
+  return issuerOk && fresh && verified && audOk && allow.includes(String(info.email || '').toLowerCase());
 }
 
 Deno.serve(async (req) => {
