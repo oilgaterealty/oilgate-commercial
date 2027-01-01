@@ -42,10 +42,22 @@ export function signInWindow(win = window) {
   return null;
 }
 
+// A page that leaves before it has finished loading drops out of the browser's history, so Back from
+// OG-ID would skip it. Wait for the page first, four seconds at most.
+export function pageLoaded(win = window, limitMs = 4000) {
+  if (!win.document || win.document.readyState === 'complete') return Promise.resolve();
+  return new Promise((resolve) => {
+    win.addEventListener('load', () => setTimeout(resolve, 0), { once: true });
+    const limit = setTimeout(resolve, limitMs);
+    limit?.unref?.();
+  });
+}
+
 // Starts a provider sign-in. Returns an error message, or '' when it started. `choose`: after a Sign Out.
 export async function startProviderSignIn(client, kind, redirectTo, { choose = false } = {}) {
   const target = signInWindow();
   if (!target) return 'Open this page directly to sign in.';
+  await pageLoaded();
   const inFrame = target !== window;
   const ask = choose && kind === 'oilgate';
   const { data, error } = await client.auth.signInWithOAuth({

@@ -144,3 +144,17 @@ test('Sign Out waits at the button and OG-ID asks which account, until someone i
     delete globalThis.window;
   }
 });
+
+test('OG-ID waits for the page to finish loading, so Back comes back to it', async () => {
+  const { pageLoaded } = await import('../src/lib/ogIdSignIn.js');
+  let loaded;
+  const win = { document: { readyState: 'interactive' }, addEventListener: (name, run) => { assert.equal(name, 'load'); loaded = run; } };
+  let ready = false;
+  const wait = pageLoaded(win, 60000).then(() => { ready = true; });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(ready, false);
+  loaded();
+  await wait;
+  assert.equal(ready, true);
+  await pageLoaded({ document: { readyState: 'complete' } });
+});
