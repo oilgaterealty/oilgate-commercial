@@ -405,6 +405,8 @@ type ShellProps = {
   termsHref?: string;
   /** Test id for the outer page. */
   testId?: string;
+  /** Set by OgIdLoginCard: marks the page as the login card (class og-id-login), which the live sign-out check looks for. */
+  login?: boolean;
   /** "wide" (560px) only for content pages such as the OG-ID account page. Sign-in stays 400px. */
   size?: "default" | "wide";
   /** Parent-company marks at the foot of the card (max 3). null hides the row; omitted uses the theme default. */
@@ -621,6 +623,7 @@ export function OgIdLoginShell({
   privacyHref = OG_ID_PRIVACY_URL,
   termsHref = OG_ID_TERMS_URL,
   testId,
+  login = false,
   size = "default",
   parents,
 }: ShellProps) {
@@ -631,7 +634,7 @@ export function OgIdLoginShell({
   const darkCard = isDarkCardColor(theme.cardBg);
   return (
     <div
-      className="ogl-page"
+      className={login ? "ogl-page og-id-login" : "ogl-page"}
       data-theme={theme.key}
       data-preview={preview ? "" : undefined}
       data-testid={testId ?? "og-id-login"}
@@ -798,7 +801,7 @@ export function OgIdLoginCard({
 
   if (opening) {
     return (
-      <OgIdLoginShell {...shell}>
+      <OgIdLoginShell {...shell} login>
         <p className="ogl-sr" role="status" data-testid="ogl-opening">
           Opening OG-ID
         </p>
@@ -808,7 +811,7 @@ export function OgIdLoginCard({
 
   if (!showOgId) {
     return (
-      <OgIdLoginShell {...shell}>
+      <OgIdLoginShell {...shell} login>
         {emailSlot !== undefined ? (
           <div className={`ogl-email ${codeStep ? "ogl-email--code" : "ogl-email--primary"}`} data-testid="ogl-email">
             {emailSlot}
@@ -843,7 +846,7 @@ export function OgIdLoginCard({
   }
 
   return (
-    <OgIdLoginShell {...shell}>
+    <OgIdLoginShell {...shell} login>
       <div className="ogl-actions" aria-busy={busy || undefined}>
         <button type="button" className="ogl-btn ogl-btn--primary" disabled={busy} onClick={press(onOgId)} data-testid="ogl-ogid">
           <OgIdLogo size={18} />
