@@ -73,7 +73,7 @@ export default function Home({ session, urlLens = '' }) {
                 <div className="flex items-center gap-2 text-xs sm:gap-2.5 sm:text-sm">
                   <span className="hidden max-w-[200px] truncate text-white/75 md:inline">{session.user.email}</span>
                   <span
-                    className="shrink-0"
+                    className="shrink-0 empty:hidden"
                     style={{
                       '--ogi-border': 'rgba(255,255,255,0.2)',
                       '--ogi-bg': 'rgba(255,255,255,0.1)',

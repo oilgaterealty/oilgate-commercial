@@ -1,6 +1,7 @@
 // OG-ID Install App & PWA Update: the one Install App / Check for Update / Update App button,
 // menu item, prompt capture store, hybrid update detector, and browser-specific instruction
 // overlay for every Oilgate app (owner, 2026-12-24; PWA update parity, 2026-12-28).
+// Install App is for phones and tablets only. A computer never shows it (owner, 2026-12-31).
 //
 // CANONICAL COPY: oilgate-ai/src/components/og-id/og-id-install.tsx. Other repos hold exact
 // copies (src/components/og-id-install.tsx). Do not edit a copy: change this file, then run
@@ -9,7 +10,7 @@
 // Self-contained on purpose: React and react-dom only, no Tailwind, no icon library, class
 // prefix "ogi-". Styles render through React 19 <style> hoisting. Call captureOgIdInstallPrompt()
 // from the app's entry file as early as possible (it also runs automatically on import).
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
 export type OgIdInstallPromptEvent = Event & {
@@ -54,7 +55,7 @@ const SENSITIVE_PARAMS = new Set([
 ]);
 
 const SYSTEM_SANS =
-  "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+  "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif";
 
 const UPDATE_CHECK_MIN_MS = 350;
 const UP_TO_DATE_HOLD_MS = 4500;
@@ -67,6 +68,8 @@ const CSS = `
 .ogi-btn:disabled{opacity:.65;cursor:wait}
 .ogi-btn:focus-visible{outline:3px solid var(--ogi-focus,var(--ogl-primary,var(--oga-primary,#0A9BFF)));outline-offset:2px}
 .ogi-btn svg{flex:none}
+.ogi-pre{visibility:hidden!important}
+@media (hover:hover) and (pointer:fine){.ogi-pre{display:none!important}}
 .ogi-state-available{border-color:var(--ogi-accent,#0A9BFF)!important;background:rgba(10,155,255,0.16)!important;color:var(--ogi-accent-ink,#0A9BFF)!important;font-weight:700!important}
 .ogi-state-available:hover:not(:disabled){background:rgba(10,155,255,0.24)!important}
 .ogi-state-uptodate{border-color:rgba(22,163,74,0.55)!important;background:rgba(22,163,74,0.14)!important;color:#15803d!important;font-weight:700!important}
@@ -231,6 +234,35 @@ export function detectInstallBrowser(ua?: string, maxTouchPoints?: number): OgId
   if (/Chrome|Chromium|Edg\/|Brave|OPR\//i.test(rawUa)) return "desktop-chromium";
   if (/Macintosh|Mac OS X/i.test(rawUa) && /Safari/i.test(rawUa)) return "desktop-safari";
   return "fallback";
+}
+
+/**
+ * True on a phone or a tablet, false on a computer. Goes by the device, never by the window's width, so a narrow
+ * window on a computer stays a computer. iPadOS and large Android tablets call themselves a Mac or Linux: touch
+ * tells an iPad from a Mac, and a screen that can be turned tells an Android tablet from a Linux touch laptop.
+ */
+export function isPhoneOrTablet(win?: Window | null): boolean {
+  const target = win ?? (typeof window !== "undefined" ? window : null);
+  const nav = target?.navigator as (Navigator & { userAgentData?: { mobile?: boolean } }) | undefined;
+  if (!target || !nav) return false;
+  const ua = nav.userAgent ?? "";
+  const touch = nav.maxTouchPoints ?? 0;
+  if (/Windows NT|CrOS/i.test(ua)) return false;
+  if (/iPhone|iPad|iPod|Android|Silk|Kindle|Mobile|Tablet/i.test(ua)) return true;
+  if (/Macintosh/i.test(ua)) return touch > 1;
+  if (nav.userAgentData?.mobile === true) return true;
+  return /Linux/i.test(ua) && touch > 1 && "orientation" in target;
+}
+
+const noSubscription = () => () => {};
+
+/** "pre" until the page is live in the browser (server HTML), then whether this device gets Install App. */
+function useInstallDevice(): "yes" | "no" | "pre" {
+  return useSyncExternalStore<"yes" | "no" | "pre">(
+    noSubscription,
+    () => (isPhoneOrTablet() ? "yes" : "no"),
+    () => "pre",
+  );
 }
 
 export function getInstallInstructions(
@@ -843,8 +875,9 @@ export type OgIdInstallButtonProps = { appName?: string | null; preview?: boolea
 
 export function OgIdInstallButton({ appName, preview = false, className, testId = "og-id-install-btn" }: OgIdInstallButtonProps) {
   const snap = useOgIdInstallState();
+  const device = useInstallDevice();
   const btnRef = useRef<HTMLButtonElement>(null);
-  const installedMode = !preview && snap.installed;
+  const installedMode = !preview && device !== "pre" && snap.installed;
   const label = getButtonLabel(installedMode, snap.updateStatus);
   const stateClass = installedMode
     ? (snap.updateStatus === "available"
@@ -857,13 +890,15 @@ export function OgIdInstallButton({ appName, preview = false, className, testId 
     : "";
   const isChecking = installedMode && snap.updateStatus === "checking";
 
+  if (device === "no" && !installedMode) return null;
+
   return (
     <>
       <style href="ogi-install" precedence="default">{CSS}</style>
       <button
         ref={btnRef}
         type="button"
-        className={`ogi-btn ${stateClass} ${className ?? ""}`.trim()}
+        className={`ogi-btn ${device === "pre" ? "ogi-pre" : ""} ${stateClass} ${className ?? ""}`.trim()}
         data-testid={testId}
         data-mode={installedMode ? "installed" : "browser"}
         data-update-state={installedMode ? snap.updateStatus : "install"}
@@ -891,8 +926,9 @@ export type OgIdInstallMenuItemProps = { appName?: string | null; onBeforeAction
 
 export function OgIdInstallMenuItem({ appName, onBeforeAction, returnFocus, className, testId = "account-install-app" }: OgIdInstallMenuItemProps) {
   const snap = useOgIdInstallState();
+  const device = useInstallDevice();
   useEffect(() => () => { resetUpToDateStatusIfIdle(); }, []);
-  const installedMode = snap.installed;
+  const installedMode = device !== "pre" && snap.installed;
   const label = getButtonLabel(installedMode, snap.updateStatus);
   const stateClass = installedMode
     ? (snap.updateStatus === "available"
@@ -905,13 +941,15 @@ export function OgIdInstallMenuItem({ appName, onBeforeAction, returnFocus, clas
     : "";
   const isChecking = installedMode && snap.updateStatus === "checking";
 
+  if (device === "no" && !installedMode) return <OgIdInstallOverlayHost />;
+
   return (
     <>
       <style href="ogi-install" precedence="default">{CSS}</style>
       <button
         type="button"
         role="menuitem"
-        className={`${className ?? "oga-menu-item ogi-menu-item"} ${stateClass}`.trim()}
+        className={`${className ?? "oga-menu-item ogi-menu-item"} ${device === "pre" ? "ogi-pre" : ""} ${stateClass}`.trim()}
         data-testid={testId}
         data-mode={installedMode ? "installed" : "browser"}
         data-update-state={installedMode ? snap.updateStatus : "install"}
