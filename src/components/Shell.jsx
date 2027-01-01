@@ -32,7 +32,7 @@ export function Account({ session, role }) {
     <div className="flex flex-nowrap items-center gap-1.5 text-xs text-ink-soft sm:gap-2.5 sm:text-sm">
       {role && <span className="shrink-0 rounded-full bg-warm-soft px-2 py-0.5 text-[11px] font-medium text-ink sm:text-xs">{role}</span>}
       <span className="hidden max-w-[200px] truncate md:inline">{session.user.email}</span>
-      <span className="shrink-0" style={{ '--ogi-radius': '9999px' }}>
+      <span className="shrink-0 empty:hidden" style={{ '--ogi-radius': '9999px' }}>
         <OgIdInstallButton appName="Oilgate Commercial Deals" className="whitespace-nowrap" />
       </span>
       <OgIdHelpButton email={session.user.email} className="inline-flex min-h-[36px] shrink-0 items-center whitespace-nowrap underline-offset-4 hover:underline">
