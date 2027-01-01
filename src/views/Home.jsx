@@ -5,6 +5,7 @@ import { Card, CardTitle, Button, Field, Empty } from '../components/Shell.jsx';
 import { appendLensToHash, normalizeLenderLens, readStoredLenderLens } from '../lib/lenderLens.js';
 import { SITE_KIND, requestAccessAllowed } from '../lib/site.js';
 import { SITE_BRAND, filterDeals, formatDealLocation, sortDealsForPicker, statusLabel } from '../lib/dealsHome.js';
+import { OgIdHelpButton } from '../components/og-id-help.tsx';
 import { OgIdInstallButton } from '../components/og-id-install.tsx';
 
 export default function Home({ session, urlLens = '' }) {
@@ -85,6 +86,10 @@ export default function Home({ session, urlLens = '' }) {
                   >
                     <OgIdInstallButton appName={SITE_BRAND} className="whitespace-nowrap" />
                   </span>
+                  <OgIdHelpButton email={session.user.email} className="inline-flex min-h-[36px] shrink-0 items-center whitespace-nowrap rounded-xl border border-white/20 bg-white/10 px-3 text-xs font-medium text-white transition hover:bg-white/20">
+                    <span className="md:hidden">Get Help</span>
+                    <span className="hidden md:inline">Get Help / Report Issue</span>
+                  </OgIdHelpButton>
                   <button
                     type="button"
                     className="inline-flex min-h-[36px] shrink-0 items-center whitespace-nowrap rounded-xl border border-white/20 bg-white/10 px-3 text-xs font-medium text-white transition hover:bg-white/20"

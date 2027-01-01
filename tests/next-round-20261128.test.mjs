@@ -57,6 +57,7 @@ function makeShellWithGlossary() {
     '../lib/supabase.js': { supabase: {} },
     './Dictation.jsx': { DictatedField: (p) => React.createElement('input', p) },
     './og-id-install.tsx': { OgIdInstallButton: () => React.createElement('button', { type: 'button' }, 'Install App') },
+    './og-id-help.tsx': { OgIdHelpButton: () => React.createElement('button', { type: 'button' }, 'Get Help / Report Issue') },
     'react-dom': { createPortal: () => null },
     '../lib/voice.js': { voiceForRole, translateSellerCopy },
     '../lib/glossary.js': {
@@ -162,6 +163,7 @@ test('1. Hotfix: Owner Docs shows every non-photo upload while non-owners keep s
   const FilesMod = loadJsx('src/components/Files.jsx', {
     './Dictation.jsx': { DictatedField: (p) => React.createElement('input', p) },
     './og-id-install.tsx': { OgIdInstallButton: () => React.createElement('button', { type: 'button' }, 'Install App') },
+    './og-id-help.tsx': { OgIdHelpButton: () => React.createElement('button', { type: 'button' }, 'Get Help / Report Issue') },
     './PhotoViewer.jsx': { __esModule: true, default: () => null },
     '../lib/format.js': { roleLabel: (r) => r, when: () => '' },
     '../lib/v63.js': { seenByLabel: () => '' },

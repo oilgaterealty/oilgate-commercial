@@ -25,6 +25,16 @@ if (!existsSync(copyPath) || !existsSync(hashPath)) {
     problems.push("src/components/og-id-install.tsx differs from oilgate-ai/src/components/og-id/og-id-install.tsx. Run the sync in oilgate-ai.");
   }
 }
+// Get Help / Report Issue: exact copy of oilgate-ai/src/components/og-id/og-id-help.tsx.
+const helpCopy = join(root, "src/components/og-id-help.tsx");
+const helpHash = join(root, "src/components/og-id-help.sha256");
+if (!existsSync(helpCopy) || !existsSync(helpHash) || hash(readFileSync(helpCopy, "utf8")) !== readFileSync(helpHash, "utf8").trim()) {
+  problems.push("src/components/og-id-help.tsx is missing or was edited by hand. Copy it from oilgate-ai/src/components/og-id/.");
+}
+// Get Help replaced the floating feedback button, so the visit counter must keep it off.
+if (!/data-feedback(?:="off"|", "off")/.test(readFileSync(join(root, "index.html"), "utf8"))) {
+  problems.push("index.html shows the old floating feedback button again.");
+}
 if (problems.length) {
   for (const p of problems) console.error(`og-id-install: ${p}`);
   process.exit(1);

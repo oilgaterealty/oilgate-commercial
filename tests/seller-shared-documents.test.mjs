@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
+import * as legacyDeal from '../src/lib/legacyDeal.js';
 
 const require = createRequire(import.meta.url);
 const jsxRuntime = require('react/jsx-runtime');
@@ -62,6 +63,7 @@ function loadSellerModule(overrides = {}) {
       SellerProtectionsCard: () => null,
     },
     '../components/SellerOffer.jsx': { coveredLabelOf: () => 'Covered?' },
+    '../lib/legacyDeal.js': legacyDeal,
     ...overrides,
   };
   const localRequire = (spec) => (spec in stubs ? stubs[spec] : require(spec));
