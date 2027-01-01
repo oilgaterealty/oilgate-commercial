@@ -9,6 +9,7 @@ import { SITE_KIND } from '../lib/site.js';
 import { SITE_BRAND } from '../lib/dealsHome.js';
 import { POPUP_QUERY_PARAM, claimPopupFlow, isPopupSignInFlow } from '../lib/frameAuth.js';
 import { hasCallbackParams, popupProvider, startProviderSignIn } from '../lib/ogIdSignIn.js';
+import { asksWhichAccount } from '../lib/signOut.js';
 
 const COMMERCIAL_ICON_SRC =
   typeof window !== 'undefined'
@@ -80,7 +81,7 @@ export default function SignIn({ canRequestAccess, requestingAccess, urlLens = '
     if (requestingAccess && role) saveRequestRole(role);
     remember(activeLens);
     setBusy(true);
-    void startProviderSignIn(supabase, kind, redirect(activeLens)).then((message) => {
+    void startProviderSignIn(supabase, kind, redirect(activeLens), { choose: asksWhichAccount() }).then((message) => {
       if (message) { setError(message); setBusy(false); }
     });
   };

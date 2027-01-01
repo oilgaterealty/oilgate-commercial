@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
-import { OG_ID_PROVIDERS, ownerPopupUrl, popupProvider, signInWindow, supabaseProvider } from '../src/lib/ogIdSignIn.js';
+import { OG_ID_PROVIDERS, ownerPopupUrl, popupProvider, signInWindow, startProviderSignIn, supabaseProvider } from '../src/lib/ogIdSignIn.js';
+import { MANUAL_SIGNOUT_KEY, clearSignedOut, markSignedOut, signedOutByHand, withSignOutMark } from '../src/lib/signOut.js';
 import { parseHash } from '../src/lib/useHashRoute.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -62,7 +63,7 @@ test('ships no sign-in of its own anywhere: no email link, password or account c
 test('return path, and lender lens are unchanged', () => {
   assert.match(signIn, /params\.set\('lens', cleanLens\)/);
   assert.match(signIn, /localStorage\.setItem\('returnTo', window\.location\.hash\)/);
-  assert.match(signIn, /startProviderSignIn\(supabase, kind, redirect\(activeLens\)\)/);
+  assert.match(signIn, /startProviderSignIn\(supabase, kind, redirect\(activeLens\), \{ choose: asksWhichAccount\(\) \}\)/);
   assert.match(signIn, /if \(SITE_KIND === 'owner' && isPopupSignInFlow\(window\)\) params\.set\(POPUP_QUERY_PARAM, '1'\)/);
 });
 
@@ -106,4 +107,40 @@ test('owner check, wrong-address and name step stay exactly as they were', () =>
   assert.match(app, /Wrong address/);
   assert.match(app, /!isOwner && !sessionName\(session\) && !namedNow\) return <NamePrompt/);
   assert.match(app, /deliverPopupSession\(session, window\)/);
+});
+
+test('Sign Out waits at the button and OG-ID asks which account, until someone is signed in', async () => {
+  const kept = new Map();
+  const store = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
+  assert.match(MANUAL_SIGNOUT_KEY, /_manual_signout_prompt$/);
+  markSignedOut(store);
+  assert.equal(signedOutByHand(store), true);
+  clearSignedOut(store);
+  assert.equal(signedOutByHand(store), false);
+  let scope;
+  const wrapped = withSignOutMark({ auth: { signOut: async (options) => { scope = options; return { error: null }; } } });
+  globalThis.window = { localStorage: store };
+  try {
+    assert.deepEqual(await wrapped.auth.signOut({ scope: 'global' }), { error: null });
+  } finally {
+    delete globalThis.window;
+  }
+  assert.deepEqual(scope, { scope: 'global' });
+  assert.equal(signedOutByHand(store), true);
+  assert.match(read('src/lib/supabase.js'), /withSignOutMark\(createClient\(/);
+  assert.match(read('src/App.jsx'), /if \(s\) clearSignedOut\(\);/);
+
+  const went = [];
+  const win = { location: { assign: (u) => went.push(u) } };
+  win.self = win.top = win.parent = win;
+  globalThis.window = win;
+  try {
+    const client = { auth: { signInWithOAuth: async () => ({ data: { url: 'https://x.supabase.co/auth/v1/authorize?provider=custom%3Aoilgate' }, error: null }) } };
+    assert.equal(await startProviderSignIn(client, 'oilgate', 'https://site.test/', { choose: true }), '');
+    assert.deepEqual(went, ['https://oilgateai.com/sso/choose?next=' + encodeURIComponent('https://x.supabase.co/auth/v1/authorize?provider=custom%3Aoilgate')]);
+    await startProviderSignIn(client, 'oilgate', 'https://site.test/');
+    assert.equal(went.length, 1, 'an ordinary sign-in lets Supabase leave the page itself');
+  } finally {
+    delete globalThis.window;
+  }
 });

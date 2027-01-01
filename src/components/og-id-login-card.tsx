@@ -700,7 +700,7 @@ const SIGNED_OUT_MARKER = /_manual_signout_prompt$/;
 /** What a sign-in brings back on the address: the app is still finishing it, or it failed. */
 const RETURN_FIELD = /[?#&](code|access_token|error|error_code|error_description)=/;
 
-/** Stop at the button instead of going straight to OG-ID: in a frame, on a local build, on a return from sign-in, after a sign-out, or right after a hand-off. */
+/** Stop at the button instead of going straight to OG-ID: in a frame, on a local build, on a return from sign-in, after a sign-out, right after a hand-off, or opened again with Back or Forward. */
 export function ogIdStopsAtButton(win: Window = window, now: number = Date.now()): boolean {
   try {
     if (win.top !== win) return true;
@@ -708,6 +708,8 @@ export function ogIdStopsAtButton(win: Window = window, now: number = Date.now()
     if (RETURN_FIELD.test(win.location.search + win.location.hash)) return true;
     const at = Number(win.sessionStorage.getItem(OG_ID_HANDOFF_KEY));
     if (at > 0 && now - at < HANDOFF_AGAIN_MS) return true;
+    const visit = win.performance?.getEntriesByType?.("navigation")[0];
+    if (visit && (visit as PerformanceNavigationTiming).type === "back_forward") return true;
     for (const store of [win.sessionStorage, win.localStorage]) {
       for (let n = 0; n < store.length; n += 1) {
         if (SIGNED_OUT_MARKER.test(store.key(n) ?? "")) return true;
