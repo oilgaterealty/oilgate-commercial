@@ -5,7 +5,6 @@ import { SITE_KIND, siteRules, requestAccessAllowed, openViewerAllowed } from '.
 import { readLensFromLocation, saveStoredLenderLens } from './lib/lenderLens.js';
 import { deliverPopupSession, openOwnerPopup } from './lib/frameAuth.js';
 import { ownerPopupUrl } from './lib/ogIdSignIn.js';
-import { clearSignedOut } from './lib/signOut.js';
 import SignIn from './views/SignIn.jsx';
 import Home from './views/Home.jsx';
 import DealRoom from './views/DealRoom.jsx';
@@ -43,7 +42,6 @@ export default function App({ framedOwner = false }) {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
     const { data } = supabase.auth.onAuthStateChange((_e, s) => {
       setSession(s);
-      if (s) clearSignedOut();
       const back = localStorage.getItem('returnTo');
       if (s && back) { localStorage.removeItem('returnTo'); window.location.hash = back; }
     });

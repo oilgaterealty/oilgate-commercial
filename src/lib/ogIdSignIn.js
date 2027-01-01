@@ -10,9 +10,6 @@
 // OG-ID never grants access: the owner check and each role's own rules still decide.
 import { POPUP_QUERY_PARAM } from './frameAuth.js';
 
-// After a Sign Out, OG-ID asks which account to use. Supabase drops prompt=select on the way, so this page does the asking.
-const CHOOSE_URL = 'https://oilgateai.com/sso/choose?next=';
-
 export const OG_ID_PROVIDERS = ['oilgate', 'google'];
 
 export const supabaseProvider = (kind) => (kind === 'oilgate' ? 'custom:oilgate' : 'google');
@@ -42,24 +39,23 @@ export function signInWindow(win = window) {
   return null;
 }
 
-// Starts a provider sign-in. Returns an error message, or '' when it started. `choose`: after a Sign Out.
-export async function startProviderSignIn(client, kind, redirectTo, { choose = false } = {}) {
+// Starts a provider sign-in. Returns an error message, or '' when it started.
+export async function startProviderSignIn(client, kind, redirectTo) {
   const target = signInWindow();
   if (!target) return 'Open this page directly to sign in.';
   const inFrame = target !== window;
-  const ask = choose && kind === 'oilgate';
   const { data, error } = await client.auth.signInWithOAuth({
     provider: supabaseProvider(kind),
     options: {
       redirectTo,
       ...(kind === 'google' ? { queryParams: { prompt: 'select_account' } } : {}),
-      ...(inFrame || ask ? { skipBrowserRedirect: true } : {}),
+      ...(inFrame ? { skipBrowserRedirect: true } : {}),
     },
   });
-  if (error) return kind === 'google' ? 'Google sign-in isn’t available yet. Please try again.' : 'OG-ID sign-in isn’t available yet. Please try again.';
-  if (inFrame || ask) {
+  if (error) return kind === 'google' ? 'Google sign-in isn’t available yet. Use the email link below.' : 'OG-ID sign-in isn’t available yet. Use the email link below.';
+  if (inFrame) {
     if (!data?.url) return 'Sign-in could not start. Try again.';
-    target.location.assign(ask ? CHOOSE_URL + encodeURIComponent(data.url) : data.url);
+    target.location.assign(data.url);
   }
   return '';
 }

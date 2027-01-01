@@ -4,9 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
-import { OG_ID_PROVIDERS, ownerPopupUrl, popupProvider, signInWindow, startProviderSignIn, supabaseProvider } from '../src/lib/ogIdSignIn.js';
-import { MANUAL_SIGNOUT_KEY, clearSignedOut, markSignedOut, signedOutByHand, withSignOutMark } from '../src/lib/signOut.js';
+import { readFileSync } from 'node:fs';
+import { OG_ID_PROVIDERS, ownerPopupUrl, popupProvider, signInWindow, supabaseProvider } from '../src/lib/ogIdSignIn.js';
 import { parseHash } from '../src/lib/useHashRoute.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -19,17 +18,16 @@ test('shared card copy is untouched (hash file matches)', () => {
   assert.equal(hash, read('src/components/og-id-login-card.sha256').trim());
 });
 
-test('login uses the shared card and has no form of its own', () => {
+test('login uses the shared card with exactly three options', () => {
   assert.match(signIn, /from '\.\.\/components\/og-id-login-card\.tsx'/);
   assert.equal((signIn.match(/<OgIdLoginCard\b/g) || []).length, 2, 'sign-in and request-access both use the card');
   assert.equal((signIn.match(/onOgId=\{\(\) => provider\('oilgate'\)\}/g) || []).length, 2);
   assert.equal((signIn.match(/onGoogle=\{\(\) => provider\('google'\)\}/g) || []).length, 2);
-  assert.doesNotMatch(signIn, /emailSlot|<form|<input/);
-  // Asking for access needs its role first, so those pages wait for a press; every other build goes straight to OG-ID.
-  assert.match(signIn, /handOff=\{false\}/);
-  assert.match(signIn, /handOff=\{!canRequestAccess\}/);
+  assert.equal((signIn.match(/emailSlot=\{<EmailBox /g) || []).length, 2);
+  assert.match(signIn, /Email Me a Sign-In Link/);
   assert.match(card, /Continue With OG-ID/);
   assert.match(card, /Continue With Google/);
+  assert.equal((signIn.match(/type="email"/g) || []).length, 1);
 });
 
 test('no password, no Apple, no toggle, no name on the card, name is OG-ID', () => {
@@ -48,22 +46,18 @@ test('OG-ID is Supabase provider custom:oilgate; Google is google', () => {
   assert.equal(supabaseProvider('google'), 'google');
 });
 
-test('ships no sign-in of its own anywhere: no email link, password or account creation', () => {
-  const src = new URL('../src/', import.meta.url);
-  const own = readdirSync(src, { recursive: true })
-    .filter((f) => /\.[jt]sx?$/.test(f) && !/\.test\./.test(f))
-    .filter((f) =>
-      /signInWithOtp|signInWithPassword|auth\.signUp|resetPasswordForEmail/.test(
-        readFileSync(new URL(f.replaceAll('\\', '/'), src), 'utf8'),
-      ),
-    );
-  assert.deepEqual(own, []);
+test('owner site never creates accounts and answers the same; public sites create them', () => {
+  assert.match(signIn, /export const emailCreatesAccount = \(kind\) => \/\^\(\?:public\|seller\)\$\/\.test\(kind \|\| ''\);/);
+  assert.match(signIn, /export const EMAIL_CREATES_ACCOUNT = emailCreatesAccount\(SITE_KIND\);/);
+  assert.match(signIn, /shouldCreateUser: EMAIL_CREATES_ACCOUNT/);
+  assert.match(signIn, /!otpError \|\| \(otpError\.status && otpError\.status < 500\)/);
+  assert.match(signIn, /If that email has an account, a sign-in link is on its way\./);
 });
 
-test('return path, and lender lens are unchanged', () => {
+test('return path, lender lens and email-link landing are unchanged', () => {
   assert.match(signIn, /params\.set\('lens', cleanLens\)/);
   assert.match(signIn, /localStorage\.setItem\('returnTo', window\.location\.hash\)/);
-  assert.match(signIn, /startProviderSignIn\(supabase, kind, redirect\(activeLens\), \{ choose: asksWhichAccount\(\) \}\)/);
+  assert.match(signIn, /emailRedirectTo: redirect\(activeLens\)/);
   assert.match(signIn, /if \(SITE_KIND === 'owner' && isPopupSignInFlow\(window\)\) params\.set\(POPUP_QUERY_PARAM, '1'\)/);
 });
 
@@ -107,40 +101,4 @@ test('owner check, wrong-address and name step stay exactly as they were', () =>
   assert.match(app, /Wrong address/);
   assert.match(app, /!isOwner && !sessionName\(session\) && !namedNow\) return <NamePrompt/);
   assert.match(app, /deliverPopupSession\(session, window\)/);
-});
-
-test('Sign Out waits at the button and OG-ID asks which account, until someone is signed in', async () => {
-  const kept = new Map();
-  const store = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
-  assert.match(MANUAL_SIGNOUT_KEY, /_manual_signout_prompt$/);
-  markSignedOut(store);
-  assert.equal(signedOutByHand(store), true);
-  clearSignedOut(store);
-  assert.equal(signedOutByHand(store), false);
-  let scope;
-  const wrapped = withSignOutMark({ auth: { signOut: async (options) => { scope = options; return { error: null }; } } });
-  globalThis.window = { localStorage: store };
-  try {
-    assert.deepEqual(await wrapped.auth.signOut({ scope: 'global' }), { error: null });
-  } finally {
-    delete globalThis.window;
-  }
-  assert.deepEqual(scope, { scope: 'global' });
-  assert.equal(signedOutByHand(store), true);
-  assert.match(read('src/lib/supabase.js'), /withSignOutMark\(createClient\(/);
-  assert.match(read('src/App.jsx'), /if \(s\) clearSignedOut\(\);/);
-
-  const went = [];
-  const win = { location: { assign: (u) => went.push(u) } };
-  win.self = win.top = win.parent = win;
-  globalThis.window = win;
-  try {
-    const client = { auth: { signInWithOAuth: async () => ({ data: { url: 'https://x.supabase.co/auth/v1/authorize?provider=custom%3Aoilgate' }, error: null }) } };
-    assert.equal(await startProviderSignIn(client, 'oilgate', 'https://site.test/', { choose: true }), '');
-    assert.deepEqual(went, ['https://oilgateai.com/sso/choose?next=' + encodeURIComponent('https://x.supabase.co/auth/v1/authorize?provider=custom%3Aoilgate')]);
-    await startProviderSignIn(client, 'oilgate', 'https://site.test/');
-    assert.equal(went.length, 1, 'an ordinary sign-in lets Supabase leave the page itself');
-  } finally {
-    delete globalThis.window;
-  }
 });
