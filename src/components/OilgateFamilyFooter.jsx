@@ -1,4 +1,5 @@
 import { createElement, useEffect } from 'react';
+import { OgIdHelpButton } from './og-id-help.tsx';
 
 const SCRIPT = 'https://oilgateai.com/brand/footer.js';
 
@@ -21,6 +22,7 @@ export default function OilgateFamilyFooter() {
         brands: 'crew commercial realty',
         style: { '--og-brand-footer-logo-height': '32px' },
       })}
+      <OgIdHelpButton testId="footer-get-help" className="mx-auto mt-4 block min-h-[44px] px-3 text-xs text-ink-soft underline-offset-4 hover:underline" />
     </footer>
   );
 }
