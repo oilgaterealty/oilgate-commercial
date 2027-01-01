@@ -55,7 +55,7 @@ const SENSITIVE_PARAMS = new Set([
 ]);
 
 const SYSTEM_SANS =
-  "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+  "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif";
 
 const UPDATE_CHECK_MIN_MS = 350;
 const UP_TO_DATE_HOLD_MS = 4500;
@@ -68,6 +68,7 @@ const CSS = `
 .ogi-btn:disabled{opacity:.65;cursor:wait}
 .ogi-btn:focus-visible{outline:3px solid var(--ogi-focus,var(--ogl-primary,var(--oga-primary,#0A9BFF)));outline-offset:2px}
 .ogi-btn svg{flex:none}
+.ogi-pre{visibility:hidden!important}
 @media (hover:hover) and (pointer:fine){.ogi-pre{display:none!important}}
 .ogi-state-available{border-color:var(--ogi-accent,#0A9BFF)!important;background:rgba(10,155,255,0.16)!important;color:var(--ogi-accent-ink,#0A9BFF)!important;font-weight:700!important}
 .ogi-state-available:hover:not(:disabled){background:rgba(10,155,255,0.24)!important}
@@ -238,7 +239,7 @@ export function detectInstallBrowser(ua?: string, maxTouchPoints?: number): OgId
 /**
  * True on a phone or a tablet, false on a computer. Goes by the device, never by the window's width, so a narrow
  * window on a computer stays a computer. iPadOS and large Android tablets call themselves a Mac or Linux: touch
- * tells them apart.
+ * tells an iPad from a Mac, and a screen that can be turned tells an Android tablet from a Linux touch laptop.
  */
 export function isPhoneOrTablet(win?: Window | null): boolean {
   const target = win ?? (typeof window !== "undefined" ? window : null);
@@ -250,12 +251,7 @@ export function isPhoneOrTablet(win?: Window | null): boolean {
   if (/iPhone|iPad|iPod|Android|Silk|Kindle|Mobile|Tablet/i.test(ua)) return true;
   if (/Macintosh/i.test(ua)) return touch > 1;
   if (nav.userAgentData?.mobile === true) return true;
-  if (!/Linux/i.test(ua) || touch <= 1) return false;
-  try {
-    return target.matchMedia("(pointer: coarse)").matches;
-  } catch {
-    return false;
-  }
+  return /Linux/i.test(ua) && touch > 1 && "orientation" in target;
 }
 
 const noSubscription = () => () => {};
@@ -881,7 +877,7 @@ export function OgIdInstallButton({ appName, preview = false, className, testId 
   const snap = useOgIdInstallState();
   const device = useInstallDevice();
   const btnRef = useRef<HTMLButtonElement>(null);
-  const installedMode = !preview && snap.installed;
+  const installedMode = !preview && device !== "pre" && snap.installed;
   const label = getButtonLabel(installedMode, snap.updateStatus);
   const stateClass = installedMode
     ? (snap.updateStatus === "available"
@@ -902,7 +898,7 @@ export function OgIdInstallButton({ appName, preview = false, className, testId 
       <button
         ref={btnRef}
         type="button"
-        className={`ogi-btn ${device === "pre" && !installedMode ? "ogi-pre" : ""} ${stateClass} ${className ?? ""}`.trim()}
+        className={`ogi-btn ${device === "pre" ? "ogi-pre" : ""} ${stateClass} ${className ?? ""}`.trim()}
         data-testid={testId}
         data-mode={installedMode ? "installed" : "browser"}
         data-update-state={installedMode ? snap.updateStatus : "install"}
@@ -932,7 +928,7 @@ export function OgIdInstallMenuItem({ appName, onBeforeAction, returnFocus, clas
   const snap = useOgIdInstallState();
   const device = useInstallDevice();
   useEffect(() => () => { resetUpToDateStatusIfIdle(); }, []);
-  const installedMode = snap.installed;
+  const installedMode = device !== "pre" && snap.installed;
   const label = getButtonLabel(installedMode, snap.updateStatus);
   const stateClass = installedMode
     ? (snap.updateStatus === "available"
@@ -953,7 +949,7 @@ export function OgIdInstallMenuItem({ appName, onBeforeAction, returnFocus, clas
       <button
         type="button"
         role="menuitem"
-        className={`${className ?? "oga-menu-item ogi-menu-item"} ${device === "pre" && !installedMode ? "ogi-pre" : ""} ${stateClass}`.trim()}
+        className={`${className ?? "oga-menu-item ogi-menu-item"} ${device === "pre" ? "ogi-pre" : ""} ${stateClass}`.trim()}
         data-testid={testId}
         data-mode={installedMode ? "installed" : "browser"}
         data-update-state={installedMode ? snap.updateStatus : "install"}
